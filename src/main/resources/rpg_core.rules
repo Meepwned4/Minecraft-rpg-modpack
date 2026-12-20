@@ -1,0 +1,24 @@
+# Format v1. Curves are hundredths of XP: base slope quadratic.
+# Track starts at level 1; level 100 is the default ceiling.
+version 1
+track skill rpg_core:mining 100 4000 600 28
+track skill rpg_core:woodcutting 100 4000 600 28
+track skill rpg_core:smithing 100 4000 600 28
+track skill rpg_core:blades 100 4000 600 28
+track skill rpg_core:farming 100 4000 600 28
+track skill rpg_core:construction 100 4000 600 28
+track attribute rpg_core:strength 100 4000 600 28
+track attribute rpg_core:dexterity 100 4000 600 28
+track attribute rpg_core:endurance 100 4000 600 28
+track attribute rpg_core:perception 100 4000 600 28
+track attribute rpg_core:intellect 100 4000 600 28
+track attribute rpg_core:willpower 100 4000 600 28
+
+# Illustrative action IDs, not yet wired to gameplay.
+# action <id> <track>=<xp> ...
+action rpg_core:mine_ore rpg_core:mining=12 rpg_core:endurance=3
+action rpg_core:harvest_log rpg_core:woodcutting=8 rpg_core:strength=2
+action rpg_core:forge_item rpg_core:smithing=10 rpg_core:strength=2
+action rpg_core:blade_hit rpg_core:blades=6 rpg_core:dexterity=1
+action rpg_core:harvest_crop rpg_core:farming=5 rpg_core:endurance=1
+action rpg_core:build_component rpg_core:construction=6 rpg_core:dexterity=1

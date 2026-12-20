@@ -1,0 +1,28 @@
+package io.github.meepwned4.rpgcore.server;
+
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+
+@Mod("rpg_core")
+public final class RpgCoreMod {
+    public RpgCoreMod() {
+        NeoForge.EVENT_BUS.addListener(this::onStart);
+        NeoForge.EVENT_BUS.addListener(this::onLevelSave);
+        NeoForge.EVENT_BUS.addListener(this::onStopping);
+        NeoForge.EVENT_BUS.addListener(this::onStopped);
+    }
+
+    private void onStart(ServerStartedEvent event) { RpgCoreApi.start(event.getServer()); }
+    private void onLevelSave(LevelEvent.Save event) {
+        if (event.getLevel() instanceof ServerLevel level && level == level.getServer().overworld()) {
+            RpgCoreApi.save(level.getServer());
+        }
+    }
+    private void onStopping(ServerStoppingEvent event) { RpgCoreApi.save(event.getServer()); }
+    private void onStopped(ServerStoppedEvent event) { RpgCoreApi.close(event.getServer()); }
+}

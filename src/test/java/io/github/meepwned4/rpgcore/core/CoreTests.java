@@ -1,0 +1,187 @@
+package io.github.meepwned4.rpgcore.core;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+
+/** Dependency-free executable tests, also called by Gradle check. */
+public final class CoreTests {
+    private static int passed;
+    private static Rules rules;
+    private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
+
+    public static void main(String[] args) throws Exception {
+        try (var reader = Files.newBufferedReader(Path.of(args[0]))) { rules = Rules.parse(reader); }
+        test("default rules + curve boundaries", CoreTests::curve);
+        test("player/NPC parity and linked awards", CoreTests::parity);
+        test("unknown action is atomic", CoreTests::invalidAction);
+        test("read-only queries do not create data", CoreTests::readOnly);
+        test("mastery caps and independent actors", CoreTests::cap);
+        test("save/reload, dirty tracking and world isolation", CoreTests::save);
+        test("deterministic ledger and unknown track retention", CoreTests::retention);
+        test("malformed and unsupported saved data", CoreTests::corruption);
+        test("invalid rules rejected", CoreTests::invalidRules);
+        test("rebalanced curves preserve stored XP", CoreTests::rebalance);
+        System.out.println("PASS: " + passed + "/10 RPG Core tests");
+    }
+
+    private static void curve() {
+        Track track = rules.track(MINING);
+        equal(100, track.maxLevel());
+        equal(40L, track.xpForLevel(2));
+        equal(86L, track.xpForLevel(3));
+        equal(1, track.level(39));
+        equal(2, track.level(40));
+        equal(100, track.level(Long.MAX_VALUE));
+        for (int level = 2; level <= 100; level++) {
+            equal(level, track.level(track.xpForLevel(level)));
+            equal(level - 1, track.level(track.xpForLevel(level) - 1));
+        }
+        equal(12, rules.tracks().size());
+    }
+
+    private static void parity() {
+        var store = new ProgressionStore();
+        UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
+        for (int i = 0; i < 20; i++) {
+            equal(store.award(player, rules, MINE), store.award(npc, rules, MINE));
+        }
+        equal(store.snapshot(player), store.snapshot(npc));
+        equal(240L, store.totalXp(player, MINING));
+        equal(60L, store.totalXp(npc, ENDURANCE));
+        equal(store.progress(player, rules, MINING), store.progress(npc, rules, MINING));
+        store.award(player, rules, MINE);
+        equal(240L, store.totalXp(npc, MINING));
+    }
+
+    private static void invalidAction() throws Exception {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        expect(IllegalArgumentException.class, () -> store.award(actor, rules, "rpg_core:unknown"));
+        equal(Map.of(), store.snapshot(actor));
+        equal(false, store.isDirty());
+    }
+
+    private static void readOnly() throws Exception {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        equal(1, store.progress(actor, rules, MINING).level());
+        equal(40L, store.progress(actor, rules, MINING).xpToNext());
+        equal(Map.of(), store.snapshot(actor));
+        equal(false, store.isDirty());
+        // Empty store has just magic, version and count.
+        equal(12, bytes(store).length);
+    }
+
+    private static void cap() throws Exception {
+        var tiny = Rules.parse(new StringReader("version 1\ntrack skill test:a 2 100 0 0\naction test:x test:a=5\n"));
+        var store = new ProgressionStore();
+        UUID first = UUID.randomUUID(), second = UUID.randomUUID();
+        equal(Map.of("test:a", 1L), store.award(first, tiny, "test:x"));
+        store.markSaved();
+        equal(Map.of("test:a", 0L), store.award(first, tiny, "test:x"));
+        equal(false, store.isDirty());
+        equal(2, store.progress(first, tiny, "test:a").level());
+        equal(0L, store.progress(first, tiny, "test:a").xpToNext());
+        equal(0L, store.totalXp(second, "test:a"));
+    }
+
+    private static void save() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-core-test");
+        Path target = directory.resolve("progression.dat");
+        UUID actor = UUID.randomUUID();
+        try {
+            var store = ProgressionFile.load(target);
+            store.award(actor, rules, MINE);
+            ProgressionFile.save(target, store);
+            equal(false, store.isDirty());
+            var loaded = ProgressionFile.load(target);
+            equal(store.snapshot(actor), loaded.snapshot(actor));
+            equal(false, loaded.isDirty());
+            loaded.award(actor, rules, MINE);
+            ProgressionFile.save(target, loaded);
+            equal(24L, ProgressionFile.load(target).totalXp(actor, MINING));
+            equal(0L, ProgressionFile.load(directory.resolve("other.dat")).totalXp(actor, MINING));
+            try (var files = Files.list(directory)) { equal(1L, files.count()); }
+        } finally {
+            Files.deleteIfExists(target);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void retention() throws Exception {
+        var store = new ProgressionStore();
+        UUID id = UUID.randomUUID();
+        store.award(id, rules, MINE);
+        byte[] bytes = bytes(store);
+        var reloaded = ProgressionStore.read(new ByteArrayInputStream(bytes));
+        var alternate = Rules.parse(new StringReader("version 1\ntrack skill test:new 2 100 0 0\n"));
+        expect(IllegalArgumentException.class, () -> reloaded.progress(id, alternate, MINING));
+        equal(12L, reloaded.totalXp(id, MINING));
+        equal(true, Arrays.equals(bytes, bytes(reloaded)));
+        expect(UnsupportedOperationException.class, () -> reloaded.snapshot(id).clear());
+    }
+
+    private static void corruption() throws Exception {
+        var store = new ProgressionStore();
+        store.award(UUID.randomUUID(), rules, MINE);
+        byte[] bytes = bytes(store);
+        expect(IOException.class, () -> ProgressionStore.read(new ByteArrayInputStream(Arrays.copyOf(bytes, bytes.length - 1))));
+        byte[] wrongVersion = bytes.clone();
+        wrongVersion[7] = 2;
+        expect(IOException.class, () -> ProgressionStore.read(new ByteArrayInputStream(wrongVersion)));
+        expect(IOException.class, () -> ProgressionStore.read(new ByteArrayInputStream(Arrays.copyOf(bytes, bytes.length + 1))));
+        Path file = Files.createTempFile("bad-rpg", ".dat");
+        try {
+            Files.write(file, wrongVersion);
+            expect(IOException.class, () -> ProgressionFile.load(file));
+            equal(true, Arrays.equals(wrongVersion, Files.readAllBytes(file)));
+        } finally { Files.deleteIfExists(file); }
+    }
+
+    private static void invalidRules() throws Exception {
+        String[] bad = {
+            "version 2\n",
+            "version 1\ntrack skill test:a 1 100 0 0\n",
+            "version 1\ntrack skill test:a 2 100 0 0\ntrack skill test:a 2 100 0 0\n",
+            "version 1\ntrack skill test:a 2 100 0 0\naction test:x test:b=3\n",
+            "version 1\ntrack skill test:a 2 100 0 0\naction test:x test:a=-1\n",
+            "version 1\ntrack skill test:a 2 100 0 0\naction test:x test:a=1 test:a=2\n"
+        };
+        for (String rule : bad) expect(IOException.class, () -> Rules.parse(new StringReader(rule)));
+    }
+
+    private static void rebalance() throws Exception {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        store.award(actor, rules, MINE);
+        var alternative = Rules.parse(new StringReader("version 1\ntrack skill rpg_core:mining 2 100 0 0\naction rpg_core:mine_ore rpg_core:mining=1\n"));
+        equal(2, store.progress(actor, alternative, MINING).level());
+        equal(Map.of(MINING, 0L), store.award(actor, alternative, MINE));
+        equal(12L, store.totalXp(actor, MINING));
+    }
+
+    private static byte[] bytes(ProgressionStore store) throws IOException {
+        var output = new ByteArrayOutputStream();
+        store.write(output);
+        return output.toByteArray();
+    }
+
+    private static void test(String name, Checked action) throws Exception {
+        action.run();
+        passed++;
+        System.out.println("PASS: " + name);
+    }
+    private static void equal(Object expected, Object actual) {
+        if (!Objects.equals(expected, actual)) throw new AssertionError("Expected " + expected + ", got " + actual);
+    }
+    private static void expect(Class<? extends Throwable> type, Checked action) throws Exception {
+        try { action.run(); }
+        catch (Throwable ex) {
+            if (type.isInstance(ex)) return;
+            throw new AssertionError("Expected " + type + ", got " + ex, ex);
+        }
+        throw new AssertionError("Expected " + type.getName());
+    }
+    @FunctionalInterface private interface Checked { void run() throws Exception; }
+}
