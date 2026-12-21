@@ -70,6 +70,13 @@ public final class RpgCoreApi {
                 if (RulesFileUpgrade.retireStockConstruction(config)) {
                     System.out.println("RPG_CORE_RULES retired stock Construction skill; original rules backed up; XP retained");
                 }
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_core.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled RPG rules");
+                    if (RulesFileUpgrade.enableExpandedMining(config,
+                            new String(defaults.readAllBytes(), StandardCharsets.UTF_8))) {
+                        System.out.println("RPG_CORE_RULES enabled expanded mining categories; original rules backed up");
+                    }
+                }
             }
             Rules rules;
             try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
@@ -85,6 +92,12 @@ public final class RpgCoreApi {
                         + rules.awardsFor("rpg_core:mine_stone"));
             } else {
                 System.out.println("RPG_CORE_RULES stone training disabled: missing rpg_core:mine_stone action");
+            }
+            var miningActions = new LinkedHashSet<String>();
+            for (var category : MiningCategory.values()) miningActions.add(category.action());
+            for (String action : miningActions) {
+                System.out.println("RPG_CORE_RULES " + action + " "
+                        + (rules.hasAction(action) ? rules.awardsFor(action) : "disabled"));
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot open RPG Core world data: " + directory, e);

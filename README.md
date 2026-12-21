@@ -6,8 +6,9 @@ organic, growing settlement. This repository starts with the shared RPG Core,
 rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
-observed on Steam Deck. Phase 2.2 extends mining and adds a character progression
-screen. The standalone engine suite passes 24/24. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+observed on Steam Deck. Phase 2.2 added stone training, character progression
+UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types. The
+standalone engine suite passes 27/27. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -304,7 +305,7 @@ award API without requiring a client.
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 24/24 core tests to pass. Run the normal client and open
+   Expect the expanded 27/27 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -323,6 +324,61 @@ award API without requiring a client.
    and verify the sheet preserves both XP totals. Confirm other tracks remain
    unchanged. Test a dedicated server with two clients to verify self-only
    responses once dependencies and a test server are available.
+
+## Phase 2.3 — Comprehensive mineral harvesting
+
+Mining is practice-based resource extraction, not demolition or block
+placement. The additive data-pack tags cover 54 distinct 1.21.1 vanilla
+blocks, each in one default category. All 54 were cross-checked against
+the vanilla 1.21.1 pickaxe mining tag.
+
+| Category | Mining / Endurance XP | Default blocks |
+| --- | --- | --- |
+| Soft rock (`training_soft_rocks`) | 2 / 1 | Netherrack, crimson/warped nylium, sandstone/red sandstone, magma block |
+| Common rock (`training_rocks`) | 4 / 1 | Stone, deepslate, granite, diorite, andesite, tuff, calcite, basalt, smooth basalt, blackstone, end stone, dripstone block, pointed dripstone, amethyst block, uncolored and six naturally occurring Badlands terracotta colors, packed ice, blue ice |
+| Crystal (`training_crystals`) | 8 / 2 | Mature amethyst cluster |
+| Ore (`training_ores`, `training_self_drop_ores`) | 12 / 3 | Coal, copper, iron, gold, redstone, lapis, diamond and emerald (including deepslate variants), Nether gold/quartz ore, gilded blackstone |
+| Hard rock (`training_hard_rocks`) | 16 / 4 | Obsidian, crying obsidian |
+| Rich ore (`training_rich_ores`) | 24 / 6 | Ancient debris, raw iron block, raw copper block |
+
+A correct pickaxe and nonempty drops are still required. Normal ores and
+amethyst clusters must yield actual resources rather than the ore/cluster
+itself. Rich ore and gilded blackstone may legitimately drop their own
+block; eligible rocks may likewise drop themselves. Packed/blue ice can
+train when actually harvested with Silk Touch. Immature and budding amethyst,
+ordinary renewable ice, dirt, clay, gravel, sand, crafted storage/building
+blocks and machines are deliberately not Mining targets. Those belonging to
+other activity categories are deferred. A datapack may extend each tag; for
+overlaps, priority is rich ore, ore, self-drop ore, crystal, hard rock, soft
+rock, then common rock. Only one award can be earned for a completed block.
+
+The original provenance exclusions apply to all categories: new player
+placements, piston movement and fluid-generated blocks are excluded.
+Historical placements of newly eligible types before the update cannot be
+authenticated. Natural crystal and dripstone regrowth is a legitimate
+harvest; a placed copy does not train. No Fortune multiplier for XP.
+
+Existing worlds with the stock ore and stone award maps automatically gain
+the missing actions and a backup `progression.rules.pre-expanded-mining.bak`.
+Unrelated custom rules and explicitly configured new actions are preserved.
+A marker comment prevents automatic re-enabling if a category is later
+removed. Worlds with customized or disabled base mining awards are left
+alone; their owner can opt in by adding the desired action lines from the
+bundled `rpg_core.rules`. Startup logs show enabled/disabled mining actions.
+No existing level curve or stored XP is changed.
+
+### Phase 2.3 acceptance test
+
+Build and boot the normal client. Check the `RPG_CORE_RULES` output for
+the expanded categories, then use naturally generated examples from each
+category and compare the top-right XP card with `/rpgskills`. Specifically
+test ancient debris with the correct tier, obsidian, mature amethyst clusters
+with and without Silk Touch, netherrack, and Badlands terracotta.
+Check that a player-placed example, piston-moved example, fluid-generated
+obsidian/basalt/stone, wrong pickaxe, creative break, and empty drops yield
+nothing. Save and reload the same world and verify progression and provenance.
+Standalone tests cover the category priority, resource conversion, linked
+XP, receipt deduplication, and migration; in-world testing remains required.
 
 ## Build and test
 
@@ -409,7 +465,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -419,6 +475,7 @@ worlds or ledgers.
 | Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
 | Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
 | Phase 2.2 stone mining and skill snapshot | 24/24 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. Construction retirement, custom rule retention, and historical XP preservation also pass standalone tests. User screenshot confirms stone awarded +4 Mining / +1 Endurance in the old action bar. New top-right HUD, coalescing, and server notice are implemented; 24/24 standalone tests pass, client visual and network testing pending. |
+| Phase 2.3 expanded mining | All 54 configured block IDs checked against vanilla 1.21.1 pickaxe tag. 27/27 standalone tests passed; full Gradle build blocked by distribution download (network unreachable). Actual harvesting and HUD verification pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -429,7 +486,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

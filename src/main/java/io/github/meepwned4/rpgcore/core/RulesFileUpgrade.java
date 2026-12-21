@@ -5,12 +5,16 @@ import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.nio.channels.FileChannel;
+import java.util.LinkedHashSet;
+import java.util.TreeMap;
 
 /** Backward-compatible, narrowly scoped world rule upgrades. */
 public final class RulesFileUpgrade {
     private static final String STONE_ACTION = "action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1";
     private static final String CONSTRUCTION_TRACK = "track skill rpg_core:construction 100 4000 600 28";
     private static final String CONSTRUCTION_ACTION = "action rpg_core:build_component rpg_core:construction=6 rpg_core:dexterity=1";
+    private static final String EXPANDED_MINING_MARKER =
+            "# Phase 2.3 mining categories; keep this marker when disabling a category.";
     private RulesFileUpgrade() {}
 
     public static boolean enableStoneOnLegacyDefaults(Path config, String legacyDefaults) throws IOException {
@@ -50,6 +54,35 @@ public final class RulesFileUpgrade {
             return false;
         }
         replaceWithBackup(config, updated, ".pre-construction-removal.bak");
+        return true;
+    }
+
+    /**
+     * Add the new action categories to already-existing worlds with the stock
+     * ore/stone award balance. Preserve all custom actions, comments and XP.
+     * A persistent comment distinguishes a deliberate removal on a later start.
+     */
+    public static boolean enableExpandedMining(Path config, String currentDefaults) throws IOException {
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(EXPANDED_MINING_MARKER))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Rules defaults = Rules.parse(new StringReader(currentDefaults));
+        for (String base : new String[]{"rpg_core:mine_ore", "rpg_core:mine_stone"}) {
+            if (!old.hasAction(base) || !old.awardsFor(base).equals(defaults.awardsFor(base))) return false;
+        }
+        var actions = new LinkedHashSet<String>();
+        for (var category : MiningCategory.values()) actions.add(category.action());
+        var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(EXPANDED_MINING_MARKER).append("\n");
+        for (String action : actions) {
+            if (old.hasAction(action)) continue;
+            updated.append("action ").append(action);
+            for (var entry : new TreeMap<>(defaults.awardsFor(action)).entrySet()) {
+                updated.append(" ").append(entry.getKey()).append("=").append(entry.getValue());
+            }
+            updated.append("\n");
+        }
+        Rules.parse(new StringReader(updated.toString()));
+        replaceWithBackup(config, updated.toString(), ".pre-expanded-mining.bak");
         return true;
     }
 

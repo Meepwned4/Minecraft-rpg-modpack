@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
+import io.github.meepwned4.rpgcore.core.MiningCategory;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -22,18 +23,20 @@ import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.level.PistonEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
+import java.util.EnumMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
 /** First player action adapter. All XP is granted through the shared UUID API. */
 final class MiningActions {
-    private static final String ORE_ACTION = "rpg_core:mine_ore";
-    private static final String ROCK_ACTION = "rpg_core:mine_stone";
-    private static final TagKey<Block> ORES = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("rpg_core", "training_ores"));
-    private static final TagKey<Block> ROCKS = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath("rpg_core", "training_rocks"));
+    private static final Map<MiningCategory, TagKey<Block>> TRAINING_TAGS = new EnumMap<>(MiningCategory.class);
+    static {
+        for (var category : MiningCategory.values()) {
+            TRAINING_TAGS.put(category, TagKey.create(Registries.BLOCK,
+                    ResourceLocation.fromNamespaceAndPath("rpg_core", category.tagPath())));
+        }
+    }
     private final Map<ServerLevel, CompletedBlockActions> pending = new IdentityHashMap<>();
 
     void register() {
@@ -47,20 +50,23 @@ final class MiningActions {
     }
 
     private void onDrops(BlockDropsEvent event) {
-        if (event.isCanceled() || !isTrainingBlock(event.getState())
-                || !(event.getBreaker() instanceof ServerPlayer actor)
+        if (event.isCanceled() || !(event.getBreaker() instanceof ServerPlayer actor)
                 || actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()) return;
         ServerLevel level = event.getLevel();
-        boolean ore = event.getState().is(ORES);
-        String action = ore ? ORE_ACTION : ROCK_ACTION;
+        var category = categoryOf(event.getState());
+        if (category == null) return;
+        String action = category.action();
         if (!RpgCoreApi.hasAction(level.getServer(), action)) return;
 
         boolean validTool = event.getTool().is(ItemTags.PICKAXES)
                 && event.getTool().isCorrectToolForDrops(event.getState());
-        // Ore must be converted to resources. Rock can legitimately drop itself
-        // (granite, andesite, Silk Touch stone, etc.). Fortune counts only once.
+        // Geological rock and rich deposits can legitimately drop themselves.
+        // Ordinary ores and crystal clusters must yield their actual resource.
+        // Fortune never multiplies XP.
         var blockItem = event.getState().getBlock().asItem();
-        boolean producedResource = producedResource(event, ore, blockItem);
+        boolean producedResource = category.acceptsDrops(
+                event.getDrops().stream().anyMatch(drop -> !drop.getItem().isEmpty()),
+                event.getDrops().stream().anyMatch(drop -> drop.getItem().is(blockItem)));
         boolean excluded = OreProvenance.get(level).contains(event.getPos());
 
         pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
@@ -68,14 +74,12 @@ final class MiningActions {
                 true, validTool, producedResource, excluded);
     }
 
-    private static boolean isTrainingBlock(BlockState state) {
-        return state.is(ORES) || state.is(ROCKS);
+    private static MiningCategory categoryOf(BlockState state) {
+        return MiningCategory.classify(category -> state.is(TRAINING_TAGS.get(category)));
     }
 
-    private static boolean producedResource(BlockDropsEvent event, boolean ore,
-                                            net.minecraft.world.item.Item blockItem) {
-        return event.getDrops().stream().anyMatch(drop -> !drop.getItem().isEmpty())
-                && (!ore || event.getDrops().stream().noneMatch(drop -> drop.getItem().is(blockItem)));
+    private static boolean isTrainingBlock(BlockState state) {
+        return categoryOf(state) != null;
     }
 
     private void onFluidPlace(BlockEvent.FluidPlaceBlockEvent event) {

@@ -8,13 +8,14 @@ import java.util.*;
 public final class CoreTests {
     private static int passed;
     private static Rules rules;
-    private static String legacyDefaults;
+    private static String legacyDefaults, currentDefaults;
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
 
     public static void main(String[] args) throws Exception {
         Path defaultRules = Path.of(args[0]);
         try (var reader = Files.newBufferedReader(defaultRules)) { rules = Rules.parse(reader); }
         legacyDefaults = Files.readString(defaultRules.resolveSibling("rpg_core_phase2_1.rules"));
+        currentDefaults = Files.readString(defaultRules);
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -39,7 +40,10 @@ public final class CoreTests {
         test("award notice reflects committed XP and level transitions", CoreTests::awardNotice);
         test("HUD coalesces gains and expires timed notifications", CoreTests::awardFeed);
         test("HUD bounds independent cards and rejects invalid awards", CoreTests::awardFeedBounds);
-        System.out.println("PASS: " + passed + "/24 RPG Core tests");
+        test("expanded mining categories and legitimate drop handling", CoreTests::miningCategories);
+        test("expanded mining validated receipt awards and parity", CoreTests::expandedMiningAwards);
+        test("expanded mining upgrades preserve old progression and custom actions", CoreTests::expandedMiningUpgrade);
+        System.out.println("PASS: " + passed + "/27 RPG Core tests");
     }
 
     private static void curve() {
@@ -490,6 +494,94 @@ public final class CoreTests {
         expect(IllegalArgumentException.class, () -> new AwardNotice(List.of()));
         expect(IllegalArgumentException.class, () -> new AwardNotice(List.of(first.gains().getFirst(), first.gains().getFirst())));
         expect(IllegalArgumentException.class, () -> new AwardNotice.Gain(first.gains().getFirst().progress(), 0, 1));
+    }
+
+    private static void miningCategories() {
+        equal(MiningCategory.RICH_ORE, MiningCategory.classify(c -> c == MiningCategory.ROCK
+                || c == MiningCategory.RICH_ORE));
+        equal(MiningCategory.ORE, MiningCategory.classify(c -> c == MiningCategory.ORE
+                || c == MiningCategory.ROCK));
+        equal(null, MiningCategory.classify(c -> false));
+        for (var category : MiningCategory.values()) {
+            equal(false, category.acceptsDrops(false, false));
+            equal(true, category.acceptsDrops(true, false));
+            equal(category != MiningCategory.ORE && category != MiningCategory.CRYSTAL,
+                    category.acceptsDrops(true, true));
+            equal(true, rules.hasAction(category.action()));
+        }
+        equal(Map.of(MINING, 2L, ENDURANCE, 1L), rules.awardsFor(MiningCategory.SOFT_ROCK.action()));
+        equal(Map.of(MINING, 4L, ENDURANCE, 1L), rules.awardsFor(MiningCategory.ROCK.action()));
+        equal(Map.of(MINING, 8L, ENDURANCE, 2L), rules.awardsFor(MiningCategory.CRYSTAL.action()));
+        equal(Map.of(MINING, 12L, ENDURANCE, 3L), rules.awardsFor(MiningCategory.ORE.action()));
+        equal(Map.of(MINING, 12L, ENDURANCE, 3L), rules.awardsFor(MiningCategory.SELF_DROP_ORE.action()));
+        equal(Map.of(MINING, 16L, ENDURANCE, 4L), rules.awardsFor(MiningCategory.HARD_ROCK.action()));
+        equal(Map.of(MINING, 24L, ENDURANCE, 6L), rules.awardsFor(MiningCategory.RICH_ORE.action()));
+    }
+
+    private static void expandedMiningAwards() {
+        var store = new ProgressionStore();
+        var player = UUID.randomUUID();
+        var npc = UUID.randomUUID();
+        var batch = new CompletedBlockActions();
+        long pos = 0;
+        for (var category : MiningCategory.values()) {
+            var receipt = new CompletedBlockActions.Receipt(++pos, player, category.action());
+            equal(false, batch.offer(receipt, true, true, true, true)); // placed/generated
+            equal(false, batch.offer(receipt, true, false, true, false)); // wrong pickaxe
+            equal(true, batch.offer(receipt, true, true, true, false));
+            equal(false, batch.offer(receipt, true, true, true, false)); // duplicate
+            store.award(npc, rules, category.action());
+        }
+        for (var receipt : batch.finish(ignored -> true)) store.award(receipt.actor(), rules, receipt.action());
+        equal(78L, store.totalXp(player, MINING));
+        equal(20L, store.totalXp(player, ENDURANCE));
+        equal(store.snapshot(player), store.snapshot(npc));
+        equal(0L, store.totalXp(player, "rpg_core:strength"));
+    }
+
+    private static void expandedMiningUpgrade() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-expand-mining");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-expanded-mining.bak");
+        Path oldBackup = directory.resolve("progression.rules.pre-phase2.2.bak");
+        Path constructionBackup = directory.resolve("progression.rules.pre-construction-removal.bak");
+        Path ledger = directory.resolve("progression.dat");
+        var actor = UUID.randomUUID();
+        try {
+            Files.writeString(config, legacyDefaults);
+            var oldRules = Rules.parse(new StringReader(legacyDefaults));
+            var store = new ProgressionStore();
+            store.award(actor, oldRules, MINE);
+            ProgressionFile.save(ledger, store);
+            byte[] saved = Files.readAllBytes(ledger);
+            equal(true, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            equal(true, RulesFileUpgrade.retireStockConstruction(config));
+            String before = Files.readString(config) + "\naction rpg_core:mine_crystal rpg_core:mining=10 rpg_core:endurance=2\n";
+            Files.writeString(config, before);
+            equal(true, RulesFileUpgrade.enableExpandedMining(config, currentDefaults));
+            equal(before, Files.readString(backup));
+            var expanded = Rules.parse(new StringReader(Files.readString(config)));
+            equal(10L, expanded.awardsFor("rpg_core:mine_crystal").get(MINING)); // custom already-defined category
+            equal(24L, expanded.awardsFor("rpg_core:mine_rich_ore").get(MINING));
+            equal(true, Arrays.equals(saved, Files.readAllBytes(ledger)));
+            equal(12L, ProgressionFile.load(ledger).totalXp(actor, MINING));
+            equal(false, RulesFileUpgrade.enableExpandedMining(config, currentDefaults));
+            String disabled = Files.readString(config).lines()
+                    .filter(line -> !line.startsWith("action rpg_core:mine_hard_rock "))
+                    .reduce((a,b) -> a + "\n" + b).orElseThrow() + "\n";
+            Files.writeString(config, disabled);
+            equal(false, RulesFileUpgrade.enableExpandedMining(config, currentDefaults));
+            equal(disabled, Files.readString(config));
+            String customBase = before.replace("mining=12", "mining=20");
+            Files.writeString(config, customBase);
+            equal(false, RulesFileUpgrade.enableExpandedMining(config, currentDefaults));
+            equal(customBase, Files.readString(config));
+            Files.writeString(config, currentDefaults);
+            equal(false, RulesFileUpgrade.enableExpandedMining(config, currentDefaults));
+        } finally {
+            for (Path file : List.of(ledger, backup, oldBackup, constructionBackup, config)) Files.deleteIfExists(file);
+            Files.deleteIfExists(directory);
+        }
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {

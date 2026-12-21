@@ -17,6 +17,11 @@ track attribute rpg_core:willpower 100 4000 600 28
 # action <id> <track>=<xp> ...
 action rpg_core:mine_ore rpg_core:mining=12 rpg_core:endurance=3
 action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1
+# Phase 2.3 mining categories; keep this marker when disabling a category.
+action rpg_core:mine_soft_rock rpg_core:mining=2 rpg_core:endurance=1
+action rpg_core:mine_hard_rock rpg_core:mining=16 rpg_core:endurance=4
+action rpg_core:mine_crystal rpg_core:mining=8 rpg_core:endurance=2
+action rpg_core:mine_rich_ore rpg_core:mining=24 rpg_core:endurance=6
 action rpg_core:harvest_log rpg_core:woodcutting=8 rpg_core:strength=2
 action rpg_core:forge_item rpg_core:smithing=10 rpg_core:strength=2
 action rpg_core:blade_hit rpg_core:blades=6 rpg_core:dexterity=1
