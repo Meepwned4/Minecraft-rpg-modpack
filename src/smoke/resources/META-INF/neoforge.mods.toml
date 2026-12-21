@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="rpg_core_smoke"
+version="0.1.0-alpha.1"
+displayName="RPG Core Persistence Smoke Test"
+description="Development-only synthetic progression lifecycle probe."
+
+[[dependencies.rpg_core_smoke]]
+modId="rpg_core"
+type="required"
+versionRange="[0.1.0-alpha.1]"
+ordering="AFTER"
+side="BOTH"
