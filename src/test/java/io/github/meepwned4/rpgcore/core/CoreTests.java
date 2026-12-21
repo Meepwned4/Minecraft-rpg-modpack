@@ -40,16 +40,17 @@ public final class CoreTests {
         test("construction retirement respects custom dependent rules", CoreTests::customConstruction);
         test("award notice reflects committed XP and level transitions", CoreTests::awardNotice);
         test("HUD coalesces gains and expires timed notifications", CoreTests::awardFeed);
-        test("HUD bounds independent cards and rejects invalid awards", CoreTests::awardFeedBounds);
+        test("HUD combines unrelated tracks in one card and rejects invalid awards", CoreTests::awardFeedBounds);
         test("expanded mining categories and legitimate drop handling", CoreTests::miningCategories);
         test("expanded mining validated receipt awards and parity", CoreTests::expandedMiningAwards);
         test("expanded mining upgrades preserve old progression and custom actions", CoreTests::expandedMiningUpgrade);
         test("structure mining tags cover complete material families and exclude non-targets",
                 () -> structureMiningTags(defaultRules.getParent()));
-        test("Salvaging HUD priority and linked progress across cards", CoreTests::salvagingHud);
+        test("Mining and Salvaging share one HUD card and alternate priority", CoreTests::salvagingHud);
+        test("Unified HUD retains level-up timing when the main skill changes", CoreTests::unifiedHudLevelUp);
         test("Salvaging upgrade preserves ledger, existing rules and automatic reload", CoreTests::salvagingUpgrade);
         test("Salvaging upgrade respects custom and disabled tracks/actions", CoreTests::customSalvaging);
-        System.out.println("PASS: " + passed + "/31 RPG Core tests");
+        System.out.println("PASS: " + passed + "/32 RPG Core tests");
     }
 
     private static void curve() {
@@ -494,9 +495,18 @@ public final class CoreTests {
         feed.accept(earn(store, actor, "rpg_core:harvest_log"), 200);
         feed.accept(earn(store, actor, "rpg_core:forge_item"), 300);
         feed.accept(earn(store, actor, "rpg_core:blade_hit"), 400);
-        equal(AwardFeed.MAX_CARDS, feed.active(400).size());
-        equal("rpg_core:blades", feed.active(400).getFirst().primary());
-        equal(false, feed.active(400).stream().anyMatch(c -> c.primary().equals(MINING)));
+        equal(1, feed.active(400).size());
+        var card = feed.active(400).getFirst();
+        equal("rpg_core:blades", card.primary());
+        equal("rpg_core:blades", card.rows().getFirst().progress().id());
+        // Unrelated primary skills no longer create or evict panels.
+        var expected = Map.of(MINING, 12L, ENDURANCE, 3L, "rpg_core:woodcutting", 8L,
+                "rpg_core:smithing", 10L, "rpg_core:strength", 4L,
+                "rpg_core:blades", 6L, "rpg_core:dexterity", 1L);
+        equal(expected.size(), card.rows().size());
+        for (var row : card.rows()) equal(expected.get(row.progress().id()), row.xp());
+        equal(100L, card.shownAt());
+        equal(3900L, card.expiresAt());
         feed.clear();
         equal(List.of(), feed.active(400));
         expect(IllegalArgumentException.class, () -> new AwardNotice(List.of()));
@@ -687,25 +697,68 @@ public final class CoreTests {
         var store = new ProgressionStore();
         var actor = UUID.randomUUID();
         var feed = new AwardFeed();
-        feed.accept(earn(store, actor, "rpg_core:mine_stone"), 0);
-        equal(0L, store.totalXp(actor, SALVAGING));
-        var fixture = earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action());
-        equal(List.of(SALVAGING, ENDURANCE), fixture.gains().stream().map(g -> g.progress().id()).toList());
-        feed.accept(fixture, 100);
+
+        feed.accept(earn(store, actor, MINE), 100);
+        assertHud(feed, 100, MINING, List.of(MINING, ENDURANCE), List.of(12L, 3L));
+
+        // Ore followed by tuff bricks: keep all earlier XP, but put the latest
+        // action's primary skill first even though Mining has more total XP.
         var masonry = earn(store, actor, MiningCategory.SALVAGE_MASONRY.action());
         equal(List.of(SALVAGING, MINING, ENDURANCE), masonry.gains().stream().map(g -> g.progress().id()).toList());
         feed.accept(masonry, 200);
-        var cards = feed.active(200);
-        equal(2, cards.size());
-        equal(SALVAGING, cards.getFirst().primary());
-        equal(List.of(SALVAGING, MINING, ENDURANCE),
-                cards.getFirst().rows().stream().map(row -> row.progress().id()).toList());
-        equal(List.of(10L, 2L, 2L), cards.getFirst().rows().stream().map(AwardFeed.Row::xp).toList());
-        // The old Mining card updates its progress, not its award amount.
-        equal(4L, cards.getLast().rows().getFirst().xp());
-        equal(6L, cards.getLast().rows().getFirst().progress().totalXp());
-        equal(3L, cards.getLast().rows().getLast().progress().totalXp());
+        assertHud(feed, 200, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(5L, 14L, 4L));
+        equal(100L, feed.active(200).getFirst().shownAt());
+        equal(3700L, feed.active(200).getFirst().expiresAt());
+
+        feed.accept(earn(store, actor, MINE), 300);
+        assertHud(feed, 300, MINING, List.of(MINING, SALVAGING, ENDURANCE), List.of(26L, 5L, 7L));
+        var fixture = earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action());
+        equal(List.of(SALVAGING, ENDURANCE), fixture.gains().stream().map(g -> g.progress().id()).toList());
+        feed.accept(fixture, 400);
+        assertHud(feed, 400, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(10L, 26L, 8L));
+        for (var row : feed.active(400).getFirst().rows()) {
+            equal(store.totalXp(actor, row.progress().id()), row.progress().totalXp());
+        }
+        equal(1, feed.active(3899).size());
+        // No explicit draw/active call at the expiry boundary is required.
+        feed.accept(earn(store, actor, MINE), 3900);
+        assertHud(feed, 3900, MINING, List.of(MINING, ENDURANCE), List.of(12L, 3L));
+        equal(3900L, feed.active(3900).getFirst().shownAt());
+        equal(38L, feed.active(3900).getFirst().rows().getFirst().progress().totalXp());
         equal(10L, entry(SkillSnapshot.capture(store, rules, actor), SALVAGING).totalXp());
+    }
+
+    private static void assertHud(AwardFeed feed, long now, String primary, List<String> ids, List<Long> xp) {
+        var cards = feed.active(now);
+        equal(1, cards.size());
+        var card = cards.getFirst();
+        equal(primary, card.primary());
+        equal(ids, card.rows().stream().map(row -> row.progress().id()).toList());
+        equal(xp, card.rows().stream().map(AwardFeed.Row::xp).toList());
+    }
+
+    private static void unifiedHudLevelUp() {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var feed = new AwardFeed();
+        // Earlier lifetime progress is not part of the notification delta.
+        for (int i = 0; i < 3; i++) store.award(actor, rules, MINE);
+        feed.accept(earn(store, actor, MINE), 100);
+        feed.accept(earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action()), 200);
+        assertHud(feed, 200, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(5L, 12L, 4L));
+        var card = feed.active(200).getFirst();
+        equal(5100L, card.expiresAt());
+        var mining = card.rows().get(1);
+        equal(2, mining.progress().level());
+        equal(48L, mining.progress().totalXp());
+        equal(true, mining.levelUpVisible(5099));
+        equal(false, mining.levelUpVisible(5100));
+        equal(1, feed.active(5099).size());
+        equal(0, feed.active(5100).size());
+        feed.accept(earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action()), 5200);
+        assertHud(feed, 5200, SALVAGING, List.of(SALVAGING, ENDURANCE), List.of(5L, 1L));
+        feed.clear();
+        equal(List.of(), feed.active(5200));
     }
 
     private static String preSalvageRules() {

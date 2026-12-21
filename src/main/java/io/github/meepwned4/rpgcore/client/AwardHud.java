@@ -13,7 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 
-/** Lightweight top-right XP cards; no screens, chat messages or gameplay input needed. */
+/** Single top-right XP card; no screens, chat messages or gameplay input needed. */
 @EventBusSubscriber(modid = "rpg_core", value = Dist.CLIENT)
 public final class AwardHud {
     private static final AwardFeed FEED = new AwardFeed();
@@ -40,33 +40,39 @@ public final class AwardHud {
         GuiGraphics g = event.getGuiGraphics();
         int width = Math.min(174, Math.max(108, g.guiWidth() / 2));
         int top = 8;
-        for (var card : FEED.active(now)) {
-            float opacity = Math.min(1f, (card.expiresAt() - now) / 350f);
-            if (opacity < 0.06f) continue;
-            int rows = Math.min(MAX_VISIBLE_ROWS, card.rows().size());
-            int extra = card.rows().size() > rows ? 12 : 0;
-            int height = 8 + rows * ROW_HEIGHT + extra;
-            if (top + height > g.guiHeight() - 36) break;
-            int slide = (int) Math.max(0, 10 * (1.0 - (now - card.shownAt()) / 140.0));
-            int x = g.guiWidth() - 8 - width + slide;
+        var active = FEED.active(now);
+        if (active.isEmpty()) return;
+        var card = active.getFirst();
+        float opacity = Math.min(1f, (card.expiresAt() - now) / 350f);
+        if (opacity < 0.06f) return;
+        int rows = Math.min(MAX_VISIBLE_ROWS, card.rows().size());
+        // A merged card can be taller than the former individual cards.
+        // At very large GUI scales, show as many rows as fit rather than
+        // hiding the whole card; the remaining tracks stay in the feed.
+        int available = g.guiHeight() - 36 - top;
+        while (rows > 0 && 8 + rows * ROW_HEIGHT
+                + (card.rows().size() > rows ? 12 : 0) > available) rows--;
+        if (rows == 0) return;
+        int extra = card.rows().size() > rows ? 12 : 0;
+        int height = 8 + rows * ROW_HEIGHT + extra;
+        int slide = (int) Math.max(0, 10 * (1.0 - (now - card.shownAt()) / 140.0));
+        int x = g.guiWidth() - 8 - width + slide;
 
-            g.fill(x + 2, top + 2, x + width + 2, top + height + 2, fade(0x80000000, opacity));
-            g.fill(x, top, x + width, top + height, fade(0xE8202123, opacity));
-            g.fill(x, top, x + 2, top + height, fade(GOLD, opacity));
+        g.fill(x + 2, top + 2, x + width + 2, top + height + 2, fade(0x80000000, opacity));
+        g.fill(x, top, x + width, top + height, fade(0xE8202123, opacity));
+        g.fill(x, top, x + 2, top + height, fade(GOLD, opacity));
 
-            for (int index = 0; index < rows; index++) {
-                if (index > 0) {
-                    int lineY = top + 4 + index * ROW_HEIGHT;
-                    g.fill(x + 8, lineY, x + width - 7, lineY + 1, fade(0xFF383A3B, opacity));
-                }
-                drawRow(g, mc.font, card.rows().get(index), x + 8, top + 5 + index * ROW_HEIGHT,
-                        width - 15, opacity, now);
+        for (int index = 0; index < rows; index++) {
+            if (index > 0) {
+                int lineY = top + 4 + index * ROW_HEIGHT;
+                g.fill(x + 8, lineY, x + width - 7, lineY + 1, fade(0xFF383A3B, opacity));
             }
-            if (extra > 0) {
-                g.drawString(mc.font, "+" + (card.rows().size() - rows) + " more tracks", x + 8,
-                        top + height - 11, fade(MUTED, opacity), false);
-            }
-            top += height + 5;
+            drawRow(g, mc.font, card.rows().get(index), x + 8, top + 5 + index * ROW_HEIGHT,
+                    width - 15, opacity, now);
+        }
+        if (extra > 0) {
+            g.drawString(mc.font, "+" + (card.rows().size() - rows) + " more tracks", x + 8,
+                    top + height - 11, fade(MUTED, opacity), false);
         }
     }
 

@@ -11,7 +11,8 @@ UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types.
 Phase 2.3.1 permits blocks placed in Creative to train when later mined normally.
 Phase 2.3.2 adds structure-resource salvage, for 340 eligible vanilla block types.
 Phase 2.3.3 makes Salvaging a distinct skill and splits manufactured-block rewards.
-The standalone engine suite passes 31/31. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.3.4 combines all recent XP into a single notification.
+The standalone engine suite passes 32/32. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -295,24 +296,26 @@ A compact, dark RPG card appears at the top right when a real online player
 earns positive XP through the shared server API. It shows each awarded skill
 or attribute's exact gain, current level, progress bar, and XP to the next
 level or mastery. A level-up is highlighted for five seconds. Normal notices
-fade after 3.5 seconds without new awards. Repeated actions sharing a primary
-track coalesce into one card; separate skills can stack up to three cards.
-Up to three linked rows are shown per card with an overflow count for custom
-awards. The HUD respects F1, does not appear over menus, and clears on login
-or logout. No reward is inferred from client activity.
+fade after 3.5 seconds without new awards. As of Phase 2.3.4, all gains during
+the active notification window coalesce into a single card, even across
+unrelated primary tracks. The latest action's primary track moves to the
+top, and all other gained tracks retain their accumulated XP and progress.
+Up to three rows are visible (fewer at large GUI scales), with an overflow
+count for additional tracks. The HUD respects F1, does not appear over menus,
+and clears on login or logout. No reward is inferred from client activity.
 
 The server sends the actual nonzero applied deltas and resulting progress
 after committing the action to the ledger. This adds only a server-to-client
 packet, with at most 64 linked tracks. Network protocol version 2 requires
 matching updated clients and servers. No XP write endpoint is introduced.
 The pure Java award-feed model tests aggregation, expiration, level-up
-feedback, and bounded stacking. Real NPC progression uses the same shared
+feedback, cross-skill reordering, and single-card accumulation. Real NPC progression uses the same shared
 award API without requiring a client.
 
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 31/31 core tests to pass. Run the normal client and open
+   Expect the expanded 32/32 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -528,10 +531,10 @@ if intentionally disabling a track/action. Incompatible custom Salvaging
 definitions are left intact. No new network write or save format is needed.
 
 The K skill screen automatically includes Salvaging, including at zero XP.
-The HUD now orders skills by actual positive gain before linked attributes
-so the dominant Salvaging award appears first, coalesces matching primary
-skills, and refreshes shared progress across active cards without double
-counting any card's award. A capped skill only shows actual applied gains.
+The award notice orders skills by actual positive gain before linked attributes
+so the dominant Salvaging award appears first. Phase 2.3.4 combines these
+notices into one card instead of separating them by primary skill. A capped
+skill only shows actual applied gains.
 
 ### Phase 2.3.3 acceptance test
 
@@ -551,6 +554,41 @@ counting any card's award. A capped skill only shows actual applied gains.
    check the partition, linked awards, HUD priority, shared actor parity,
    persistence, migration and custom/disabled-action preservation. Actual
    Minecraft validation is still required.
+
+## Phase 2.3.4 — Unified XP notification
+
+All XP notices received while the notification is active update a single
+top-right card. Gains are accumulated by track ID, each row uses its latest
+authoritative level/progress and the most recent action's primary gained
+track appears first. Skill rows normally precede secondary attributes.
+Switching activities does not restart the slide-in animation, lose previously
+displayed XP, duplicate rows, or create a second card. The card expires 3.5
+seconds after the most recent gain, or later if a level-up indicator is still
+active (five seconds after the level-up). Once expired, the next notice starts
+a fresh total. The actual XP ledger, award rules, skill menu and network
+protocol are unchanged. The card tracks all gained rows but renders at most
+three to keep the world visible; its overflow indicator also handles small
+GUI heights.
+
+### Phase 2.3.4 acceptance test
+
+With the default rules, a suitable pickaxe, and all tracks below mastery,
+harvest a natural or Creative-placed coal ore block, a tuff-bricks block,
+another coal ore, then a copper grate before the notification expires:
+
+| Latest block | Rows in display order |
+| --- | --- |
+| Coal ore | Mining +12 XP; Endurance +3 XP |
+| Tuff bricks | Salvaging +5 XP; Mining +14 XP; Endurance +4 XP |
+| Coal ore | Mining +26 XP; Salvaging +5 XP; Endurance +7 XP |
+| Copper grate | Salvaging +10 XP; Mining +26 XP; Endurance +8 XP |
+
+Only one card should be visible. Wait for expiry and mine another ore;
+the new card should show only the new gain while the skill sheet still
+reports all lifetime XP. Verify a Mining level-up stays highlighted when
+Salvaging becomes the primary track, and check F1 and GUI scale. Standalone
+tests cover these sequences, expiry, unrelated skills, and level-up timing;
+in-game rendering still requires verification.
 
 ## Build and test
 
@@ -637,7 +675,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 and Phase 2.3.2 28/28 and Phase 2.3.3 31/31 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 and Phase 2.3.2 28/28 and Phase 2.3.3 31/31 and Phase 2.3.4 32/32 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -651,6 +689,7 @@ worlds or ledgers.
 | Phase 2.3.1 creative placement | 27/27 standalone tests passed. Creative placement exclusion clearing and reload require in-world verification; full NeoForge build remains pending. |
 | Phase 2.3.2 structure salvage | 340 unique block IDs cross-checked against the 1.21.1 pickaxe tag and its wall entries; 28/28 standalone tests passed. Catalog and existing rules verified. Full NeoForge build remains blocked by Gradle download and real structure harvest/placement verification is pending. |
 | Phase 2.3.3 Salvaging | 31/31 standalone tests passed, including all 340 unique block assignments, linked XP, HUD ordering, shared progress, and backward-compatible rules migration/persistence. Full NeoForge build blocked by Gradle distribution download; gameplay, migration on actual worlds, and HUD visual verification pending. |
+| Phase 2.3.4 unified HUD | 32/32 standalone tests passed, including Mining-to-Salvaging priority changes, cumulative gains in one card, unrelated tracks, expiry, and retained level-up timing. Full NeoForge build blocked by Gradle distribution download; actual rendering verification pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -661,7 +700,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |
