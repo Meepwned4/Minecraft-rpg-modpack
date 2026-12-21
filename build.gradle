@@ -32,3 +32,10 @@ tasks.register('coreTest', JavaExec) {
     args = [file('src/main/resources/rpg_core.rules').absolutePath]
 }
 tasks.named('check') { dependsOn tasks.named('coreTest') }
+
+// CoreTests is a standalone Java regression suite rather than a JUnit suite.
+// Keep it mandatory even when invoking Gradle's conventional test task.
+tasks.named('test', Test) {
+    dependsOn tasks.named('coreTest')
+    failOnNoDiscoveredTests = false
+}
