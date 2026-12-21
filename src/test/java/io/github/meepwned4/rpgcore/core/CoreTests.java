@@ -22,7 +22,10 @@ public final class CoreTests {
         test("malformed and unsupported saved data", CoreTests::corruption);
         test("invalid rules rejected", CoreTests::invalidRules);
         test("rebalanced curves preserve stored XP", CoreTests::rebalance);
-        System.out.println("PASS: " + passed + "/10 RPG Core tests");
+        test("harvest receipt eligibility", CoreTests::harvestEligibility);
+        test("harvest deduplication and confirmed removal", CoreTests::harvestDedup);
+        test("receipt actor parity and independent batches", CoreTests::harvestParity);
+        System.out.println("PASS: " + passed + "/13 RPG Core tests");
     }
 
     private static void curve() {
@@ -159,6 +162,47 @@ public final class CoreTests {
         equal(2, store.progress(actor, alternative, MINING).level());
         equal(Map.of(MINING, 0L), store.award(actor, alternative, MINE));
         equal(12L, store.totalXp(actor, MINING));
+    }
+
+    private static void harvestEligibility() {
+        var batch = new CompletedBlockActions();
+        var receipt = new CompletedBlockActions.Receipt(42L, UUID.randomUUID(), MINE);
+        equal(false, batch.offer(receipt, false, true, true, false));
+        equal(false, batch.offer(receipt, true, false, true, false));
+        equal(false, batch.offer(receipt, true, true, false, false));
+        equal(false, batch.offer(receipt, true, true, true, true));
+        equal(List.of(), batch.finish(p -> true));
+        equal(true, rules.hasAction(MINE));
+        equal(false, rules.hasAction("rpg_core:unknown"));
+    }
+
+    private static void harvestDedup() {
+        var batch = new CompletedBlockActions();
+        var first = new CompletedBlockActions.Receipt(42L, UUID.randomUUID(), MINE);
+        var second = new CompletedBlockActions.Receipt(43L, UUID.randomUUID(), MINE);
+        equal(true, batch.offer(first, true, true, true, false));
+        equal(false, batch.offer(first, true, true, true, false));
+        equal(false, batch.offer(new CompletedBlockActions.Receipt(42L, second.actor(), MINE),
+                true, true, true, false));
+        equal(true, batch.offer(second, true, true, true, false));
+        equal(List.of(first), batch.finish(position -> position == 42L));
+        equal(List.of(), batch.finish(p -> true));
+    }
+
+    private static void harvestParity() {
+        var a = new CompletedBlockActions();
+        var b = new CompletedBlockActions();
+        UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
+        var p = new CompletedBlockActions.Receipt(42L, player, MINE);
+        var n = new CompletedBlockActions.Receipt(42L, npc, MINE);
+        equal(true, a.offer(p, true, true, true, false));
+        equal(true, b.offer(n, true, true, true, false));
+        var store = new ProgressionStore();
+        for (var receipt : a.finish(pos -> true)) store.award(receipt.actor(), rules, receipt.action());
+        for (var receipt : b.finish(pos -> true)) store.award(receipt.actor(), rules, receipt.action());
+        equal(store.snapshot(player), store.snapshot(npc));
+        equal(12L, store.totalXp(player, MINING));
+        equal(3L, store.totalXp(npc, ENDURANCE));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {
