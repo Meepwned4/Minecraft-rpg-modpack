@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -27,44 +28,67 @@ import java.util.TreeMap;
 
 /** First player action adapter. All XP is granted through the shared UUID API. */
 final class MiningActions {
-    private static final String ACTION = "rpg_core:mine_ore";
+    private static final String ORE_ACTION = "rpg_core:mine_ore";
+    private static final String ROCK_ACTION = "rpg_core:mine_stone";
     private static final TagKey<Block> ORES = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath("rpg_core", "training_ores"));
+    private static final TagKey<Block> ROCKS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("rpg_core", "training_rocks"));
     private final Map<ServerLevel, CompletedBlockActions> pending = new IdentityHashMap<>();
 
     void register() {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onDrops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlace);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPiston);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onFluidPlace);
         NeoForge.EVENT_BUS.addListener(this::onTick);
         NeoForge.EVENT_BUS.addListener(this::onUnload);
         NeoForge.EVENT_BUS.addListener(this::onCommands);
     }
 
     private void onDrops(BlockDropsEvent event) {
-        if (event.isCanceled() || !event.getState().is(ORES)
+        if (event.isCanceled() || !isTrainingBlock(event.getState())
                 || !(event.getBreaker() instanceof ServerPlayer actor)
                 || actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()) return;
         ServerLevel level = event.getLevel();
-        if (!RpgCoreApi.hasAction(level.getServer(), ACTION)) return;
+        boolean ore = event.getState().is(ORES);
+        String action = ore ? ORE_ACTION : ROCK_ACTION;
+        if (!RpgCoreApi.hasAction(level.getServer(), action)) return;
 
         boolean validTool = event.getTool().is(ItemTags.PICKAXES)
                 && event.getTool().isCorrectToolForDrops(event.getState());
-        // Silk Touch returns the ore block rather than consuming it. No XP for
-        // that operation, or for empty drops. Fortune still counts only once.
-        var oreItem = event.getState().getBlock().asItem();
-        boolean producedResource = !event.getDrops().isEmpty()
-                && event.getDrops().stream().noneMatch(drop -> drop.getItem().is(oreItem));
+        // Ore must be converted to resources. Rock can legitimately drop itself
+        // (granite, andesite, Silk Touch stone, etc.). Fortune counts only once.
+        var blockItem = event.getState().getBlock().asItem();
+        boolean producedResource = producedResource(event, ore, blockItem);
         boolean excluded = OreProvenance.get(level).contains(event.getPos());
 
         pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
-                new CompletedBlockActions.Receipt(event.getPos().asLong(), actor.getUUID(), ACTION),
+                new CompletedBlockActions.Receipt(event.getPos().asLong(), actor.getUUID(), action),
                 true, validTool, producedResource, excluded);
+    }
+
+    private static boolean isTrainingBlock(BlockState state) {
+        return state.is(ORES) || state.is(ROCKS);
+    }
+
+    private static boolean producedResource(BlockDropsEvent event, boolean ore,
+                                            net.minecraft.world.item.Item blockItem) {
+        return event.getDrops().stream().anyMatch(drop -> !drop.getItem().isEmpty())
+                && (!ore || event.getDrops().stream().noneMatch(drop -> drop.getItem().is(blockItem)));
+    }
+
+    private void onFluidPlace(BlockEvent.FluidPlaceBlockEvent event) {
+        if (!event.isCanceled() && event.getLevel() instanceof ServerLevel level
+                && isTrainingBlock(event.getNewState())) {
+            // Do not train indefinitely on lava/water-generated stone.
+            OreProvenance.get(level).exclude(event.getPos());
+        }
     }
 
     private void onPlace(BlockEvent.EntityPlaceEvent event) {
         if (!event.isCanceled() && event.getLevel() instanceof ServerLevel level
-                && event.getPlacedBlock().is(ORES)) {
+                && isTrainingBlock(event.getPlacedBlock())) {
             OreProvenance.get(level).exclude(event.getPos());
         }
     }
@@ -74,8 +98,8 @@ final class MiningActions {
         var helper = event.getStructureHelper();
         if (helper == null || !helper.resolve()) return;
         for (BlockPos pos : helper.getToPush()) {
-            if (level.getBlockState(pos).is(ORES)) {
-                // Conservatively exclude any moved ore, including natural ore.
+            if (isTrainingBlock(level.getBlockState(pos))) {
+                // Conservatively exclude any moved training block, including natural rock.
                 // No change to normal piston behavior or the block itself.
                 OreProvenance data = OreProvenance.get(level);
                 data.exclude(pos);
@@ -90,15 +114,35 @@ final class MiningActions {
         if (batch == null) return;
         for (var receipt : batch.finish(position -> {
             BlockPos pos = BlockPos.of(position);
-            return level.hasChunkAt(pos) && !level.getBlockState(pos).is(ORES)
+            return level.hasChunkAt(pos) && !isTrainingBlock(level.getBlockState(pos))
                     && !OreProvenance.get(level).contains(pos);
         })) {
             var awards = RpgCoreApi.awardCompletedAction(level.getServer(), receipt.actor(), receipt.action());
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(receipt.actor());
             if (player != null && awards.getOrDefault("rpg_core:mining", 0L) > 0) {
                 var progress = RpgCoreApi.progress(level.getServer(), receipt.actor(), "rpg_core:mining");
+                long endurance = awards.getOrDefault("rpg_core:endurance", 0L);
                 player.displayClientMessage(Component.literal("Mining +" + awards.get("rpg_core:mining")
-                        + " XP | Level " + progress.level() + " | " + progress.totalXp() + " total XP"), true);
+                        + " XP | Lv. " + progress.level()
+                        + (endurance > 0 ? " | Endurance +" + endurance + " XP" : "")
+                        + (progress.xpToNext() > 0 ? " | " + progress.xpToNext() + " XP to next" : " | Mastered")), true);
+            }
+            if (player != null && awards.getOrDefault("rpg_core:mining", 0L) == 0
+                    && awards.getOrDefault("rpg_core:endurance", 0L) > 0) {
+                player.displayClientMessage(Component.literal("Endurance +"
+                        + awards.get("rpg_core:endurance") + " XP"), true);
+            }
+            if (player != null) {
+                for (var award : new TreeMap<>(awards).entrySet()) {
+                    if (award.getValue() == 0) continue;
+                    var track = RpgCoreApi.tracks(level.getServer()).get(award.getKey());
+                    var progress = RpgCoreApi.progress(level.getServer(), receipt.actor(), award.getKey());
+                    int before = track.level(progress.totalXp() - award.getValue());
+                    if (progress.level() > before) {
+                        player.sendSystemMessage(Component.literal("Level up: "
+                                + award.getKey() + " " + before + " → " + progress.level()));
+                    }
+                }
             }
         }
     }
@@ -114,7 +158,7 @@ final class MiningActions {
             var server = context.getSource().getServer();
             for (var id : new TreeMap<>(RpgCoreApi.tracks(server)).keySet()) {
                 var p = RpgCoreApi.progress(server, player.getUUID(), id);
-                String line = id + ": Level " + p.level() + " | " + p.totalXp() + " total XP";
+                String line = id + ": Level " + p.level() + " | " + p.totalXp() + " total XP | " + (p.xpToNext() == 0 ? "Mastered" : p.xpToNext() + " XP to next");
                 player.sendSystemMessage(Component.literal(line));
                 // Manual query only: makes smoke logs useful without per-block log spam.
                 System.out.println("RPG_CORE_SKILL " + line);

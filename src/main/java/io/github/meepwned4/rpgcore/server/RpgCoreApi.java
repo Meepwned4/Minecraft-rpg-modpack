@@ -27,6 +27,12 @@ public final class RpgCoreApi {
         return session.store().progress(actor, session.rules(), track);
     }
 
+    /** Read-only snapshot: all currently configured tracks, including untrained ones. */
+    public static SkillSnapshot skillSnapshot(MinecraftServer server, UUID actor) {
+        Session session = session(server);
+        return SkillSnapshot.capture(session.store(), session.rules(), actor);
+    }
+
     /** Only call for a validated, completed action, once per actor contribution. Never expose directly to clients. */
     public static Map<String, Long> awardCompletedAction(MinecraftServer server, UUID actor, String action) {
         Session session = session(server);

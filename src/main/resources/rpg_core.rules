@@ -14,9 +14,10 @@ track attribute rpg_core:perception 100 4000 600 28
 track attribute rpg_core:intellect 100 4000 600 28
 track attribute rpg_core:willpower 100 4000 600 28
 
-# Illustrative action IDs, not yet wired to gameplay.
+# Mining actions are wired; the other actions are reserved for later adapters.
 # action <id> <track>=<xp> ...
 action rpg_core:mine_ore rpg_core:mining=12 rpg_core:endurance=3
+action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1
 action rpg_core:harvest_log rpg_core:woodcutting=8 rpg_core:strength=2
 action rpg_core:forge_item rpg_core:smithing=10 rpg_core:strength=2
 action rpg_core:blade_hit rpg_core:blades=6 rpg_core:dexterity=1

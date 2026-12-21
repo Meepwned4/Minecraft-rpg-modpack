@@ -1,0 +1,21 @@
+{
+  "key.categories.rpg_core": "RPG Core",
+  "key.rpg_core.skills": "Open Character Skills",
+  "screen.rpg_core.skills": "Character Progression",
+  "screen.rpg_core.skills.tab": "Skills",
+  "screen.rpg_core.attributes.tab": "Attributes",
+  "screen.rpg_core.loading": "Waiting for skill data...",
+  "screen.rpg_core.empty": "No tracks in this category.",
+  "track.rpg_core.mining": "Mining",
+  "track.rpg_core.woodcutting": "Woodcutting",
+  "track.rpg_core.smithing": "Smithing",
+  "track.rpg_core.blades": "Blades",
+  "track.rpg_core.farming": "Farming",
+  "track.rpg_core.construction": "Construction",
+  "track.rpg_core.strength": "Strength",
+  "track.rpg_core.dexterity": "Dexterity",
+  "track.rpg_core.endurance": "Endurance",
+  "track.rpg_core.perception": "Perception",
+  "track.rpg_core.intellect": "Intellect",
+  "track.rpg_core.willpower": "Willpower"
+}

@@ -5,10 +5,10 @@ NPCs develop under the same rules; a party of companions can eventually form an
 organic, growing settlement. This repository starts with the shared RPG Core,
 rather than a collection of competing progression mods.
 
-**Status:** Phase 1 foundation passed; Phase 2.1 mining prototype is implemented
-and awaiting an in-Minecraft test. The original NeoForge build, client startup,
-world-local rules creation, and non-empty XP save/reload passed on Steam Deck.
-The expanded standalone engine suite passes 13/13.
+**Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
+observed on Steam Deck. Phase 2.2 extends mining and adds a character progression
+screen. The standalone engine suite passes 17/17. The new NeoForge client/server
+code still requires a full build and in-game verification on Steam Deck.
 
 ## Approved design baseline (v0.1)
 
@@ -56,6 +56,8 @@ design target, not a promise that each skill's mechanics are already defined.
 src/main/java/io/github/meepwned4/rpgcore/
   core/      # Standalone Java progression engine and file persistence
   server/    # NeoForge lifecycle integration and authoritative server API
+  network/   # Read-only skill snapshot protocol
+  client/    # Client-only key mapping and character progression screen
 src/main/resources/rpg_core.rules       # Default data-driven definitions
 src/test/java/.../CoreTests.java        # Dependency-free regression suite
 scripts/test-core.sh                   # Fast offline engine tests
@@ -116,9 +118,8 @@ each validated action once. It does not authenticate arbitrary gameplay events,
 deduplicate generic repeat submissions, scale XP by difficulty, or track
 automated machinery attribution. Phase 2.1 adds a validated mining-only adapter
 and scoped, per-dimension harvest deduplication; the other gameplay adapters
-remain to be implemented. No network request or client packet
-is accepted to award XP. Client synchronization and skill UI are deferred
-until they are needed. NPC IDs stay stable across world loading; no AI behavior
+remain to be implemented. No network request or client packet is accepted to award XP. Phase 2.2
+adds read-only synchronization for the invoking player's configured tracks. NPC IDs stay stable across world loading; no AI behavior
 or NPC entity implementation is included in this milestone.
 
 ### Persistence
@@ -163,8 +164,9 @@ and direct command/world-editor placements or other mods bypassing tracked
 events are not authenticated. Provenance uses Minecraft's own normal saving
 mechanism, separate from RPG XP data; crash consistency across these files
 is not guaranteed. Heavy-scale provenance growth and piston compatibility
-still need profiling/testing. Mining stone, other skills, attributes' gameplay
-effects, real NPC contribution tracking, and richer UI are not implemented.
+still need profiling/testing. Phase 2.2 extends this adapter to natural rock
+and provides a richer UI; other skills, attributes' gameplay effects, and real
+NPC contribution tracking remain future work.
 The shared receipt queue is a short-lived deduplication layer, not a
 permanent generic action-ID ledger.
 
@@ -197,6 +199,83 @@ For the second launch, use:
 ```bash
 ./gradlew --console=plain runClient 2>&1 | tee phase2-reload.log
 ```
+
+## Phase 2.2 — Mining depth and character progression screen
+
+Keep mining as the active milestone before adding more gameplay adapters.
+
+### Mining
+
+- Naturally generated stone, deepslate, granite, diorite, andesite, tuff, and
+  calcite are defined by the additive `rpg_core:training_rocks` block tag.
+  They award 4 Mining XP and 1 Endurance XP by default. Ores still award 12
+  Mining XP and 3 Endurance XP. Ore takes precedence if a block is in both tags.
+- All eligible blocks must be harvested in Survival/Adventure by a real player
+  using a correct pickaxe with nonempty drops, then confirmed removed at the
+  end of the tick. Ore still requires non-self drops; naturally generated
+  rock may drop itself. Silk Touch ore is excluded; Silk Touch natural rock
+  can train once. Fortune does not multiply XP.
+- The original SavedData name is preserved. The same exclusion mechanism now
+  records placed training rock, piston-moved training blocks, and positions
+  where the fluid-placement event creates training rock (e.g. stone generators).
+  Previously excluded positions stay excluded. No chunk or world scans.
+  Old placements/constructed stone from before this update and untracked
+  direct mod/command placements are not distinguishable from natural rock.
+- Mining action-bar feedback includes the linked Endurance award and XP to the
+  next level. A chat notification reports all linked tracks that level up.
+  Levels remain practice-based; no new tool locks or mining speed modifiers.
+
+Existing worlds keep their own rules and XP file. To enable rock training in
+an **existing** world, quit Minecraft completely, back up the world's
+`rpg_core/progression.rules`, and add this single action line if absent
+(assuming the Mining and Endurance tracks are still configured):
+
+```text
+action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1
+```
+
+Do not replace the entire rules file or delete `progression.dat`. Fresh
+worlds have the new action by default. Custom worlds can change its XP or
+omit it to disable rock training.
+
+### Character progression screen
+
+Press **K** in the world to open the character sheet. The key can be rebound
+under Options > Controls > Key Binds > RPG Core. Close with Done or Escape.
+The Skills and Attributes tabs show all currently configured tracks, even at
+level 1 with zero XP. Each card shows level, lifetime XP, XP remaining to the
+next level, and a within-level progress bar; hover for the exact numerator,
+denominator, and level cap. Mastered tracks show a full bar. Pagination adapts
+to window size and GUI scale; the screen does not pause the world.
+
+On open and while the screen is open (once per second), the client sends an
+empty read request. The server derives the actor from the connection, rate
+limits responses, and returns a bounded immutable snapshot of the world's
+configured tracks. No UUID, XP amount, award action, or write command is
+accepted from the client. Only the current screen holds a snapshot; reopening
+it fetches fresh authoritative data. `/rpgskills` remains a read-only diagnostic.
+The client screen is separated from dedicated-server classloading.
+
+### Phase 2.2 acceptance test
+
+1. Start from the updated development branch and run `./gradlew build`.
+   Expect the expanded 17/17 core tests to pass. Run the normal client and open
+   the same world; keep a backup before changing existing rules.
+2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
+   hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
+   The values should match `/rpgskills`.
+3. Record initial Mining and Endurance XP. In Survival, mine one natural stone
+   block using a correct pickaxe. Expect +4 Mining and +1 Endurance. Mine one
+   natural coal ore block. Expect +12 Mining and +3 Endurance. Inspect after
+   each block to catch duplicate awards.
+4. Test zero awards for placed stone/ore, moved rock/ore, stone generated
+   after the update in a lava/water generator, wrong tools, creative breaking,
+   and Silk Touch ore. Test a natural granite block that drops itself: +4/+1.
+5. Cross a level boundary; check the chat message and that the card's level,
+   remaining XP and progress bar update. Save and exit, reopen the same world,
+   and verify the sheet preserves both XP totals. Confirm other tracks remain
+   unchanged. Test a dedicated server with two clients to verify self-only
+   responses once dependencies and a test server are available.
 
 ## Build and test
 
@@ -283,7 +362,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.1 13/13 passed locally, Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 17/17 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -291,7 +370,8 @@ worlds or ledgers.
 | Minecraft client / integrated server startup and normal shutdown | Passed on Steam Deck: RPG Core resource loading, world creation, player login, chunk saves, clean shutdown (`runClient` log) |
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
 | Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
-| Phase 2.1 actual mining | Implemented; receipt tests pass; NeoForge build, in-world gameplay and provenance verification pending |
+| Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
+| Phase 2.2 stone mining and skill snapshot | 17/17 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. Client UI, rock events, multiplayer, and in-game checks pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -302,10 +382,10 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter first, then woodcutting, smithing, blades, farming and construction; validated events, deduplication, contribution tracking and anti-exploits. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet; complete mining acceptance tests before woodcutting, smithing, blades, farming and construction. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
-| 5 — Skill expansion | Remaining skills, perks, UI, networking and data-pack/mod compatibility. |
+| 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |
 | 6 — NPC validation | Same real action, rules, skill gain and persistence for players and NPCs; profile large populations. |
 | Later — Companion and colony systems | Recruitment, parties, task planning, curated construction, settlements and distant simulation. |
 

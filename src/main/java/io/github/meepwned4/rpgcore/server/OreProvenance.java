@@ -7,8 +7,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
-/** Sparse, dimension-local exclusions for player-placed and piston-moved ores. */
+/** Sparse, dimension-local exclusions for placed, moved and fluid-generated mining blocks. */
 final class OreProvenance extends SavedData {
+    // Keep the original SavedData key so existing ore exclusions remain intact.
     private static final String NAME = "rpg_core_ore_provenance";
     private final LongOpenHashSet excluded = new LongOpenHashSet();
 

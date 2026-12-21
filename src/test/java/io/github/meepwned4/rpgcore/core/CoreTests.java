@@ -25,7 +25,11 @@ public final class CoreTests {
         test("harvest receipt eligibility", CoreTests::harvestEligibility);
         test("harvest deduplication and confirmed removal", CoreTests::harvestDedup);
         test("receipt actor parity and independent batches", CoreTests::harvestParity);
-        System.out.println("PASS: " + passed + "/13 RPG Core tests");
+        test("stone and ore progression with receipt deduplication", CoreTests::stoneTraining);
+        test("skill snapshot includes every track and isolates actors", CoreTests::skillSnapshot);
+        test("skill snapshot boundaries, mastery and rebalanced XP", CoreTests::snapshotBoundaries);
+        test("skill snapshot rejects invalid data", CoreTests::invalidSnapshot);
+        System.out.println("PASS: " + passed + "/17 RPG Core tests");
     }
 
     private static void curve() {
@@ -203,6 +207,87 @@ public final class CoreTests {
         equal(store.snapshot(player), store.snapshot(npc));
         equal(12L, store.totalXp(player, MINING));
         equal(3L, store.totalXp(npc, ENDURANCE));
+    }
+
+    private static void stoneTraining() {
+        String stone = "rpg_core:mine_stone";
+        var batch = new CompletedBlockActions();
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var rock = new CompletedBlockActions.Receipt(10, actor, stone);
+        var ore = new CompletedBlockActions.Receipt(11, actor, MINE);
+        equal(false, batch.offer(rock, true, true, true, true));
+        equal(false, batch.offer(rock, true, false, true, false));
+        equal(true, batch.offer(rock, true, true, true, false));
+        equal(false, batch.offer(rock, true, true, true, false));
+        equal(true, batch.offer(ore, true, true, true, false));
+        for (var receipt : batch.finish(pos -> true)) store.award(receipt.actor(), rules, receipt.action());
+        equal(16L, store.totalXp(actor, MINING));
+        equal(4L, store.totalXp(actor, ENDURANCE));
+        equal(0L, store.totalXp(actor, "rpg_core:strength"));
+        equal(2, store.snapshot(actor).size());
+    }
+
+    private static SkillSnapshot.Entry entry(SkillSnapshot snapshot, String id) {
+        return snapshot.entries().stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    private static void skillSnapshot() {
+        var store = new ProgressionStore();
+        UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
+        var initial = SkillSnapshot.capture(store, rules, player);
+        equal(12, initial.entries().size());
+        equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
+        equal(Map.of(), store.snapshot(player));
+        equal(false, store.isDirty());
+        equal(40L, entry(initial, MINING).xpToNext());
+        equal(0.0, entry(initial, MINING).fraction());
+
+        for (int i = 0; i < 4; i++) {
+            store.award(player, rules, MINE);
+            store.award(npc, rules, MINE);
+        }
+        store.markSaved();
+        var trained = SkillSnapshot.capture(store, rules, player);
+        equal(trained, SkillSnapshot.capture(store, rules, npc));
+        var mining = entry(trained, MINING);
+        equal(2, mining.level());
+        equal(48L, mining.totalXp());
+        equal(8L, mining.xpIntoLevel());
+        equal(38L, mining.xpToNext());
+        equal(46L, mining.xpForLevel());
+        equal(8.0 / 46, mining.fraction());
+        equal(false, store.isDirty());
+        equal(0L, entry(initial, MINING).totalXp()); // immutable old snapshot
+        store.award(player, rules, "rpg_core:mine_stone");
+        equal(48L, entry(SkillSnapshot.capture(store, rules, npc), MINING).totalXp());
+        equal(52L, entry(SkillSnapshot.capture(store, rules, player), MINING).totalXp());
+    }
+
+    private static void snapshotBoundaries() throws Exception {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        for (int i = 0; i < 10; i++) store.award(actor, rules, "rpg_core:mine_stone");
+        var boundary = entry(SkillSnapshot.capture(store, rules, actor), MINING);
+        equal(2, boundary.level());
+        equal(0L, boundary.xpIntoLevel());
+        equal(46L, boundary.xpToNext());
+        var tiny = Rules.parse(new StringReader("version 1\ntrack skill rpg_core:mining 2 100 0 0\naction rpg_core:mine_ore rpg_core:mining=1\n"));
+        var mastered = entry(SkillSnapshot.capture(store, tiny, actor), MINING);
+        equal(true, mastered.mastered());
+        equal(40L, mastered.totalXp()); // do not throw away old XP on curve changes
+        equal(0L, mastered.xpToNext());
+        equal(1.0, mastered.fraction());
+    }
+
+    private static void invalidSnapshot() throws Exception {
+        var valid = new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 1, 100, 0, 0, 40);
+        expect(IllegalArgumentException.class, () -> new SkillSnapshot(List.of(valid, valid)));
+        expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 0, 100, 0, 0, 40));
+        expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 1, 100, 0, 1, 39));
+        expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 1, 100, 0, 0, 0));
+        expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 100, 100, 100, 0, 1));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {
