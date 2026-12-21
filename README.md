@@ -5,10 +5,10 @@ NPCs develop under the same rules; a party of companions can eventually form an
 organic, growing settlement. This repository starts with the shared RPG Core,
 rather than a collection of competing progression mods.
 
-**Status:** Phase 1 foundation (initial alpha). The pure Java engine is tested.
-The NeoForge build and development client passed on Steam Deck. World-local
-rules creation is verified; the non-empty XP save/reload smoke test remains
-pending.
+**Status:** Phase 1 foundation passed; Phase 2.1 mining prototype is implemented
+and awaiting an in-Minecraft test. The original NeoForge build, client startup,
+world-local rules creation, and non-empty XP save/reload passed on Steam Deck.
+The expanded standalone engine suite passes 13/13.
 
 ## Approved design baseline (v0.1)
 
@@ -47,7 +47,7 @@ pending.
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
 The first alpha registers six example skills and six attributes only. This is
-not yet a gameplay implementation of these skills. The thirty skill list is a
+a gameplay implementation of every skill (only mining is wired in Phase 2.1). The thirty skill list is a
 design target, not a promise that each skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -111,12 +111,12 @@ Track.Progress progress =
     RpgCoreApi.progress(server, actorUuid, "rpg_core:mining");
 ```
 
-The first alpha assumes trusted server mods supply stable UUIDs and dispatch
-each validated action once. It does not yet authenticate gameplay events,
-deduplicate repeat submissions, prevent placed-block XP exploits, scale XP by
-difficulty, track automated machinery attribution, or wire vanilla events to
-the registry. These checks belong in the shared action validation layer before
-Phase 2 can award real gameplay experience. No network request or client packet
+The core assumes trusted server mods supply stable UUIDs and dispatch
+each validated action once. It does not authenticate arbitrary gameplay events,
+deduplicate generic repeat submissions, scale XP by difficulty, or track
+automated machinery attribution. Phase 2.1 adds a validated mining-only adapter
+and scoped, per-dimension harvest deduplication; the other gameplay adapters
+remain to be implemented. No network request or client packet
 is accepted to award XP. Client synchronization and skill UI are deferred
 until they are needed. NPC IDs stay stable across world loading; no AI behavior
 or NPC entity implementation is included in this milestone.
@@ -132,6 +132,71 @@ directory with the world; Minecraft and RPG Core saves are not a single atomic
 transaction. A crash between normal saves can lose recent XP. The first alpha
 rewrites the complete sparse ledger on save; scalability and save-time
 profiling for large settlements are required before promising population limits.
+
+## Phase 2.1 — Mining vertical slice
+
+The first actual gameplay adapter listens to successful, uncancelled
+NeoForge ore-drop events on the server and confirms removal by the end of the
+level tick. It uses the actor-independent `CompletedBlockActions` receipt
+batch to reject duplicate notifications for the same block in that batch.
+The production award path is still `RpgCoreApi.awardCompletedAction`, the
+same API used by future NPCs. Real NPC adapters remain future work.
+
+- Training ore types are defined by the additive block tag
+  `rpg_core:training_ores` (vanilla resource-dropping ore blocks).
+- A correct pickaxe and actual non-self drops are required. Silk Touch,
+  creative/spectator mode, fake players, and empty drops give no XP.
+  Ancient debris is excluded for now because it drops itself.
+- Eligible ores normally award 12 Mining XP and 3 Endurance XP in the default
+  world rules. Fortune does not multiply XP. Rules and level curves are still
+  configurable; removing the mining action disables its awards.
+- Ore placements and piston-moved ore positions are conservatively excluded
+  using sparse, dimension-local Minecraft SavedData. Positions remain
+  excluded, even after the block is gone. No world scans or per-block
+  ticking are introduced. Piston behavior itself is unchanged.
+- The read-only `/rpgskills` command displays the invoking player's levels
+  and XP and logs a diagnostic line for each track. Eligible mining awards
+  show an action-bar notification when Mining XP increases.
+
+This is deliberately limited: the placement history starts at installation,
+and direct command/world-editor placements or other mods bypassing tracked
+events are not authenticated. Provenance uses Minecraft's own normal saving
+mechanism, separate from RPG XP data; crash consistency across these files
+is not guaranteed. Heavy-scale provenance growth and piston compatibility
+still need profiling/testing. Mining stone, other skills, attributes' gameplay
+effects, real NPC contribution tracking, and richer UI are not implemented.
+The shared receipt queue is a short-lived deduplication layer, not a
+permanent generic action-ID ledger.
+
+### Phase 2.1 test procedure
+
+Use a fresh normal development world (not the synthetic smoke world).
+From Bash:
+
+```bash
+set -o pipefail
+./gradlew --console=plain build 2>&1 | tee phase2-build.log
+./gradlew --console=plain runClient 2>&1 | tee phase2-mining.log
+```
+
+Enable cheats for the disposable test world so negative cases can be tested.
+Use `/rpgskills` before and after each check:
+
+1. In Survival, mine exactly four naturally generated coal ore blocks using a
+   correct pickaxe. Expect Mining 48 XP (level 2), Endurance 12 XP (level 1).
+2. In Creative, obtain an ore block, place it by hand, switch to Survival,
+   and mine it. Expect no added XP. Repeat with another placed ore saved
+   before exiting Minecraft; relaunch and mine it to test provenance reload.
+3. Test a piston-moved placed ore, a Silk Touch harvest, mining with the
+   wrong tool, and creative breaking. Each must give zero additional XP.
+4. Save and exit. Relaunch the normal client and run `/rpgskills` again.
+   The recorded XP must survive reload; upload the logs.
+
+For the second launch, use:
+
+```bash
+./gradlew --console=plain runClient 2>&1 | tee phase2-reload.log
+```
 
 ## Build and test
 
@@ -218,14 +283,15 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | 10/10 passed locally and via Gradle `coreTest` on Steam Deck (user-reported) |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.1 13/13 passed locally, Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
 | Full NeoForge build / mod JAR task | Passed on Steam Deck (`build.log`: successful, JAR task up-to-date, 10/10 regression tests). Development smoke configuration also compiled successfully (`build-smoke.log`: `compileSmokeJava`, `processSmokeResources`, 10/10 regression tests). |
 | Minecraft client / integrated server startup and normal shutdown | Passed on Steam Deck: RPG Core resource loading, world creation, player login, chunk saves, clean shutdown (`runClient` log) |
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
-| Non-empty XP save/reload inside Minecraft | Smoke probe built successfully; awaiting award and reload logs |
+| Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
+| Phase 2.1 actual mining | Implemented; receipt tests pass; NeoForge build, in-world gameplay and provenance verification pending |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -235,8 +301,8 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 
 | Phase | Work and gate |
 | --- | --- |
-| 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete when pure tests and actual NeoForge build/start/save smoke tests pass. |
-| 2 — Playable skill prototype | Mining, woodcutting, smithing, blades, farming and construction; validated events, deduplication, contribution tracking and anti-exploits. |
+| 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter first, then woodcutting, smithing, blades, farming and construction; validated events, deduplication, contribution tracking and anti-exploits. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, UI, networking and data-pack/mod compatibility. |
