@@ -47,7 +47,7 @@ The expanded standalone engine suite passes 13/13.
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
 The first alpha registers six example skills and six attributes only. This is
-a gameplay implementation of every skill (only mining is wired in Phase 2.1). The thirty skill list is a
+not yet a gameplay implementation of every skill (only mining is wired in Phase 2.1). The thirty skill list is a
 design target, not a promise that each skill's mechanics are already defined.
 
 ## Phase 1 implementation
