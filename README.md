@@ -155,17 +155,21 @@ Fast engine-only tests (Java 21, no Minecraft or Gradle download):
 bash scripts/test-core.sh
 ```
 
-Gradle `check` also executes the engine suite.
+Gradle `coreTest` runs the standalone regression suite. Both `check` and `test`
+require `coreTest` to pass. The conventional `test` task allows zero discovered
+framework tests because this alpha does not use JUnit; it does not suppress
+failures from the standalone regression suite. Revisit this configuration if a
+framework-based test suite is introduced.
 
 ### Validation status for this branch
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | 10/10 passed locally |
+| Pure Java regression suite | 10/10 passed locally and via Gradle `coreTest` on Steam Deck (user-reported) |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
-| Full NeoForge build / actual mod JAR | Not verified: Gradle distribution download blocked in execution environment |
+| Full NeoForge build / actual mod JAR | Pending: Steam Deck build reached `coreTest` (10/10), then failed because Gradle 9 found no framework tests. Test configuration corrected; rerun required. |
 | Minecraft client/server startup, in-world save/reload and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
