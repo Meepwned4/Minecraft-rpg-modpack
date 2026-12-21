@@ -3,6 +3,9 @@ package io.github.meepwned4.rpgcore.core;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -77,22 +80,45 @@ public final class MiningProficiency {
         }
     }
 
-    /** No rules for unknown equipment; never denies a harvest or modifies vanilla tool tiers. */
-    public ToolStatus status(Track.Progress progress, String toolId) {
+    private Integer familiarLevel(Track.Progress progress, String toolId) {
         Integer required = toolLevels.get(toolId);
         if (required == null || progress == null || !TRACK.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) {
             return null;
         }
-        int familiarLevel = Math.min(required, progress.maxLevel());
-        int deficit = Math.max(0, familiarLevel - progress.level());
+        return Math.min(required, progress.maxLevel());
+    }
+
+    private int speedAt(int level, int familiarLevel) {
+        int deficit = Math.max(0, familiarLevel - level);
         // Round half up in basis points, bounded at 40% speed loss.
         int penalty = (maxPenaltyPercent * 100 * Math.min(deficit, fullPenaltyGap) + fullPenaltyGap / 2) / fullPenaltyGap;
-        return new ToolStatus(familiarLevel, FULL_SPEED - penalty);
+        return FULL_SPEED - penalty;
+    }
+
+    /** No rules for unknown equipment; never denies a harvest or modifies vanilla tool tiers. */
+    public ToolStatus status(Track.Progress progress, String toolId) {
+        Integer required = familiarLevel(progress, toolId);
+        if (required == null) return null;
+        int current = speedAt(progress.level(), required);
+        if (current == FULL_SPEED) return new ToolStatus(required, current, 0, current);
+        // Find the first future level that actually changes the fixed-point
+        // multiplier, including capped plateaus and rounding in custom rules.
+        int low = progress.level() + 1, high = required;
+        while (low < high) {
+            int mid = low + (high - low) / 2;
+            if (speedAt(mid, required) > current) high = mid;
+            else low = mid + 1;
+        }
+        return new ToolStatus(required, current, low, speedAt(low, required));
     }
 
     public int speedBasisPoints(Track.Progress progress, String toolId) {
-        ToolStatus status = status(progress, toolId);
-        return status == null ? FULL_SPEED : status.speedBasisPoints();
+        Integer required = familiarLevel(progress, toolId);
+        return required == null ? FULL_SPEED : speedAt(progress.level(), required);
+    }
+
+    public static String speedLabel(int basisPoints) {
+        return String.format(Locale.ROOT, "%.2f%%", basisPoints / 100.0);
     }
 
     /** Small read-only prediction/tooltip payload; server recomputes from authoritative actor progression. */
@@ -103,11 +129,21 @@ public final class MiningProficiency {
         return new Profile(progress.level(), statuses);
     }
 
-    public record ToolStatus(int familiarLevel, int speedBasisPoints) {
+    public record ToolStatus(int familiarLevel, int speedBasisPoints, int nextImprovementLevel,
+                             int nextSpeedBasisPoints) {
         public ToolStatus {
-            if (familiarLevel < 1 || familiarLevel > 1000 || speedBasisPoints < 6000 || speedBasisPoints > FULL_SPEED) {
+            if (familiarLevel < 1 || familiarLevel > 1000 || speedBasisPoints < 6000 || speedBasisPoints > FULL_SPEED
+                    || nextSpeedBasisPoints < speedBasisPoints || nextSpeedBasisPoints > FULL_SPEED
+                    || (speedBasisPoints == FULL_SPEED
+                        ? nextImprovementLevel != 0 || nextSpeedBasisPoints != FULL_SPEED
+                        : nextImprovementLevel < 2 || nextImprovementLevel > familiarLevel
+                            || nextSpeedBasisPoints <= speedBasisPoints)) {
                 throw new IllegalArgumentException("Invalid tool status");
             }
+        }
+        public boolean fullSpeed() { return speedBasisPoints == FULL_SPEED; }
+        public String nextLabel() {
+            return fullSpeed() ? "No speed penalty" : "Next Lv. " + nextImprovementLevel + ": " + speedLabel(nextSpeedBasisPoints);
         }
     }
 
@@ -121,12 +157,20 @@ public final class MiningProficiency {
             tools.forEach((id, status) -> {
                 Ids.require(id);
                 Objects.requireNonNull(status);
-                if (level >= status.familiarLevel() && status.speedBasisPoints() != FULL_SPEED) {
-                    throw new IllegalArgumentException("Familiar tool cannot have a speed penalty");
+                if ((!status.fullSpeed() && level >= status.nextImprovementLevel())
+                        || (level >= status.familiarLevel() && !status.fullSpeed())) {
+                    throw new IllegalArgumentException("Invalid improvement relative to Mining level");
                 }
             });
             tools = Map.copyOf(tools);
         }
+        /** Stable ordering by familiarity level and item ID for menus and diagnostics. */
+        public List<Map.Entry<String, ToolStatus>> orderedTools() {
+            return tools.entrySet().stream().sorted(Comparator
+                    .comparingInt((Map.Entry<String, ToolStatus> e) -> e.getValue().familiarLevel())
+                    .thenComparing(Map.Entry::getKey)).toList();
+        }
+
         public int speedBasisPoints(String toolId) {
             ToolStatus status = tools.get(toolId);
             return status == null ? FULL_SPEED : status.speedBasisPoints();

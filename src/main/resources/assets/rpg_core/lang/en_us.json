@@ -4,6 +4,7 @@
   "screen.rpg_core.skills": "Character Progression",
   "screen.rpg_core.skills.tab": "Skills",
   "screen.rpg_core.attributes.tab": "Attributes",
+  "screen.rpg_core.mining.tab": "Mining",
   "screen.rpg_core.loading": "Waiting for skill data...",
   "screen.rpg_core.empty": "No tracks in this category.",
   "track.rpg_core.mining": "Mining",

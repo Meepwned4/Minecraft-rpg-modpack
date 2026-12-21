@@ -198,6 +198,28 @@ final class MiningActions {
 
     private void onCommands(RegisterCommandsEvent event) {
         // Read-only; no arbitrary XP command, no permission bypass.
+        event.getDispatcher().register(Commands.literal("rpgmining").executes(context -> {
+            var player = context.getSource().getPlayerOrException();
+            var server = context.getSource().getServer();
+            var profile = RpgCoreApi.miningProfile(server, player.getUUID());
+            String heading = profile.level() == 0 ? "Mining proficiency: not configured"
+                    : "Mining Lv. " + profile.level() + " | Natural mining speed (Survival/Adventure)";
+            player.sendSystemMessage(Component.literal(heading));
+            System.out.println("RPG_CORE_MINING " + heading);
+            if (profile.tools().isEmpty()) {
+                player.sendSystemMessage(Component.literal("No configured pickaxe proficiency penalties."));
+            }
+            for (var entry : profile.orderedTools()) {
+                var status = entry.getValue();
+                String line = entry.getKey() + ": " + MiningProficiency.speedLabel(status.speedBasisPoints())
+                        + " | Full at Lv. " + status.familiarLevel() + " | " + status.nextLabel();
+                player.sendSystemMessage(Component.literal(line));
+                System.out.println("RPG_CORE_MINING " + line);
+            }
+            // Also restore the client cache if the user is diagnosing a stale tooltip.
+            SkillsNetwork.sendMiningProfile(player, profile);
+            return 1;
+        }));
         event.getDispatcher().register(Commands.literal("rpgskills").executes(context -> {
             var player = context.getSource().getPlayerOrException();
             var server = context.getSource().getServer();

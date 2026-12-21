@@ -28,7 +28,7 @@ public final class RpgCoreApi {
         return session.store().progress(actor, session.rules(), track);
     }
 
-    static boolean isReady(MinecraftServer server) {
+    public static boolean isReady(MinecraftServer server) {
         return find(server) != null;
     }
 

@@ -61,7 +61,10 @@ public final class CoreTests {
         test("proficiency configurable, disabled and custom skill cap", CoreTests::proficiencyCustom);
         test("invalid proficiency settings and duplicate tools rejected", CoreTests::proficiencyInvalid);
         test("immutable read-only prediction profile agrees with authoritative policy", CoreTests::proficiencyProfile);
-        System.out.println("PASS: " + passed + "/39 RPG Core tests");
+        test("proficiency readout predicts next improvement across capped plateaus", CoreTests::proficiencyNext);
+        test("next improvement is exact across levels and custom rounded penalties", CoreTests::proficiencyNextExact);
+        test("readout profiles advance after real XP awards and have stable order", CoreTests::proficiencyReadout);
+        System.out.println("PASS: " + passed + "/42 RPG Core tests");
     }
 
     private static void curve() {
@@ -933,7 +936,7 @@ public final class CoreTests {
         var custom = MiningProficiency.parse(new StringReader("version 1\nmax_speed_penalty_percent 20\n"
                 + "full_penalty_level_gap 10\ntool test:pickaxe 8\n"));
         Track capped = new Track(MINING, Track.Kind.SKILL, 4, 100, 0, 0);
-        equal(new MiningProficiency.ToolStatus(4, 9400), custom.status(capped.progress(0), "test:pickaxe"));
+        equal(new MiningProficiency.ToolStatus(4, 9400, 2, 9600), custom.status(capped.progress(0), "test:pickaxe"));
         equal(10_000, custom.speedBasisPoints(capped.progress(capped.capXp()), "test:pickaxe"));
         equal(10_000, custom.speedBasisPoints(rules.track(ENDURANCE).progress(0), "test:pickaxe"));
         var disabled = new MiningProficiency(0, 25, Map.of("test:pickaxe", 100));
@@ -950,9 +953,9 @@ public final class CoreTests {
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("40", "41"))));
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("25", "0"))));
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader("version 1\n")));
-        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 5999));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 5999, 0, 5999));
         expect(IllegalArgumentException.class, () -> new MiningProficiency.Profile(5,
-                Map.of("test:a", new MiningProficiency.ToolStatus(5, 9000))));
+                Map.of("test:a", new MiningProficiency.ToolStatus(5, 9000, 5, 10000))));
     }
 
     private static void proficiencyProfile() throws Exception {
@@ -969,6 +972,70 @@ public final class CoreTests {
             expect(UnsupportedOperationException.class, () -> profile.tools().clear());
         }
         equal(10_000, MiningProficiency.Profile.EMPTY.speedBasisPoints("minecraft:netherite_pickaxe"));
+    }
+
+    private static void proficiencyNext() {
+        var novice = rules.track(MINING).progress(0);
+        equal(new MiningProficiency.ToolStatus(30, 6000, 6, 6160),
+                proficiency.status(novice, "minecraft:diamond_pickaxe"));
+        equal(new MiningProficiency.ToolStatus(50, 6000, 26, 6160),
+                proficiency.status(novice, "minecraft:netherite_pickaxe"));
+        equal(new MiningProficiency.ToolStatus(15, 7760, 2, 7920),
+                proficiency.status(novice, "minecraft:iron_pickaxe"));
+        equal("Next Lv. 2: 79.20%", proficiency.status(novice, "minecraft:iron_pickaxe").nextLabel());
+        equal("No speed penalty", proficiency.status(novice, "minecraft:wooden_pickaxe").nextLabel());
+        equal("60.00%", MiningProficiency.speedLabel(6000));
+    }
+
+    private static void proficiencyNextExact() {
+        Track track = rules.track(MINING);
+        var custom = new MiningProficiency(1, 1000, Map.of("test:pickaxe", 100));
+        for (var policy : List.of(proficiency, custom)) {
+            for (String id : policy.profile(track.progress(0)).tools().keySet()) {
+                for (int level = 1; level <= track.maxLevel(); level++) {
+                    var status = policy.status(track.progress(track.xpForLevel(level)), id);
+                    int next = 0, nextSpeed = status.speedBasisPoints();
+                    for (int future = level + 1; future <= track.maxLevel(); future++) {
+                        int speed = policy.speedBasisPoints(track.progress(track.xpForLevel(future)), id);
+                        if (speed > status.speedBasisPoints()) {
+                            next = future;
+                            nextSpeed = speed;
+                            break;
+                        }
+                    }
+                    equal(next, status.nextImprovementLevel());
+                    equal(nextSpeed, status.nextSpeedBasisPoints());
+                }
+            }
+        }
+        expectUncheckedInvalidStatus();
+    }
+
+    private static void expectUncheckedInvalidStatus() {
+        try {
+            new MiningProficiency.ToolStatus(30, 6000, 6, 6000);
+            throw new AssertionError("Non-improving next status accepted");
+        } catch (IllegalArgumentException expected) {}
+    }
+
+    private static void proficiencyReadout() {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        var before = proficiency.profile(store.progress(actor, rules, MINING));
+        for (int i = 0; i < 10; i++) store.award(actor, rules, "rpg_core:mine_stone");
+        var after = proficiency.profile(store.progress(actor, rules, MINING));
+        equal(1, before.level());
+        equal(2, after.level());
+        equal(7760, before.speedBasisPoints("minecraft:iron_pickaxe"));
+        equal(7920, after.speedBasisPoints("minecraft:iron_pickaxe"));
+        equal(6000, before.speedBasisPoints("minecraft:diamond_pickaxe"));
+        equal(6000, after.speedBasisPoints("minecraft:diamond_pickaxe"));
+        equal(6, after.tools().get("minecraft:diamond_pickaxe").nextImprovementLevel());
+        equal(before.orderedTools().stream().map(Map.Entry::getKey).toList(),
+                after.orderedTools().stream().map(Map.Entry::getKey).toList());
+        equal(List.of("minecraft:wooden_pickaxe", "minecraft:stone_pickaxe", "minecraft:golden_pickaxe",
+                "minecraft:iron_pickaxe", "minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe"),
+                after.orderedTools().stream().map(Map.Entry::getKey).toList());
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {

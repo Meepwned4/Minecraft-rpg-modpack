@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.client;
 
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
+import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.Track;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.gui.GuiGraphics;
@@ -11,16 +12,20 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Responsive, paged character sheet. The server supplies all numeric values. */
 final class SkillsScreen extends Screen {
     private static final int GOLD = 0xFFEBC47D, TEXT = 0xFFF0E9D8, MUTED = 0xFFBBB4A8;
     private static final int ROW_HEIGHT = 47;
     private SkillSnapshot snapshot;
+    private MiningProficiency.Profile miningProfile;
+    private boolean miningView;
+    private List<Map.Entry<String, MiningProficiency.ToolStatus>> visibleTools = List.of();
     private Track.Kind category = Track.Kind.SKILL;
     private List<SkillSnapshot.Entry> visible = List.of();
     private int page, columns, perPage, left, panelWidth, top, bottom, listTop, cardWidth, ticks;
-    private Button skills, attributes, previous, next;
+    private Button skills, attributes, mining, previous, next;
 
     SkillsScreen() { super(Component.translatable("screen.rpg_core.skills")); }
 
@@ -31,15 +36,18 @@ final class SkillsScreen extends Screen {
         top = 6;
         bottom = height - 6;
         listTop = top + 48;
+        miningProfile = SkillsNetwork.hasClientMiningProfile() ? SkillsNetwork.clientMiningProfile() : null;
         columns = panelWidth >= 460 ? 2 : 1;
         cardWidth = (panelWidth - 20 - (columns - 1) * 6) / columns;
         perPage = columns * Math.max(1, (bottom - 32 - listTop) / ROW_HEIGHT);
 
-        int tabWidth = Math.min(116, (panelWidth - 24) / 2);
+        int tabWidth = Math.min(116, (panelWidth - 28) / 3);
         skills = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.skills.tab"),
                 b -> select(Track.Kind.SKILL)).bounds(left + 10, top + 23, tabWidth, 20).build());
         attributes = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.attributes.tab"),
                 b -> select(Track.Kind.ATTRIBUTE)).bounds(left + 14 + tabWidth, top + 23, tabWidth, 20).build());
+        mining = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.mining.tab"),
+                b -> selectMining()).bounds(left + 18 + 2 * tabWidth, top + 23, tabWidth, 20).build());
         previous = addRenderableWidget(Button.builder(Component.literal("<"),
                 b -> changePage(-1)).bounds(left + 10, bottom - 25, 22, 20).build());
         next = addRenderableWidget(Button.builder(Component.literal(">"),
@@ -51,12 +59,23 @@ final class SkillsScreen extends Screen {
     }
 
     private void select(Track.Kind kind) {
+        miningView = false;
         category = kind;
         page = 0;
         updateView();
     }
 
-    private int pageCount() { return Math.max(1, (visible.size() + perPage - 1) / perPage); }
+    private void selectMining() {
+        miningView = true;
+        page = 0;
+        updateView();
+        request();
+    }
+
+    private int pageCount() {
+        int count = miningView ? visibleTools.size() : visible.size();
+        return Math.max(1, (count + perPage - 1) / perPage);
+    }
 
     private void changePage(int delta) {
         page = Math.max(0, Math.min(pageCount() - 1, page + delta));
@@ -66,9 +85,13 @@ final class SkillsScreen extends Screen {
     private void updateView() {
         visible = snapshot == null ? List.of() : snapshot.entries().stream()
                 .filter(entry -> entry.kind() == category).toList();
+        visibleTools = miningProfile == null ? List.of() : miningProfile.orderedTools();
+        listTop = top + (miningView ? 62 : 48);
+        perPage = columns * Math.max(1, (bottom - 32 - listTop) / ROW_HEIGHT);
         page = Math.max(0, Math.min(page, pageCount() - 1));
-        skills.active = category != Track.Kind.SKILL;
-        attributes.active = category != Track.Kind.ATTRIBUTE;
+        skills.active = miningView || category != Track.Kind.SKILL;
+        attributes.active = miningView || category != Track.Kind.ATTRIBUTE;
+        mining.active = !miningView;
         previous.active = page > 0;
         next.active = page + 1 < pageCount();
     }
@@ -78,6 +101,11 @@ final class SkillsScreen extends Screen {
         this.snapshot = snapshot;
         updateView();
         if (first) System.out.println("RPG_CORE_UI skill screen received " + snapshot.entries().size() + " tracks");
+    }
+
+    void acceptMining(MiningProficiency.Profile profile) {
+        miningProfile = profile;
+        updateView();
     }
 
     private void request() {
@@ -107,7 +135,37 @@ final class SkillsScreen extends Screen {
         g.drawString(font, getTitle(), left + 10, top + 8, GOLD, false);
 
         SkillSnapshot.Entry hovered = null;
-        if (snapshot == null) {
+        Map.Entry<String, MiningProficiency.ToolStatus> hoveredTool = null;
+        if (miningView) {
+            if (miningProfile == null) {
+                g.drawString(font, "Waiting for Mining data...", left + 10, listTop + 8, MUTED, false);
+            } else if (miningProfile.level() == 0) {
+                g.drawString(font, "Mining skill not configured.", left + 10, listTop + 8, MUTED, false);
+            } else {
+                String heading = "Mining Lv. " + miningProfile.level();
+                if (snapshot != null) {
+                    var progress = snapshot.entries().stream()
+                            .filter(e -> e.id().equals(MiningProficiency.TRACK) && e.level() == miningProfile.level())
+                            .findFirst().orElse(null);
+                    if (progress != null) heading += progress.mastered() ? " | Mastered" : " | " + progress.xpToNext() + " XP to next";
+                }
+                g.drawString(font, font.plainSubstrByWidth(heading, panelWidth - 20), left + 10, top + 49, GOLD, false);
+                if (visibleTools.isEmpty()) {
+                    g.drawString(font, "No configured tool penalties.", left + 10, listTop + 8, MUTED, false);
+                } else {
+                    int start = page * perPage;
+                    for (int i = start; i < Math.min(start + perPage, visibleTools.size()); i++) {
+                        int index = i - start;
+                        int x = left + 10 + (index % columns) * (cardWidth + 6);
+                        int y = listTop + (index / columns) * ROW_HEIGHT;
+                        var entry = visibleTools.get(i);
+                        boolean hover = mouseX >= x && mouseX < x + cardWidth && mouseY >= y && mouseY < y + ROW_HEIGHT - 5;
+                        if (hover) hoveredTool = entry;
+                        drawMiningCard(g, entry, x, y, hover);
+                    }
+                }
+            }
+        } else if (snapshot == null) {
             g.drawString(font, Component.translatable("screen.rpg_core.loading"), left + 10, listTop + 8, MUTED, false);
         } else if (visible.isEmpty()) {
             g.drawString(font, Component.translatable("screen.rpg_core.empty"), left + 10, listTop + 8, MUTED, false);
@@ -126,7 +184,14 @@ final class SkillsScreen extends Screen {
         String pageText = (page + 1) + "/" + pageCount();
         g.drawString(font, pageText, left + 64, bottom - 19, MUTED, false);
         super.render(g, mouseX, mouseY, partialTick);
-        if (hovered != null) {
+        if (hoveredTool != null) {
+            var status = hoveredTool.getValue();
+            g.renderComponentTooltip(font, List.of(Component.literal(toolName(hoveredTool.getKey())),
+                    Component.literal("Natural mining speed: " + MiningProficiency.speedLabel(status.speedBasisPoints())),
+                    Component.literal("Full speed at Mining Lv. " + status.familiarLevel()),
+                    Component.literal(status.nextLabel()),
+                    Component.literal("Relative to normal tool speed; no skill lock")), mouseX, mouseY);
+        } else if (hovered != null) {
             var e = hovered;
             String details = e.mastered() ? "Mastered" : e.xpIntoLevel() + " / " + e.xpForLevel() + " XP this level";
             g.renderComponentTooltip(font, List.of(Component.literal(displayName(e)),
@@ -135,6 +200,30 @@ final class SkillsScreen extends Screen {
                     Component.literal(details),
                     Component.literal(e.mastered() ? "Maximum level reached" : e.xpToNext() + " XP to next level")), mouseX, mouseY);
         }
+    }
+
+    private void drawMiningCard(GuiGraphics g, Map.Entry<String, MiningProficiency.ToolStatus> entry,
+                                int x, int y, boolean hover) {
+        var status = entry.getValue();
+        g.fill(x, y, x + cardWidth, y + ROW_HEIGHT - 5, hover ? 0xFF39342B : 0xFF242627);
+        String speed = MiningProficiency.speedLabel(status.speedBasisPoints());
+        int speedW = font.width(speed);
+        String name = font.plainSubstrByWidth(toolName(entry.getKey()), Math.max(1, cardWidth - speedW - 17));
+        int color = status.fullSpeed() ? 0xFF91C88C : GOLD;
+        g.drawString(font, name, x + 6, y + 5, TEXT, false);
+        g.drawString(font, speed, x + cardWidth - 6 - speedW, y + 5, color, false);
+        int barW = cardWidth - 12;
+        g.fill(x + 6, y + 16, x + 6 + barW, y + 21, 0xFF414244);
+        g.fill(x + 6, y + 16, x + 6 + barW * status.speedBasisPoints() / MiningProficiency.FULL_SPEED, y + 21, color);
+        String full = "Full speed at Lv. " + status.familiarLevel();
+        g.drawString(font, font.plainSubstrByWidth(full, barW), x + 6, y + 24, MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth(status.nextLabel(), barW), x + 6, y + 33, color, false);
+    }
+
+    private static String toolName(String id) {
+        String key = "item." + id.replace(':', '.').replace('/', '.');
+        String translated = Component.translatable(key).getString();
+        return translated.equals(key) ? id : translated;
     }
 
     private void drawCard(GuiGraphics g, SkillSnapshot.Entry entry, int x, int y, boolean hover) {

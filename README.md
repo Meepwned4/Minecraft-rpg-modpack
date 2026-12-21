@@ -14,9 +14,10 @@ Phase 2.3.3 makes Salvaging a distinct skill and splits manufactured-block rewar
 Phase 2.3.4 combines all recent XP into a single notification.
 Phase 2.3.5 keeps rows fixed throughout an active notification.
 Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchronized tooltips.
-The standalone engine suite passes 39/39. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement levels and a server diagnostic.
+The standalone engine suite passes 42/42. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the new proficiency adapter still needs a real client/build test.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The new readout and sync changes still need a real client/build test.
 
 ## Approved design baseline (v0.1)
 
@@ -684,8 +685,8 @@ The server applies `BreakSpeed` using the actor's authoritative UUID-based
 Mining level. The server sends a bounded read-only proficiency profile at
 login and when a committed award changes Mining level. The client uses it
 for breaking prediction and inventory pickaxe tooltips, and clears it on
-logout. Network protocol version 3 requires matching updated client/server
-versions. No XP endpoint, automatic skill activity, new persistence format,
+logout. Phase 2.4.2 also refreshes profiles on accepted skill requests and
+uses network protocol version 4; matching updated client/server versions are required. No XP endpoint, automatic skill activity, new persistence format,
 or per-tick world scan is introduced.
 
 #### Phase 2.4.1 acceptance test (Steam Deck)
@@ -711,6 +712,61 @@ or per-tick world scan is introduced.
 6. Check a dedicated-server session with a matching client (still pending).
    The standalone tests verify numeric behavior and shared UUID parity,
    not the live event adapter, client prediction or tooltips.
+
+### Phase 2.4.2 — Observable and refreshed proficiency
+
+The user reported an unchanged tooltip and could not verify increased proficiency.
+The previous tooltip suppressed Creative-mode display and relied on login and
+level-change pushes. The original formula also intentionally caps the speed
+penalty: by default a diamond pickaxe remains at 60% speed through Mining
+level 5, improving at level 6; netherite remains at 60% through level 25,
+improving at level 26. Fully familiar tools stay at 100%. These are possible
+explanations, not a confirmed diagnosis of the user's client.
+
+- Press K and choose **Mining**. A paginated, stable list shows the server's
+  actual Mining level, XP to the next level, each configured pickaxe's current
+  natural-mining speed percentage, full-speed level and first future level
+  with a strictly improved speed (plus the expected percentage). This handles
+  both capped penalties and custom fixed-point rounding without changing
+  the approved speed formula. Full-speed tools explicitly show no penalty.
+- Pickaxe tooltips show the current Mining level and next actual improvement.
+  Tooltips are visible in Creative/Spectator too, with a clear notice that
+  physical penalties apply only in Survival/Adventure. Pending data is
+  displayed explicitly instead of silently omitting proficiency information.
+- An accepted existing read-only skill request now refreshes both the
+  character snapshot and the Mining profile. Open menus continue polling
+  once per second; the client retries the same request once per second after
+  joining only until a profile arrives. Empty configured profiles are valid
+  responses, not a perpetual loading state. Login and level-change pushes
+  are preserved. Client logout clears the profile.
+- `/rpgmining` is a read-only, no-cheats-required command that prints the
+  current authoritative Mining level and all configured tool percentages,
+  familiarity levels and next improvements to chat and the log
+  (`RPG_CORE_MINING`). It also refreshes the calling player's client profile.
+  Client-side profile changes log `RPG_CORE_MINING_PROFILE received ...`.
+  This separates a display/sync issue from the actual server calculation.
+- Protocol version 4 includes the next-improvement values. Update client
+  and server together. No config migration, XP write path, balance change,
+  durability change or new saved data is introduced.
+
+#### Phase 2.4.2 acceptance test
+
+1. In the same existing world, open K > Mining and run `/rpgmining`.
+   Verify both show matching actual level and six default tools. Check the
+   inventory tooltip in Survival and Creative; Creative is informational only.
+2. For an untrained character with stock rules, iron speed begins at 77.60%.
+   Mine ten eligible stone blocks in Survival to reach level 2 (40 XP);
+   iron speed becomes 79.20%. The diamond percentage stays 60.00% but
+   specifies next improvement at level 6 to 61.60%. The current level
+   should advance in the readout regardless of whether the percentage changes.
+   For an already trained character, use the displayed next-improvement
+   level, not a fully familiar or capped tool, to test the change.
+3. Compare chat, tooltip and Mining tab before and after leveling. Reload
+   the world, open the tab again, and verify these values still agree.
+   If a tooltip still fails, upload the log with `RPG_CORE_MINING` and
+   `RPG_CORE_MINING_PROFILE` lines plus a screenshot of K > Mining.
+4. Actual timing comparison of natural blocks with penalties enabled vs.
+   disabled remains a separate gameplay check from correct displayed values.
 
 ## Build and test
 
@@ -814,6 +870,7 @@ worlds or ledgers.
 | Phase 2.3.4 unified HUD | 32/32 standalone tests passed, including Mining-to-Salvaging priority changes, cumulative gains in one card, unrelated tracks, expiry, and retained level-up timing. Full NeoForge build blocked by Gradle distribution download; actual rendering verification pending. |
 | Phase 2.3.5 stable rows | 33/33 standalone tests passed, including Mining-first and Salvaging-first ordering, new-track append, combined totals, level-up retention, and fresh order after expiry. Full NeoForge build blocked by Gradle distribution download; visual verification pending. |
 | Phase 2.4.1 mining speed proficiency | 39/39 standalone tests passed, including all six prior tiers, configurable soft penalties, monotonic mastery, custom caps, invalid rules, immutable prediction profiles and player/NPC UUID parity. Gradle distribution download blocked by network; full NeoForge compile and in-game checks pending. Wear and recovery remain deferred. |
+| Phase 2.4.2 Mining visibility | 42/42 standalone tests passed; exact next-improvement prediction, custom rounding, XP-driven level change, stable tool order and unchanged previous speed calculations. Full Gradle build blocked at distribution download; UI and synchronization not verified in Minecraft yet. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -824,7 +881,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

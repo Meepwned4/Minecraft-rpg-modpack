@@ -25,13 +25,24 @@ public final class SkillsNetwork {
     private static final Map<ServerPlayer, Long> LAST_REQUEST = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Consumer<SkillSnapshot> clientReceiver = ignored -> {};
     private static volatile Consumer<AwardNotice> awardReceiver = ignored -> {};
-    private static volatile MiningProficiency.Profile clientMiningProfile = MiningProficiency.Profile.EMPTY;
+    private static volatile MiningProficiency.Profile clientMiningProfile;
+    private static volatile Consumer<MiningProficiency.Profile> miningReceiver = ignored -> {};
     private SkillsNetwork() {}
 
-    public static MiningProficiency.Profile clientMiningProfile() { return clientMiningProfile; }
+    public static MiningProficiency.Profile clientMiningProfile() {
+        var profile = clientMiningProfile;
+        return profile == null ? MiningProficiency.Profile.EMPTY : profile;
+    }
+
+    /** Empty world rules and a profile that has not arrived are distinct states. */
+    public static boolean hasClientMiningProfile() { return clientMiningProfile != null; }
+
+    public static void setMiningReceiver(Consumer<MiningProficiency.Profile> receiver) {
+        miningReceiver = java.util.Objects.requireNonNull(receiver);
+    }
 
     public static void clearClientMiningProfile() {
-        clientMiningProfile = MiningProficiency.Profile.EMPTY;
+        clientMiningProfile = null;
     }
 
     public static void sendMiningProfile(ServerPlayer player, MiningProficiency.Profile profile) {
@@ -52,7 +63,7 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("3");
+        var registrar = event.registrar("4");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
@@ -61,7 +72,8 @@ public final class SkillsNetwork {
 
     private static void handleRequest(Request ignored, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player) || player.getServer() == null) return;
+            if (!(context.player() instanceof ServerPlayer player) || player.getServer() == null
+                    || !RpgCoreApi.isReady(player.getServer())) return;
             long now = System.nanoTime();
             Long previous = LAST_REQUEST.get(player);
             if (previous != null && now - previous < 250_000_000L) return;
@@ -69,6 +81,9 @@ public final class SkillsNetwork {
             // The request has no identity, action, XP amount or write fields.
             PacketDistributor.sendToPlayer(player, new Response(
                     RpgCoreApi.skillSnapshot(player.getServer(), player.getUUID())));
+            // Refresh the independent tool profile on every accepted sheet request,
+            // even if login/level-up delivery was missed or the profile is unchanged.
+            sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
         });
     }
 
@@ -81,7 +96,15 @@ public final class SkillsNetwork {
     }
 
     private static void handleMiningProfile(MiningProfile payload, IPayloadContext context) {
-        context.enqueueWork(() -> clientMiningProfile = payload.profile());
+        context.enqueueWork(() -> {
+            var previous = clientMiningProfile;
+            clientMiningProfile = payload.profile();
+            if (!payload.profile().equals(previous)) {
+                System.out.println("RPG_CORE_MINING_PROFILE received level=" + payload.profile().level()
+                        + " tools=" + payload.profile().tools().size());
+            }
+            miningReceiver.accept(payload.profile());
+        });
     }
 
     /** Server-to-client data only; never used for authoritative calculations. */
@@ -95,7 +118,7 @@ public final class SkillsNetwork {
                 var tools = new java.util.LinkedHashMap<String, MiningProficiency.ToolStatus>();
                 for (int i = 0; i < count; i++) {
                     String id = buf.readUtf(128);
-                    var status = new MiningProficiency.ToolStatus(buf.readVarInt(), buf.readVarInt());
+                    var status = new MiningProficiency.ToolStatus(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
                     if (tools.putIfAbsent(id, status) != null) throw new IllegalArgumentException("Duplicate mining tool");
                 }
                 return new MiningProfile(new MiningProficiency.Profile(level, tools));
@@ -108,6 +131,8 @@ public final class SkillsNetwork {
                     buf.writeUtf(entry.getKey(), 128);
                     buf.writeVarInt(entry.getValue().familiarLevel());
                     buf.writeVarInt(entry.getValue().speedBasisPoints());
+                    buf.writeVarInt(entry.getValue().nextImprovementLevel());
+                    buf.writeVarInt(entry.getValue().nextSpeedBasisPoints());
                 }
             }
         };

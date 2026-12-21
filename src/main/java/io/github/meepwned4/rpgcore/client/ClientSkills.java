@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
+import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -17,14 +18,14 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.lwjgl.glfw.GLFW;
-
-import java.util.Locale;
 
 /** Registered on physical clients only; no dedicated-server classloading. */
 @EventBusSubscriber(modid = "rpg_core", value = Dist.CLIENT)
 public final class ClientSkills {
     private static KeyMapping openSkills;
+    private static int profileRetryTicks;
 
     private ClientSkills() {}
 
@@ -35,11 +36,23 @@ public final class ClientSkills {
         event.register(openSkills);
         SkillsNetwork.setClientReceiver(ClientSkills::receiveSnapshot);
         SkillsNetwork.setAwardReceiver(AwardHud::receive);
+        SkillsNetwork.setMiningReceiver(ClientSkills::receiveMiningProfile);
     }
 
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
         var minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.getConnection() != null
+                && !SkillsNetwork.hasClientMiningProfile()) {
+            if (++profileRetryTicks >= 20) {
+                profileRetryTicks = 0;
+                // Existing rate-limited, read-only request; stop as soon as the profile arrives.
+                PacketDistributor.sendToServer(new SkillsNetwork.Request());
+            }
+        } else {
+            profileRetryTicks = 0;
+        }
+        if (openSkills == null) return;
         while (openSkills.consumeClick()) {
             if (minecraft.player != null && minecraft.getConnection() != null && minecraft.screen == null) {
                 minecraft.setScreen(new SkillsScreen());
@@ -50,24 +63,44 @@ public final class ClientSkills {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         SkillsNetwork.clearClientMiningProfile();
+        profileRetryTicks = 0;
     }
 
     @SubscribeEvent
     public static void onTooltip(ItemTooltipEvent event) {
-        var player = Minecraft.getInstance().player;
-        if (player == null || event.getEntity() != player || player.isCreative() || player.isSpectator()
+        var minecraft = Minecraft.getInstance();
+        if (!minecraft.isSameThread()) return;
+        var player = minecraft.player;
+        // Creative inventory/search tooltips may not provide the local player.
+        if (player == null || (event.getEntity() != null && event.getEntity() != player)
                 || !event.getItemStack().is(ItemTags.PICKAXES)) return;
+        if (!SkillsNetwork.hasClientMiningProfile()) {
+            event.getToolTip().add(Component.literal("Mining proficiency: waiting for server")
+                    .withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        var profile = SkillsNetwork.clientMiningProfile();
         String id = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
-        var status = SkillsNetwork.clientMiningProfile().tools().get(id);
-        if (status == null) return;
-        double percent = status.speedBasisPoints() / 100.0;
-        event.getToolTip().add(Component.literal(String.format(Locale.ROOT,
-                "Natural mining: %.1f%% speed", percent))
-                .withStyle(percent == 100 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
-        if (percent < 100) {
+        var status = profile.tools().get(id);
+        if (status == null) {
+            event.getToolTip().add(Component.literal("Mining: no configured tool penalty").withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        event.getToolTip().add(Component.literal("Mining Lv. " + profile.level() + ": "
+                + MiningProficiency.speedLabel(status.speedBasisPoints()) + " natural mining speed")
+                .withStyle(status.fullSpeed() ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+        if (!status.fullSpeed()) {
             event.getToolTip().add(Component.literal("Full speed at Mining Lv. " + status.familiarLevel())
                     .withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(Component.literal(status.nextLabel()).withStyle(ChatFormatting.GRAY));
         }
+        if (player.isCreative() || player.isSpectator()) {
+            event.getToolTip().add(Component.literal("Applies in Survival/Adventure only").withStyle(ChatFormatting.GRAY));
+        }
+    }
+
+    private static void receiveMiningProfile(MiningProficiency.Profile profile) {
+        if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptMining(profile);
     }
 
     private static void receiveSnapshot(SkillSnapshot snapshot) {
