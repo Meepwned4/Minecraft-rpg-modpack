@@ -222,10 +222,10 @@ worlds or ledgers.
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
-| Full NeoForge build / mod JAR task | Passed on Steam Deck (`build.log`: successful, JAR task up-to-date, 10/10 regression tests). New development smoke configuration still requires a build. |
+| Full NeoForge build / mod JAR task | Passed on Steam Deck (`build.log`: successful, JAR task up-to-date, 10/10 regression tests). Development smoke configuration also compiled successfully (`build-smoke.log`: `compileSmokeJava`, `processSmokeResources`, 10/10 regression tests). |
 | Minecraft client / integrated server startup and normal shutdown | Passed on Steam Deck: RPG Core resource loading, world creation, player login, chunk saves, clean shutdown (`runClient` log) |
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
-| Non-empty XP save/reload inside Minecraft | Smoke probe implemented; awaiting award and reload logs |
+| Non-empty XP save/reload inside Minecraft | Smoke probe built successfully; awaiting award and reload logs |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
