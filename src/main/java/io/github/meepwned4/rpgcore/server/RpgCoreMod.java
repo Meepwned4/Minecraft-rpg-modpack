@@ -11,6 +11,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 @Mod("rpg_core")
 public final class RpgCoreMod {
     public RpgCoreMod() {
+        new MiningActions().register();
         NeoForge.EVENT_BUS.addListener(this::onStart);
         NeoForge.EVENT_BUS.addListener(this::onLevelSave);
         NeoForge.EVENT_BUS.addListener(this::onStopping);
