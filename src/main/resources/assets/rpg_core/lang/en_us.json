@@ -7,6 +7,7 @@
   "screen.rpg_core.loading": "Waiting for skill data...",
   "screen.rpg_core.empty": "No tracks in this category.",
   "track.rpg_core.mining": "Mining",
+  "track.rpg_core.salvaging": "Salvaging",
   "track.rpg_core.woodcutting": "Woodcutting",
   "track.rpg_core.smithing": "Smithing",
   "track.rpg_core.blades": "Blades",

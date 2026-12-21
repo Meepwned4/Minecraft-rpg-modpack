@@ -26,6 +26,7 @@ public record AwardNotice(List<Gain> gains) {
                     return new Gain(SkillSnapshot.entry(track, total), e.getValue(), track.level(total - e.getValue()));
                 })
                 .sorted(Comparator.comparing((Gain gain) -> gain.progress().kind())
+                        .thenComparing(Comparator.comparingLong(Gain::xp).reversed())
                         .thenComparing(gain -> gain.progress().id()))
                 .toList());
     }

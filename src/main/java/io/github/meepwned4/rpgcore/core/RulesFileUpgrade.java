@@ -15,6 +15,9 @@ public final class RulesFileUpgrade {
     private static final String CONSTRUCTION_ACTION = "action rpg_core:build_component rpg_core:construction=6 rpg_core:dexterity=1";
     private static final String EXPANDED_MINING_MARKER =
             "# Phase 2.3 mining categories; keep this marker when disabling a category.";
+    private static final String SALVAGING_MARKER =
+            "# Phase 2.3.3 salvaging; keep this marker when disabling an action or track.";
+    private static final String SALVAGING_ID = "rpg_core:salvaging";
     private RulesFileUpgrade() {}
 
     public static boolean enableStoneOnLegacyDefaults(Path config, String legacyDefaults) throws IOException {
@@ -71,7 +74,11 @@ public final class RulesFileUpgrade {
             if (!old.hasAction(base) || !old.awardsFor(base).equals(defaults.awardsFor(base))) return false;
         }
         var actions = new LinkedHashSet<String>();
-        for (var category : MiningCategory.values()) actions.add(category.action());
+        // This older migration must not install actions referencing the new
+        // Salvaging track before that track has been installed.
+        for (var category : MiningCategory.values()) {
+            if (!category.isSalvage()) actions.add(category.action());
+        }
         var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(EXPANDED_MINING_MARKER).append("\n");
         for (String action : actions) {
             if (old.hasAction(action)) continue;
@@ -83,6 +90,52 @@ public final class RulesFileUpgrade {
         }
         Rules.parse(new StringReader(updated.toString()));
         replaceWithBackup(config, updated.toString(), ".pre-expanded-mining.bak");
+        return true;
+    }
+
+    /**
+     * Add Salvaging to an existing world without rewriting existing definitions,
+     * actions or XP. New actions inherit eligibility (not XP amounts) from the
+     * former mining category so disabled training stays disabled.
+     */
+    public static boolean enableSalvaging(Path config, String currentDefaults) throws IOException {
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(SALVAGING_MARKER))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Rules defaults = Rules.parse(new StringReader(currentDefaults));
+        Track prior = old.tracks().get(SALVAGING_ID);
+        // Do not overwrite a custom incompatible track or exceed the track cap.
+        if (prior != null && prior.kind() != Track.Kind.SKILL) return false;
+        if (prior == null && old.tracks().size() >= SkillSnapshot.MAX_ENTRIES) return false;
+        StringBuilder updated = new StringBuilder(existing.stripTrailing()).append("\n\n")
+                .append(SALVAGING_MARKER).append("\n");
+        if (prior == null) {
+            String track = currentDefaults.lines().map(RulesFileUpgrade::directive)
+                    .filter(line -> line.startsWith("track skill " + SALVAGING_ID + " "))
+                    .findFirst().orElseThrow(() -> new IOException("Missing default Salvaging track"));
+            updated.append(track).append("\n");
+        }
+        for (var category : MiningCategory.values()) {
+            if (!category.isSalvage() || old.hasAction(category.action())
+                    || !old.hasAction(category.previousMiningAction())) continue;
+            updated.append("action ").append(category.action());
+            for (var entry : new TreeMap<>(defaults.awardsFor(category.action())).entrySet()) {
+                // If a custom world removed a secondary track, don't re-add it
+                // or leave a dangling reference. Salvaging itself is registered above.
+                if (entry.getKey().equals(SALVAGING_ID) || old.tracks().containsKey(entry.getKey())) {
+                    updated.append(" ").append(entry.getKey()).append("=").append(entry.getValue());
+                }
+            }
+            updated.append("\n");
+        }
+        // Leave unusual custom worlds intact if the added actions would exceed
+        // the rule limits, rather than corrupting their existing valid config.
+        try {
+            Rules.parse(new StringReader(updated.toString()));
+        } catch (IOException incompatible) {
+            return false;
+        }
+        replaceWithBackup(config, updated.toString(), ".pre-salvaging.bak");
         return true;
     }
 

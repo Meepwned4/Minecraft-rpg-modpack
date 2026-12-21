@@ -9,6 +9,7 @@ public final class CoreTests {
     private static int passed;
     private static Rules rules;
     private static String legacyDefaults, currentDefaults;
+    private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
 
     public static void main(String[] args) throws Exception {
@@ -45,7 +46,10 @@ public final class CoreTests {
         test("expanded mining upgrades preserve old progression and custom actions", CoreTests::expandedMiningUpgrade);
         test("structure mining tags cover complete material families and exclude non-targets",
                 () -> structureMiningTags(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/28 RPG Core tests");
+        test("Salvaging HUD priority and linked progress across cards", CoreTests::salvagingHud);
+        test("Salvaging upgrade preserves ledger, existing rules and automatic reload", CoreTests::salvagingUpgrade);
+        test("Salvaging upgrade respects custom and disabled tracks/actions", CoreTests::customSalvaging);
+        System.out.println("PASS: " + passed + "/31 RPG Core tests");
     }
 
     private static void curve() {
@@ -60,7 +64,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(11, rules.tracks().size());
+        equal(12, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -254,8 +258,10 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(11, initial.entries().size());
-        equal(5L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(12, initial.entries().size());
+        equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(0L, entry(initial, SALVAGING).totalXp());
+        equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
         equal(Map.of(), store.snapshot(player));
         equal(false, store.isDirty());
@@ -503,6 +509,8 @@ public final class CoreTests {
                 || c == MiningCategory.RICH_ORE));
         equal(MiningCategory.ORE, MiningCategory.classify(c -> c == MiningCategory.ORE
                 || c == MiningCategory.ROCK));
+        equal(MiningCategory.SALVAGE_MASONRY, MiningCategory.classify(c -> c == MiningCategory.ROCK
+                || c == MiningCategory.SALVAGE_MASONRY));
         equal(null, MiningCategory.classify(c -> false));
         for (var category : MiningCategory.values()) {
             equal(false, category.acceptsDrops(false, false));
@@ -518,6 +526,9 @@ public final class CoreTests {
         equal(Map.of(MINING, 12L, ENDURANCE, 3L), rules.awardsFor(MiningCategory.SELF_DROP_ORE.action()));
         equal(Map.of(MINING, 16L, ENDURANCE, 4L), rules.awardsFor(MiningCategory.HARD_ROCK.action()));
         equal(Map.of(MINING, 24L, ENDURANCE, 6L), rules.awardsFor(MiningCategory.RICH_ORE.action()));
+        equal(Map.of(SALVAGING, 5L, MINING, 2L, ENDURANCE, 1L), rules.awardsFor(MiningCategory.SALVAGE_MASONRY.action()));
+        equal(Map.of(SALVAGING, 4L, MINING, 1L, ENDURANCE, 1L), rules.awardsFor(MiningCategory.SALVAGE_SOFT_MASONRY.action()));
+        equal(Map.of(SALVAGING, 5L, ENDURANCE, 1L), rules.awardsFor(MiningCategory.SALVAGE_FIXTURE.action()));
     }
 
     private static void expandedMiningAwards() {
@@ -535,8 +546,9 @@ public final class CoreTests {
             store.award(npc, rules, category.action());
         }
         for (var receipt : batch.finish(ignored -> true)) store.award(receipt.actor(), rules, receipt.action());
-        equal(78L, store.totalXp(player, MINING));
-        equal(20L, store.totalXp(player, ENDURANCE));
+        equal(81L, store.totalXp(player, MINING));
+        equal(23L, store.totalXp(player, ENDURANCE));
+        equal(14L, store.totalXp(player, SALVAGING));
         equal(store.snapshot(player), store.snapshot(npc));
         equal(0L, store.totalXp(player, "rpg_core:strength"));
     }
@@ -608,22 +620,25 @@ public final class CoreTests {
 
         // Trial Chambers: every tuff variant and all 72 copper block variants,
         // including fixtures, oxidation and waxing.
-        for (String id : List.of("tuff", "tuff_slab", "tuff_stairs", "tuff_wall",
+        equal(MiningCategory.ROCK, blocks.get("tuff"));
+        for (String id : List.of("tuff_slab", "tuff_stairs", "tuff_wall",
                 "chiseled_tuff", "polished_tuff", "polished_tuff_slab",
                 "polished_tuff_stairs", "polished_tuff_wall", "tuff_bricks",
                 "tuff_brick_slab", "tuff_brick_stairs", "tuff_brick_wall",
                 "chiseled_tuff_bricks")) {
-            equal(MiningCategory.ROCK, blocks.get(id));
+            equal(MiningCategory.SALVAGE_MASONRY, blocks.get(id));
         }
         for (String wax : List.of("", "waxed_")) {
             for (String oxidation : List.of("", "exposed_", "weathered_", "oxidized_")) {
                 String prefix = wax + oxidation;
-                equal(MiningCategory.ROCK, blocks.get(prefix
+                equal(MiningCategory.SALVAGE_MASONRY, blocks.get(prefix
                         + (oxidation.isEmpty() ? "copper_block" : "copper")));
                 for (String shape : List.of("cut_copper", "cut_copper_slab", "cut_copper_stairs",
-                        "chiseled_copper", "copper_grate", "copper_bulb", "copper_door",
-                        "copper_trapdoor")) {
-                    equal(MiningCategory.ROCK, blocks.get(prefix + shape));
+                        "chiseled_copper")) {
+                    equal(MiningCategory.SALVAGE_MASONRY, blocks.get(prefix + shape));
+                }
+                for (String shape : List.of("copper_grate", "copper_bulb", "copper_door", "copper_trapdoor")) {
+                    equal(MiningCategory.SALVAGE_FIXTURE, blocks.get(prefix + shape));
                 }
             }
         }
@@ -631,7 +646,10 @@ public final class CoreTests {
                 "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue",
                 "brown", "green", "red", "black")) {
             for (String material : List.of("terracotta", "glazed_terracotta", "concrete")) {
-                equal(MiningCategory.ROCK, blocks.get(color + "_" + material));
+                boolean naturalTerracotta = material.equals("terracotta") && Set.of("white", "orange", "yellow",
+                        "brown", "red", "light_gray").contains(color);
+                equal(naturalTerracotta ? MiningCategory.ROCK : MiningCategory.SALVAGE_MASONRY,
+                        blocks.get(color + "_" + material));
             }
         }
 
@@ -639,13 +657,19 @@ public final class CoreTests {
         for (String id : List.of("deepslate_tile_wall", "cracked_deepslate_bricks",
                 "mossy_cobblestone", "stone_bricks", "infested_stone_bricks",
                 "polished_blackstone_bricks", "nether_brick_fence", "prismarine_bricks",
-                "end_stone_bricks", "purpur_pillar", "gold_block", "bone_block",
-                "iron_door", "iron_bars", "chain")) {
+                "end_stone_bricks", "purpur_pillar", "gold_block", "cobbled_deepslate")) {
+            equal(MiningCategory.SALVAGE_MASONRY, blocks.get(id));
+        }
+        for (String id : List.of("iron_door", "iron_trapdoor", "iron_bars", "chain")) {
+            equal(MiningCategory.SALVAGE_FIXTURE, blocks.get(id));
+        }
+        for (String id : List.of("stone", "deepslate", "bone_block", "terracotta", "infested_stone", "smooth_basalt")) {
             equal(MiningCategory.ROCK, blocks.get(id));
         }
+        equal(MiningCategory.SOFT_ROCK, blocks.get("sandstone"));
         for (String id : List.of("smooth_sandstone", "cut_red_sandstone_slab",
                 "chiseled_sandstone", "mud_brick_wall", "packed_mud")) {
-            equal(MiningCategory.SOFT_ROCK, blocks.get(id));
+            equal(MiningCategory.SALVAGE_SOFT_MASONRY, blocks.get(id));
         }
         equal(MiningCategory.RICH_ORE, blocks.get("raw_gold_block"));
         equal(MiningCategory.ORE, blocks.get("copper_ore"));
@@ -655,8 +679,127 @@ public final class CoreTests {
                 "dead_brain_coral_block")) {
             equal(null, blocks.get(id));
         }
-        equal(Map.of(MINING, 4L, ENDURANCE, 1L),
+        equal(Map.of(SALVAGING, 5L, ENDURANCE, 1L),
                 rules.awardsFor(blocks.get("waxed_oxidized_copper_grate").action()));
+    }
+
+    private static void salvagingHud() {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var feed = new AwardFeed();
+        feed.accept(earn(store, actor, "rpg_core:mine_stone"), 0);
+        equal(0L, store.totalXp(actor, SALVAGING));
+        var fixture = earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action());
+        equal(List.of(SALVAGING, ENDURANCE), fixture.gains().stream().map(g -> g.progress().id()).toList());
+        feed.accept(fixture, 100);
+        var masonry = earn(store, actor, MiningCategory.SALVAGE_MASONRY.action());
+        equal(List.of(SALVAGING, MINING, ENDURANCE), masonry.gains().stream().map(g -> g.progress().id()).toList());
+        feed.accept(masonry, 200);
+        var cards = feed.active(200);
+        equal(2, cards.size());
+        equal(SALVAGING, cards.getFirst().primary());
+        equal(List.of(SALVAGING, MINING, ENDURANCE),
+                cards.getFirst().rows().stream().map(row -> row.progress().id()).toList());
+        equal(List.of(10L, 2L, 2L), cards.getFirst().rows().stream().map(AwardFeed.Row::xp).toList());
+        // The old Mining card updates its progress, not its award amount.
+        equal(4L, cards.getLast().rows().getFirst().xp());
+        equal(6L, cards.getLast().rows().getFirst().progress().totalXp());
+        equal(3L, cards.getLast().rows().getLast().progress().totalXp());
+        equal(10L, entry(SkillSnapshot.capture(store, rules, actor), SALVAGING).totalXp());
+    }
+
+    private static String preSalvageRules() {
+        return String.join("\n", currentDefaults.lines().filter(line ->
+                !line.startsWith("# Phase 2.3.3 salvaging")
+                && !line.startsWith("track skill " + SALVAGING + " ")
+                && !line.startsWith("action rpg_core:salvage_")).toList()) + "\n";
+    }
+
+    private static void salvagingUpgrade() throws Exception {
+        Path dir = Files.createTempDirectory("rpg-salvage-upgrade");
+        Path config = dir.resolve("progression.rules");
+        Path ledger = dir.resolve("progression.dat");
+        Path backup = dir.resolve("progression.rules.pre-salvaging.bak");
+        try {
+            var actor = UUID.randomUUID();
+            String before = preSalvageRules();
+            Files.writeString(config, before);
+            var old = Rules.parse(new StringReader(before));
+            var store = new ProgressionStore();
+            store.award(actor, old, MINE);
+            ProgressionFile.save(ledger, store);
+            byte[] saved = Files.readAllBytes(ledger);
+            equal(true, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            equal(before, Files.readString(backup));
+            var upgraded = Rules.parse(new StringReader(Files.readString(config)));
+            equal(old.awardsFor(MINE), upgraded.awardsFor(MINE));
+            equal(old.awardsFor("rpg_core:mine_stone"), upgraded.awardsFor("rpg_core:mine_stone"));
+            equal(Track.Kind.SKILL, upgraded.track(SALVAGING).kind());
+            for (var category : MiningCategory.values()) {
+                equal(rules.awardsFor(category.action()), upgraded.awardsFor(category.action()));
+            }
+            equal(true, Arrays.equals(saved, Files.readAllBytes(ledger)));
+            var reloaded = ProgressionFile.load(ledger);
+            equal(12L, reloaded.totalXp(actor, MINING));
+            equal(0L, reloaded.totalXp(actor, SALVAGING));
+            reloaded.award(actor, upgraded, MiningCategory.SALVAGE_MASONRY.action());
+            ProgressionFile.save(ledger, reloaded);
+            var again = ProgressionFile.load(ledger);
+            equal(14L, again.totalXp(actor, MINING));
+            equal(5L, again.totalXp(actor, SALVAGING));
+            equal(4L, again.totalXp(actor, ENDURANCE));
+            equal(false, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            String disabled = Files.readString(config).lines()
+                    .filter(line -> !line.startsWith("action rpg_core:salvage_fixture "))
+                    .reduce((a,b) -> a + "\n" + b).orElseThrow() + "\n";
+            Files.writeString(config, disabled);
+            equal(false, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            equal(disabled, Files.readString(config));
+            Files.writeString(config, currentDefaults);
+            equal(false, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+        } finally {
+            for (var p : List.of(config, ledger, backup)) Files.deleteIfExists(p);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    private static void customSalvaging() throws Exception {
+        Path dir = Files.createTempDirectory("rpg-custom-salvage");
+        Path config = dir.resolve("progression.rules");
+        Path backup = dir.resolve("progression.rules.pre-salvaging.bak");
+        try {
+            String before = preSalvageRules().lines()
+                    .filter(line -> !line.startsWith("action rpg_core:mine_soft_rock "))
+                    .reduce((a,b) -> a + "\n" + b).orElseThrow() + "\n"
+                    + "track skill rpg_core:salvaging 50 7000 0 0\n"
+                    + "action rpg_core:salvage_masonry rpg_core:salvaging=9\n";
+            Files.writeString(config, before.replace("mining=4", "mining=7"));
+            equal(true, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            var custom = Rules.parse(new StringReader(Files.readString(config)));
+            equal(50, custom.track(SALVAGING).maxLevel());
+            equal(Map.of(SALVAGING, 9L), custom.awardsFor(MiningCategory.SALVAGE_MASONRY.action()));
+            equal(false, custom.hasAction(MiningCategory.SALVAGE_SOFT_MASONRY.action()));
+            equal(7L, custom.awardsFor("rpg_core:mine_stone").get(MINING));
+            equal(true, custom.hasAction(MiningCategory.SALVAGE_FIXTURE.action()));
+
+            // Minimal custom world with no Mining or Endurance track.
+            String minimal = "version 1\ntrack skill test:other 10 100 0 0\n"
+                    + "action rpg_core:mine_stone test:other=1\n";
+            Files.writeString(config, minimal);
+            equal(true, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            custom = Rules.parse(new StringReader(Files.readString(config)));
+            equal(Map.of(SALVAGING, 5L), custom.awardsFor(MiningCategory.SALVAGE_MASONRY.action()));
+            equal(false, custom.tracks().containsKey(MINING));
+            equal(false, custom.tracks().containsKey(ENDURANCE));
+            String incompatible = minimal + "track attribute rpg_core:salvaging 10 100 0 0\n";
+            Files.writeString(config, incompatible);
+            equal(false, RulesFileUpgrade.enableSalvaging(config, currentDefaults));
+            equal(incompatible, Files.readString(config));
+        } finally {
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(dir);
+        }
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {

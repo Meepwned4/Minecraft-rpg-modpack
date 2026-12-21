@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.core;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -31,7 +32,23 @@ public final class AwardFeed {
         }
         long expires = Math.max(now + DISPLAY_MS,
                 rows.values().stream().mapToLong(Row::levelUpUntil).max().orElse(0));
-        cards.addFirst(new Card(primary, List.copyOf(rows.values()), existing == null ? now : existing.shownAt(), expires));
+        // Linked skills can appear in more than one card. Keep their current
+        // progress consistent while retaining each card's own earned delta.
+        for (int i = 0; i < cards.size(); i++) {
+            Card card = cards.get(i);
+            List<Row> refreshed = card.rows().stream().map(row -> {
+                Row latest = rows.get(row.progress().id());
+                return latest == null ? row : new Row(latest.progress(), row.xp(), row.levelUpUntil());
+            }).toList();
+            cards.set(i, new Card(card.primary(), refreshed, card.shownAt(), card.expiresAt()));
+        }
+        List<Row> ordered = rows.values().stream()
+                .sorted(Comparator.comparing((Row row) -> !row.progress().id().equals(primary))
+                        .thenComparing(row -> row.progress().kind())
+                        .thenComparing(Comparator.comparingLong(Row::xp).reversed())
+                        .thenComparing(row -> row.progress().id()))
+                .toList();
+        cards.addFirst(new Card(primary, ordered, existing == null ? now : existing.shownAt(), expires));
         if (cards.size() > MAX_CARDS) cards.removeLast();
     }
 

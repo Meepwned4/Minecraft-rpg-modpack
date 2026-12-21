@@ -10,7 +10,8 @@ observed on Steam Deck. Phase 2.2 added stone training, character progression
 UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types.
 Phase 2.3.1 permits blocks placed in Creative to train when later mined normally.
 Phase 2.3.2 adds structure-resource salvage, for 340 eligible vanilla block types.
-The standalone engine suite passes 28/28. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.3.3 makes Salvaging a distinct skill and splits manufactured-block rewards.
+The standalone engine suite passes 31/31. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -39,20 +40,21 @@ hotfix and remaining mining cases in-game.
 - All custom RPG code is independently developed. Project MMO inspires the
   general practice-based concept; its source is not used.
 
-### Planned attributes and 29 skill design targets
+### Planned attributes and 30 skill design targets
 
 | Category | Planned tracks |
 | --- | --- |
 | Attributes | Strength, Dexterity, Endurance, Perception, Intellect, Willpower |
 | Combat | Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat, Defense |
-| Gathering | Mining, Woodcutting, Excavation, Farming, Foraging, Fishing |
+| Gathering | Mining, Salvaging, Woodcutting, Excavation, Farming, Foraging, Fishing |
 | Crafting | Smithing, Woodworking, Masonry, Textileworking, Leatherworking, Cooking, Alchemy, Engineering |
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The first alpha registers five example skills and six attributes only. This is
-not yet a gameplay implementation of every skill (only mining is wired in Phase 2.1). The twenty-nine skill list is a
-design target, not a promise that each skill's mechanics are already defined.
+The current alpha registers six example skills and six attributes. Mining and
+Salvaging have actual harvest adapters; the remaining registered skills are
+placeholders. The thirty-skill list is a design target, not a promise that each
+skill's mechanics are already defined.
 
 ## Phase 1 implementation
 
@@ -310,7 +312,7 @@ award API without requiring a client.
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 28/28 core tests to pass. Run the normal client and open
+   Expect the expanded 31/31 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -332,11 +334,13 @@ award API without requiring a client.
 
 ## Phase 2.3 — Comprehensive mineral harvesting
 
-Mining is practice-based resource extraction and salvage, not repetitive
-placement and demolition. The initial Phase 2.3 additive data-pack tags
+Mining is practice-based natural resource extraction; as of Phase 2.3.3,
+recovering processed material chiefly trains Salvaging. Neither rewards
+repetitive placement and demolition. The initial Phase 2.3 additive data-pack tags
 covered 54 distinct 1.21.1 blocks. Phase 2.3.2 expands these same tags to 340,
-each in one default category. See the Phase 2.3.2 section for additional
-structure materials and the coverage audit.
+each in one default category. Phase 2.3.3 redistributes those same blocks
+among ten tags, keeping the total unchanged. See that section for the current
+manufactured-material rewards.
 
 | Category | Mining / Endurance XP | Original Phase 2.3 blocks |
 | --- | --- | --- |
@@ -356,8 +360,9 @@ ordinary renewable ice, dirt, clay, gravel, sand, containers and machinery
 are deliberately not Mining targets. Phase 2.3.2 permits suitable masonry
 and compact mineral/metal material recovered from structures. Those
 belonging to other activity categories are deferred. A datapack may extend each tag; for
-overlaps, priority is rich ore, ore, self-drop ore, crystal, hard rock, soft
-rock, then common rock. Only one award can be earned for a completed block.
+overlaps, current priority is rich ore, ore, self-drop ore, crystal, hard
+rock, salvage fixtures, salvage masonry, salvage soft masonry, soft rock,
+then common rock. Only one linked award can be earned per completed block.
 
 The provenance exclusions apply to all categories: non-creative placements,
 piston movement and fluid-generated blocks are excluded. As of Phase 2.3.1,
@@ -422,6 +427,8 @@ Expand the existing seven tags to 340 distinct vanilla 1.21.1 block IDs
 (286 additions; no former eligible blocks removed). All configured IDs
 were checked against the vanilla 1.21.1 pickaxe tag and its wall entries.
 These are explicit block IDs, not a blanket award for every pickaxe target.
+The following table records the original Phase 2.3.2 classification; the
+current reward split and tag counts are in Phase 2.3.3.
 
 | Mining category | Mining / Endurance XP | Additional coverage |
 | --- | --- | --- |
@@ -435,10 +442,10 @@ fortresses, desert temples, Trail Ruins, ocean monuments and End cities
 therefore offer material salvage in addition to natural ore. Not every
 listed material necessarily generates in these structures; matching crafted
 variants are covered consistently for custom Creative structures and
-datapacks. Processed metals and gems train at common rock rates rather than
-ore rates. There is no new skill, XP action, config migration or change to
-existing XP balances. Existing worlds inherit the expanded tag coverage
-at launch if their corresponding action is enabled.
+datapacks. In Phase 2.3.2 processed metals and gems trained at common rock
+rates rather than ore rates; Phase 2.3.3 replaces this with Salvaging-first
+linked awards. Existing worlds inherit tag changes at launch if their
+corresponding actions are enabled.
 
 Vaults, spawners, unharvestable reinforced deepslate, machines, containers,
 standalone lanterns, rails, buttons, pressure plates, heavy cores, coral,
@@ -460,8 +467,9 @@ fully authenticated. No existing provenance or character data is reset.
 
 1. Mine generated Trial Chamber tuff bricks, polished tuff, copper grates,
    oxidized/waxed copper and copper bulbs using a valid pickaxe. Expect
-   +4/+1 each at default rates. Test copper doors from both halves for one
-   award at most when actual drops are produced.
+   the corresponding Salvaging-first award in Phase 2.3.3 (originally +4/+1
+   Mining/Endurance). Test copper doors from both halves for one award at most
+   when actual drops are produced.
 2. Check generated deepslate tiles, mossy stone bricks, Nether bricks,
    prismarine, sandstone masonry, raw gold blocks (Creative-placed test
    specimen), and terracotta/concrete. Expect their configured category XP.
@@ -475,6 +483,74 @@ fully authenticated. No existing provenance or character data is reset.
    tuff and colored-material families, representative structures and
    intentional exclusions. Minecraft event and loot behavior still require
    actual client testing.
+
+## Phase 2.3.3 — Salvaging skill and linked harvest rewards
+
+Salvaging is the 30th planned skill and is now registered with the normal
+level 1–100 practice-based curve. It trains through valid pickaxe harvests of
+processed materials, not arbitrary block breaking, placement, elapsed time,
+or client packets. Dismantling equipment, recovering components and knowledge,
+and level-dependent salvage yields are planned later; this milestone only
+implements valid block harvest XP.
+
+Natural ore and rock remain Mining-first with unchanged awards. No formerly
+eligible block was removed. The 340 block IDs are partitioned across seven
+natural mining tags (58 IDs total) and three manufactured-material tags
+(282 IDs). All categories share the same authoritative action/receipt
+validation and UUID ledger. The Salvaging categories are:
+
+| Category / action | Salvaging XP | Mining XP | Endurance XP | Example materials |
+| --- | ---: | ---: | ---: | --- |
+| Dense processed material (`salvage_masonry`, `training_salvage_masonry`, 223 IDs) | 5 | 2 | 1 | Tuff bricks, polished deepslate, cobbled stone, hard masonry, compact metal and gem blocks, solid/cut/chiseled copper, glazed terracotta, concrete |
+| Soft processed material (`salvage_soft_masonry`, `training_salvage_soft_masonry`, 23 IDs) | 4 | 1 | 1 | Cut/chiseled/smooth sandstone, sandstone stairs/slabs/walls, packed mud and mud bricks |
+| Manufactured fixtures (`salvage_fixture`, `training_salvage_fixtures`, 36 IDs) | 5 | 0 | 1 | Copper grates, bulbs, doors and trapdoors, iron bars/doors/trapdoors/chains |
+
+The 72 copper variants are still covered at every oxidation/wax state:
+solid and shaped copper trains both skills, while fixtures train Salvaging
+and Endurance only. Natural tuff, sandstone, stone, deepslate, bone blocks,
+raw ore blocks, packed/blue ice and naturally occurring Badlands terracotta
+colors retain their mining categories. When a block ID has natural and
+manufactured forms (like terracotta or sandstone), the same definition
+applies everywhere: the game does not supply the original method of
+manufacture for a generated block. The matching structure-material
+variants are classified by their material/type, not a structure location
+lookup. Existing coordinate provenance guards are retained for all tags,
+including normal Survival placements and creative setup eligibility.
+
+The default actions are fully configurable in the existing world rules.
+On first upgrade the server appends the Salvaging track and missing actions
+and creates `progression.rules.pre-salvaging.bak`. It does not overwrite
+custom curves/actions or transfer historic Mining XP into Salvaging.
+Existing custom actions and compatible Salvaging definitions are retained.
+New actions are enabled only if their prior mining action was enabled;
+absent secondary tracks are not reintroduced. Keep the Phase 2.3.3 marker
+if intentionally disabling a track/action. Incompatible custom Salvaging
+definitions are left intact. No new network write or save format is needed.
+
+The K skill screen automatically includes Salvaging, including at zero XP.
+The HUD now orders skills by actual positive gain before linked attributes
+so the dominant Salvaging award appears first, coalesces matching primary
+skills, and refreshes shared progress across active cards without double
+counting any card's award. A capped skill only shows actual applied gains.
+
+### Phase 2.3.3 acceptance test
+
+1. Back up the world, launch with the update, and check Salvaging at level 1
+   and zero XP in the K menu for an untrained actor. Verify previous Mining
+   and Endurance totals and the rules backup.
+2. Mine natural tuff (+4 Mining/+1 Endurance, no Salvaging) and coal ore
+   (+12 Mining/+3 Endurance). Mine generated tuff bricks (+5 Salvaging,
+   +2 Mining/+1 Endurance), cut sandstone (+4/+1/+1) and a copper grate or
+   bulb (+5 Salvaging/+1 Endurance, no Mining). Verify the popup order and
+   actual totals with the skill menu.
+3. Repeat with Creative-placed specimens mined in Survival. Survival
+   placements, creative breaking, invalid tools, empty drops, and tracked
+   piston/generated placements must still award nothing. Confirm door
+   provenance on both halves.
+4. Save, quit, reload, and verify all three XP tracks. New standalone tests
+   check the partition, linked awards, HUD priority, shared actor parity,
+   persistence, migration and custom/disabled-action preservation. Actual
+   Minecraft validation is still required.
 
 ## Build and test
 
@@ -561,7 +637,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 and Phase 2.3.2 28/28 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 and Phase 2.3.2 28/28 and Phase 2.3.3 31/31 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -574,6 +650,7 @@ worlds or ledgers.
 | Phase 2.3 expanded mining | All 54 configured block IDs checked against vanilla 1.21.1 pickaxe tag. 27/27 standalone tests passed; full Gradle build blocked by distribution download (network unreachable). Actual harvesting and HUD verification pending. |
 | Phase 2.3.1 creative placement | 27/27 standalone tests passed. Creative placement exclusion clearing and reload require in-world verification; full NeoForge build remains pending. |
 | Phase 2.3.2 structure salvage | 340 unique block IDs cross-checked against the 1.21.1 pickaxe tag and its wall entries; 28/28 standalone tests passed. Catalog and existing rules verified. Full NeoForge build remains blocked by Gradle download and real structure harvest/placement verification is pending. |
+| Phase 2.3.3 Salvaging | 31/31 standalone tests passed, including all 340 unique block assignments, linked XP, HUD ordering, shared progress, and backward-compatible rules migration/persistence. Full NeoForge build blocked by Gradle distribution download; gameplay, migration on actual worlds, and HUD visual verification pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -584,7 +661,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

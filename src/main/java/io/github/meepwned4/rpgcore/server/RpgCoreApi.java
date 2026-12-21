@@ -72,9 +72,12 @@ public final class RpgCoreApi {
                 }
                 try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_core.rules")) {
                     if (defaults == null) throw new IOException("Missing bundled RPG rules");
-                    if (RulesFileUpgrade.enableExpandedMining(config,
-                            new String(defaults.readAllBytes(), StandardCharsets.UTF_8))) {
+                    String template = new String(defaults.readAllBytes(), StandardCharsets.UTF_8);
+                    if (RulesFileUpgrade.enableExpandedMining(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled expanded mining categories; original rules backed up");
+                    }
+                    if (RulesFileUpgrade.enableSalvaging(config, template)) {
+                        System.out.println("RPG_CORE_RULES enabled Salvaging; original rules backed up; existing XP retained");
                     }
                 }
             }
@@ -92,6 +95,10 @@ public final class RpgCoreApi {
                         + rules.awardsFor("rpg_core:mine_stone"));
             } else {
                 System.out.println("RPG_CORE_RULES stone training disabled: missing rpg_core:mine_stone action");
+            }
+            if (!rules.tracks().containsKey("rpg_core:salvaging")
+                    || rules.track("rpg_core:salvaging").kind() != Track.Kind.SKILL) {
+                System.out.println("RPG_CORE_RULES Salvaging skill not configured; review custom rules if desired");
             }
             var miningActions = new LinkedHashSet<String>();
             for (var category : MiningCategory.values()) miningActions.add(category.action());
