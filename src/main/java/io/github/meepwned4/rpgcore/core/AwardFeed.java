@@ -1,6 +1,5 @@
 package io.github.meepwned4.rpgcore.core;
 
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -11,10 +10,10 @@ public final class AwardFeed {
 
     public void accept(AwardNotice notice, long now) {
         active(now);
-        String primary = notice.gains().getFirst().progress().id();
-        // One active notification session, regardless of the newest action's
-        // primary skill or whether it shares any tracks with earlier actions.
+        // One active notification session. Its original first track and row
+        // positions remain fixed until the session expires.
         Card existing = card;
+        String primary = existing == null ? notice.gains().getFirst().progress().id() : existing.primary();
         var rows = new LinkedHashMap<String, Row>();
         if (existing != null) {
             for (var row : existing.rows()) rows.put(row.progress().id(), row);
@@ -31,15 +30,10 @@ public final class AwardFeed {
         }
         long expires = Math.max(now + DISPLAY_MS,
                 rows.values().stream().mapToLong(Row::levelUpUntil).max().orElse(0));
-        // Most recent action's primary track first, even if an earlier
-        // skill has accumulated more XP. All remaining gains stay in the card.
-        List<Row> ordered = rows.values().stream()
-                .sorted(Comparator.comparing((Row row) -> !row.progress().id().equals(primary))
-                        .thenComparing(row -> row.progress().kind())
-                        .thenComparing(Comparator.comparingLong(Row::xp).reversed())
-                        .thenComparing(row -> row.progress().id()))
-                .toList();
-        card = new Card(primary, ordered, existing == null ? now : existing.shownAt(), expires);
+        // LinkedHashMap replaces an existing value in place and appends new
+        // track IDs in receipt order. Never sort by the latest skill or XP.
+        card = new Card(primary, List.copyOf(rows.values()),
+                existing == null ? now : existing.shownAt(), expires);
     }
 
     public List<Card> active(long now) {

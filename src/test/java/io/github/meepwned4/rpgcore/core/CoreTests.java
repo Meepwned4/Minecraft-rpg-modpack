@@ -46,11 +46,12 @@ public final class CoreTests {
         test("expanded mining upgrades preserve old progression and custom actions", CoreTests::expandedMiningUpgrade);
         test("structure mining tags cover complete material families and exclude non-targets",
                 () -> structureMiningTags(defaultRules.getParent()));
-        test("Mining and Salvaging share one HUD card and alternate priority", CoreTests::salvagingHud);
-        test("Unified HUD retains level-up timing when the main skill changes", CoreTests::unifiedHudLevelUp);
+        test("Mining and Salvaging preserve row positions in one HUD card", CoreTests::salvagingHud);
+        test("Salvaging-first HUD appends new Mining rows and resets order on expiry", CoreTests::salvagingFirstHud);
+        test("Unified HUD retains level-up timing while adding new skills", CoreTests::unifiedHudLevelUp);
         test("Salvaging upgrade preserves ledger, existing rules and automatic reload", CoreTests::salvagingUpgrade);
         test("Salvaging upgrade respects custom and disabled tracks/actions", CoreTests::customSalvaging);
-        System.out.println("PASS: " + passed + "/32 RPG Core tests");
+        System.out.println("PASS: " + passed + "/33 RPG Core tests");
     }
 
     private static void curve() {
@@ -497,8 +498,10 @@ public final class CoreTests {
         feed.accept(earn(store, actor, "rpg_core:blade_hit"), 400);
         equal(1, feed.active(400).size());
         var card = feed.active(400).getFirst();
-        equal("rpg_core:blades", card.primary());
-        equal("rpg_core:blades", card.rows().getFirst().progress().id());
+        equal(MINING, card.primary());
+        equal(List.of(MINING, ENDURANCE, "rpg_core:woodcutting", "rpg_core:strength",
+                        "rpg_core:smithing", "rpg_core:blades", "rpg_core:dexterity"),
+                card.rows().stream().map(row -> row.progress().id()).toList());
         // Unrelated primary skills no longer create or evict panels.
         var expected = Map.of(MINING, 12L, ENDURANCE, 3L, "rpg_core:woodcutting", 8L,
                 "rpg_core:smithing", 10L, "rpg_core:strength", 4L,
@@ -701,21 +704,21 @@ public final class CoreTests {
         feed.accept(earn(store, actor, MINE), 100);
         assertHud(feed, 100, MINING, List.of(MINING, ENDURANCE), List.of(12L, 3L));
 
-        // Ore followed by tuff bricks: keep all earlier XP, but put the latest
-        // action's primary skill first even though Mining has more total XP.
+        // Ore followed by tuff bricks: keep Mining and Endurance in their
+        // original positions, append Salvaging, and accumulate linked gains.
         var masonry = earn(store, actor, MiningCategory.SALVAGE_MASONRY.action());
         equal(List.of(SALVAGING, MINING, ENDURANCE), masonry.gains().stream().map(g -> g.progress().id()).toList());
         feed.accept(masonry, 200);
-        assertHud(feed, 200, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(5L, 14L, 4L));
+        assertHud(feed, 200, MINING, List.of(MINING, ENDURANCE, SALVAGING), List.of(14L, 4L, 5L));
         equal(100L, feed.active(200).getFirst().shownAt());
         equal(3700L, feed.active(200).getFirst().expiresAt());
 
         feed.accept(earn(store, actor, MINE), 300);
-        assertHud(feed, 300, MINING, List.of(MINING, SALVAGING, ENDURANCE), List.of(26L, 5L, 7L));
+        assertHud(feed, 300, MINING, List.of(MINING, ENDURANCE, SALVAGING), List.of(26L, 7L, 5L));
         var fixture = earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action());
         equal(List.of(SALVAGING, ENDURANCE), fixture.gains().stream().map(g -> g.progress().id()).toList());
         feed.accept(fixture, 400);
-        assertHud(feed, 400, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(10L, 26L, 8L));
+        assertHud(feed, 400, MINING, List.of(MINING, ENDURANCE, SALVAGING), List.of(26L, 8L, 10L));
         for (var row : feed.active(400).getFirst().rows()) {
             equal(store.totalXp(actor, row.progress().id()), row.progress().totalXp());
         }
@@ -726,6 +729,21 @@ public final class CoreTests {
         equal(3900L, feed.active(3900).getFirst().shownAt());
         equal(38L, feed.active(3900).getFirst().rows().getFirst().progress().totalXp());
         equal(10L, entry(SkillSnapshot.capture(store, rules, actor), SALVAGING).totalXp());
+    }
+
+    private static void salvagingFirstHud() {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var feed = new AwardFeed();
+        feed.accept(earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action()), 100);
+        assertHud(feed, 100, SALVAGING, List.of(SALVAGING, ENDURANCE), List.of(5L, 1L));
+        feed.accept(earn(store, actor, MINE), 200);
+        assertHud(feed, 200, SALVAGING, List.of(SALVAGING, ENDURANCE, MINING), List.of(5L, 4L, 12L));
+        feed.accept(earn(store, actor, MiningCategory.SALVAGE_MASONRY.action()), 300);
+        assertHud(feed, 300, SALVAGING, List.of(SALVAGING, ENDURANCE, MINING), List.of(10L, 5L, 14L));
+        // Once the old card expires, the next notice determines the new order.
+        feed.accept(earn(store, actor, MINE), 3800);
+        assertHud(feed, 3800, MINING, List.of(MINING, ENDURANCE), List.of(12L, 3L));
     }
 
     private static void assertHud(AwardFeed feed, long now, String primary, List<String> ids, List<Long> xp) {
@@ -745,10 +763,10 @@ public final class CoreTests {
         for (int i = 0; i < 3; i++) store.award(actor, rules, MINE);
         feed.accept(earn(store, actor, MINE), 100);
         feed.accept(earn(store, actor, MiningCategory.SALVAGE_FIXTURE.action()), 200);
-        assertHud(feed, 200, SALVAGING, List.of(SALVAGING, MINING, ENDURANCE), List.of(5L, 12L, 4L));
+        assertHud(feed, 200, MINING, List.of(MINING, ENDURANCE, SALVAGING), List.of(12L, 4L, 5L));
         var card = feed.active(200).getFirst();
         equal(5100L, card.expiresAt());
-        var mining = card.rows().get(1);
+        var mining = card.rows().getFirst();
         equal(2, mining.progress().level());
         equal(48L, mining.progress().totalXp());
         equal(true, mining.levelUpVisible(5099));
