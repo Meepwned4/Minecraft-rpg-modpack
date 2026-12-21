@@ -74,6 +74,8 @@ public final class Rules {
         return new Rules(tracks, actions);
     }
 
+    public boolean hasAction(String actionId) { return actions.containsKey(actionId); }
+
     public Map<String, Track> tracks() { return tracks; }
     public Track track(String id) {
         Track result = tracks.get(id);
