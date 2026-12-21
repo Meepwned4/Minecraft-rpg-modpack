@@ -17,7 +17,7 @@ import java.util.Map;
 /** Responsive, paged character sheet. The server supplies all numeric values. */
 final class SkillsScreen extends Screen {
     private static final int GOLD = 0xFFEBC47D, TEXT = 0xFFF0E9D8, MUTED = 0xFFBBB4A8;
-    private static final int ROW_HEIGHT = 47;
+    private static final int ROW_HEIGHT = 47, MINING_ROW_HEIGHT = 56;
     private SkillSnapshot snapshot;
     private MiningProficiency.Profile miningProfile;
     private boolean miningView;
@@ -87,7 +87,7 @@ final class SkillsScreen extends Screen {
                 .filter(entry -> entry.kind() == category).toList();
         visibleTools = miningProfile == null ? List.of() : miningProfile.orderedTools();
         listTop = top + (miningView ? 62 : 48);
-        perPage = columns * Math.max(1, (bottom - 32 - listTop) / ROW_HEIGHT);
+        perPage = columns * Math.max(1, (bottom - 32 - listTop) / (miningView ? MINING_ROW_HEIGHT : ROW_HEIGHT));
         page = Math.max(0, Math.min(page, pageCount() - 1));
         skills.active = miningView || category != Track.Kind.SKILL;
         attributes.active = miningView || category != Track.Kind.ATTRIBUTE;
@@ -157,9 +157,9 @@ final class SkillsScreen extends Screen {
                     for (int i = start; i < Math.min(start + perPage, visibleTools.size()); i++) {
                         int index = i - start;
                         int x = left + 10 + (index % columns) * (cardWidth + 6);
-                        int y = listTop + (index / columns) * ROW_HEIGHT;
+                        int y = listTop + (index / columns) * MINING_ROW_HEIGHT;
                         var entry = visibleTools.get(i);
-                        boolean hover = mouseX >= x && mouseX < x + cardWidth && mouseY >= y && mouseY < y + ROW_HEIGHT - 5;
+                        boolean hover = mouseX >= x && mouseX < x + cardWidth && mouseY >= y && mouseY < y + MINING_ROW_HEIGHT - 5;
                         if (hover) hoveredTool = entry;
                         drawMiningCard(g, entry, x, y, hover);
                     }
@@ -188,7 +188,8 @@ final class SkillsScreen extends Screen {
             var status = hoveredTool.getValue();
             g.renderComponentTooltip(font, List.of(Component.literal(toolName(hoveredTool.getKey())),
                     Component.literal("Natural mining speed: " + MiningProficiency.speedLabel(status.speedBasisPoints())),
-                    Component.literal("Full speed at Mining Lv. " + status.familiarLevel()),
+                    Component.literal(status.wearLabel()),
+                    Component.literal("Full familiarity at Mining Lv. " + status.familiarLevel()),
                     Component.literal(status.nextLabel()),
                     Component.literal("Relative to normal tool speed; no skill lock")), mouseX, mouseY);
         } else if (hovered != null) {
@@ -205,7 +206,7 @@ final class SkillsScreen extends Screen {
     private void drawMiningCard(GuiGraphics g, Map.Entry<String, MiningProficiency.ToolStatus> entry,
                                 int x, int y, boolean hover) {
         var status = entry.getValue();
-        g.fill(x, y, x + cardWidth, y + ROW_HEIGHT - 5, hover ? 0xFF39342B : 0xFF242627);
+        g.fill(x, y, x + cardWidth, y + MINING_ROW_HEIGHT - 5, hover ? 0xFF39342B : 0xFF242627);
         String speed = MiningProficiency.speedLabel(status.speedBasisPoints());
         int speedW = font.width(speed);
         String name = font.plainSubstrByWidth(toolName(entry.getKey()), Math.max(1, cardWidth - speedW - 17));
@@ -215,9 +216,11 @@ final class SkillsScreen extends Screen {
         int barW = cardWidth - 12;
         g.fill(x + 6, y + 16, x + 6 + barW, y + 21, 0xFF414244);
         g.fill(x + 6, y + 16, x + 6 + barW * status.speedBasisPoints() / MiningProficiency.FULL_SPEED, y + 21, color);
-        String full = "Full speed at Lv. " + status.familiarLevel();
-        g.drawString(font, font.plainSubstrByWidth(full, barW), x + 6, y + 24, MUTED, false);
-        g.drawString(font, font.plainSubstrByWidth(status.nextLabel(), barW), x + 6, y + 33, color, false);
+        String full = "Fully familiar at Lv. " + status.familiarLevel();
+        g.drawString(font, font.plainSubstrByWidth(status.wearLabel(), barW), x + 6, y + 24,
+                status.extraWearBasisPoints() == 0 ? 0xFF91C88C : GOLD, false);
+        g.drawString(font, font.plainSubstrByWidth(full, barW), x + 6, y + 33, MUTED, false);
+        g.drawString(font, font.plainSubstrByWidth(status.nextLabel(), barW), x + 6, y + 42, color, false);
     }
 
     private static String toolName(String id) {

@@ -15,9 +15,10 @@ Phase 2.3.4 combines all recent XP into a single notification.
 Phase 2.3.5 keeps rows fixed throughout an active notification.
 Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchronized tooltips.
 Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement levels and a server diagnostic.
-The standalone engine suite passes 42/42. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-block harvests.
+The standalone engine suite passes 48/48. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The new readout and sync changes still need a real client/build test.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The new extra-wear adapter and display still need a real client/build test.
 
 ## Approved design baseline (v0.1)
 
@@ -649,8 +650,7 @@ otherwise correct vanilla tool. Manufactured Salvaging blocks, unrelated
 blocks, unknown tools, unsuitable tools, Creative/Spectator players and
 fake players are unaffected. It **does not** change whether a tool can
 harvest a block, XP amounts, Fortune, Silk Touch, provenance, durability or
-drops. Extra wear and secondary recovery are explicitly deferred until
-the completed-harvest durability/secondary-recovery adapters can be tested.
+drops. Extra wear was deferred to Phase 2.4.3; secondary recovery still awaits resource-quality and composition systems.
 
 Default familiarity levels are provisional:
 
@@ -686,7 +686,7 @@ Mining level. The server sends a bounded read-only proficiency profile at
 login and when a committed award changes Mining level. The client uses it
 for breaking prediction and inventory pickaxe tooltips, and clears it on
 logout. Phase 2.4.2 also refreshes profiles on accepted skill requests and
-uses network protocol version 4; matching updated client/server versions are required. No XP endpoint, automatic skill activity, new persistence format,
+uses network protocol version 4 (superseded by version 5 in Phase 2.4.3); matching updated client/server versions are required. No XP endpoint, automatic skill activity, new persistence format,
 or per-tick world scan is introduced.
 
 #### Phase 2.4.1 acceptance test (Steam Deck)
@@ -767,6 +767,96 @@ explanations, not a confirmed diagnosis of the user's client.
    `RPG_CORE_MINING_PROFILE` lines plus a screenshot of K > Mining.
 4. Actual timing comparison of natural blocks with penalties enabled vs.
    disabled remains a separate gameplay check from correct displayed values.
+
+### Phase 2.4.3 — Deterministic durability proficiency
+
+Mining speed, XP awards and vanilla harvest rules remain unchanged from the
+user-confirmed readout milestone. Configured unfamiliar tools now make extra
+normal durability-damage attempts on successful natural Mining-category
+breaks. The maximum rate is 30%, decreasing toward zero with familiarity.
+The same skill deficit and configurable full-penalty gap are used for speed
+and wear; no new skill or permanent tool lock is introduced.
+
+| Pickaxe | Mining level for full familiarity | Extra wear at level 1 |
+| --- | ---: | ---: |
+| Wooden | 1 | 0% |
+| Stone | 5 | 4.80% |
+| Golden | 10 | 10.80% |
+| Iron | 15 | 16.80% |
+| Diamond | 30 | 30.00% |
+| Netherite | 50 | 30.00% |
+
+- `max_extra_wear_percent 30` is an optional world-local directive in
+  `<world>/rpg_core/mining-proficiency.rules`. Existing files with no wear
+  directive automatically use 30 without rewriting the file; explicitly add
+  `max_extra_wear_percent 0` to disable wear independently of speed. Values
+  0–30 are accepted. All existing custom speed settings, XP and provenance
+  are preserved. The rate is rounded in integer basis points.
+- One normal attempted durability point times the extra-wear rate accrues per
+  completed eligible block. At 30%, an ordinary unenchanted pickaxe with
+  adequate durability takes three additional durability points per ten
+  blocks (13 total instead of 10). Different rates accumulate continuously
+  rather than independently rolling dice. Enchanted tools still use the
+  ordinary Minecraft durability damage path, including Unbreaking.
+- Each physical stack stores its fractional remainder in a namespaced field
+  in vanilla CUSTOM_DATA. The existing item-data serialization preserves the
+  remainder on normal storage, swapping, transfer and save/reload. Other
+  custom data is untouched. Recipe/mod operations that construct a replacement
+  item and discard custom data may also discard the fraction; those are not
+  guaranteed yet. Familiar tools accrue no additional wear.
+- Capture the exact held object and actor before vanilla damages the pickaxe.
+  Match the original block and pre-damage loot-tool snapshot at the
+  uncancelled player BlockDropsEvent; require the block already removed,
+  an eligible live stack and correct pickaxe. Consume the short-lived attempt
+  once; clear unfinished attempts each level tick/unload. This avoids extra
+  wear on cancelled/failed breaks, duplicate drops notifications, swapped
+  tools or tools already destroyed by vanilla. For custom block pipelines
+  without confirmable receipts, skip extra wear conservatively. Never mutate
+  the loot-tool copy or change drops.
+- Natural-material wear is independent of XP provenance (e.g. an eligible
+  Survival-placed stone block incurs wear even though it earns no XP).
+  Manufactured Salvaging blocks, unrelated/unsuitable/zero-hardness blocks,
+  unknown or unbreakable tools, Creative/Spectator and fake players do not
+  incur the new mining-specific penalty. The shared pure calculation and
+  accumulator are reusable by future NPC adapters; real NPC harvest remains
+  pending.
+- K > Mining, inventory pickaxe tooltips, and `/rpgmining` show both current
+  speed and extra-wear percentage. The command also reports the held pickaxe's
+  exact remaining durability and fractional wear carry for live tests. Protocol version 5 requires matching
+  client/server versions. No new client write request or world scan. The
+  vanilla item representation carries wear; no new RPG ledger format.
+
+#### Phase 2.4.3 acceptance test
+
+1. Back up a test world and build/run the updated client. At Mining level 1,
+   hover over an unenchanted diamond pickaxe in Survival and confirm +30%
+   extra wear (the tooltip and K > Mining should also match `/rpgmining`).
+2. Run /rpgmining while holding the pickaxe to see exact durability and
+   fractional carry (or toggle advanced tooltips with F3+H). With a fresh unenchanted diamond pickaxe,
+   mine exactly ten natural or Creative-placed stone blocks in Survival at
+   the default rules. Expected loss: 13 durability points, Mining +40 XP,
+   level 2. Rate remains 30% through Mining level 5. An untrained existing
+   tool might have fraction from prior use, so start with a fresh tool.
+3. On a fresh comparable pickaxe, mine 3 blocks (3 normal points, fraction
+   0.9). Save/quit/reload, then mine the fourth. Expected total loss: 5
+   points; the fourth break consumes the accumulated extra point. Swap to
+   a different fresh pickaxe and verify it starts its own accumulation.
+4. Test a fully familiar pickaxe (e.g. wooden at level 1), a manufactured
+   masonry block, Creative breaking, invalid harvest and unrelated blocks.
+   Ordinary vanilla durability behavior and prior XP rules stay unchanged.
+   Also verify a nearly depleted pickaxe breaks normally without duplicate
+   items or lost drops; repeat using an Unbreaking-enchanted tool (actual
+   damage is subject to the vanilla enchantment, not an exact per-ten count).
+5. To isolate wear from speed, close Minecraft and add
+   `max_extra_wear_percent 0` to that world's proficiency rules. In the
+   otherwise same setup ten plain blocks cost ten normal durability points.
+   Restore the desired setting after testing. Use a fresh tool when testing
+   fraction behavior.
+6. Confirm Mining level-up still refreshes percentages, and test dedicated
+   server with matching client. Standalone tests cover the numeric rate,
+   exact receipt matching/once-only consumption, fixed-point accumulation
+   and simulated remainder restoration; real Minecraft durability and
+   item-data persistence need user verification.
 
 ## Build and test
 
@@ -871,6 +961,7 @@ worlds or ledgers.
 | Phase 2.3.5 stable rows | 33/33 standalone tests passed, including Mining-first and Salvaging-first ordering, new-track append, combined totals, level-up retention, and fresh order after expiry. Full NeoForge build blocked by Gradle distribution download; visual verification pending. |
 | Phase 2.4.1 mining speed proficiency | 39/39 standalone tests passed, including all six prior tiers, configurable soft penalties, monotonic mastery, custom caps, invalid rules, immutable prediction profiles and player/NPC UUID parity. Gradle distribution download blocked by network; full NeoForge compile and in-game checks pending. Wear and recovery remain deferred. |
 | Phase 2.4.2 Mining visibility | 42/42 standalone tests passed; exact next-improvement prediction, custom rounding, XP-driven level change, stable tool order and unchanged previous speed calculations. Full Gradle build blocked at distribution download; UI and synchronization not verified in Minecraft yet. |
+| Phase 2.4.3 extra wear | 48/48 standalone tests passed, including all previous speed/XP tests, bounded wear rates, independent settings, deterministic accumulation, exact stack/actor/block receipts and duplicate prevention. User confirmed prior readout milestone. Gradle download blocked; real wear, tool break and item-data reload checks pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -881,7 +972,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

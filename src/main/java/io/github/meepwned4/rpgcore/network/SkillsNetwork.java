@@ -63,7 +63,7 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("4");
+        var registrar = event.registrar("5");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
@@ -118,7 +118,7 @@ public final class SkillsNetwork {
                 var tools = new java.util.LinkedHashMap<String, MiningProficiency.ToolStatus>();
                 for (int i = 0; i < count; i++) {
                     String id = buf.readUtf(128);
-                    var status = new MiningProficiency.ToolStatus(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+                    var status = new MiningProficiency.ToolStatus(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
                     if (tools.putIfAbsent(id, status) != null) throw new IllegalArgumentException("Duplicate mining tool");
                 }
                 return new MiningProfile(new MiningProficiency.Profile(level, tools));
@@ -133,6 +133,7 @@ public final class SkillsNetwork {
                     buf.writeVarInt(entry.getValue().speedBasisPoints());
                     buf.writeVarInt(entry.getValue().nextImprovementLevel());
                     buf.writeVarInt(entry.getValue().nextSpeedBasisPoints());
+                    buf.writeVarInt(entry.getValue().extraWearBasisPoints());
                 }
             }
         };

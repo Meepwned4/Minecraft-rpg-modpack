@@ -1,7 +1,9 @@
-# Phase 2.4.1: soft mining-tool proficiency. Values are provisional.
+# Phase 2.4.3: soft mining-tool proficiency. Values are provisional.
 version 1
 # 0 disables speed penalties. Maximum allowed is 40.
 max_speed_penalty_percent 40
+# 0 disables extra durability wear independently. Maximum allowed is 30.
+max_extra_wear_percent 30
 # Level difference at which the maximum penalty applies.
 full_penalty_level_gap 25
 # tool <item ID> <Mining level for full speed; clamped to skill cap>

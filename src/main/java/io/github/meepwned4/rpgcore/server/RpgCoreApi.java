@@ -44,6 +44,12 @@ public final class RpgCoreApi {
         return session.miningProficiency().speedBasisPoints(miningProgress(session, actor), toolId);
     }
 
+    /** Actor-independent rate of additional normal durability-damage attempts per completed block. */
+    public static int miningExtraWearBasisPoints(MinecraftServer server, UUID actor, String toolId) {
+        Session session = session(server);
+        return session.miningProficiency().extraWearBasisPoints(miningProgress(session, actor), toolId);
+    }
+
     public static MiningProficiency.Profile miningProfile(MinecraftServer server, UUID actor) {
         Session session = session(server);
         return session.miningProficiency().profile(miningProgress(session, actor));

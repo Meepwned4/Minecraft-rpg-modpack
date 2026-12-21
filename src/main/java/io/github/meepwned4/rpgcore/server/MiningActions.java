@@ -3,9 +3,11 @@ package io.github.meepwned4.rpgcore.server;
 import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
 import io.github.meepwned4.rpgcore.core.MiningCategory;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
+import io.github.meepwned4.rpgcore.core.MiningWear;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -14,6 +16,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -43,10 +48,14 @@ final class MiningActions {
         }
     }
     private final Map<ServerLevel, CompletedBlockActions> pending = new IdentityHashMap<>();
+    // Bounded to synchronous break attempts within a level tick. Never persist references to entities/stacks.
+    private final Map<ServerLevel, MiningWear.Pending<ItemStack, Block>> wearAttempts = new IdentityHashMap<>();
+    private static final String WEAR_REMAINDER_KEY = "rpg_core:mining_wear_remainder";
 
     void register() {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onBreakSpeed);
         NeoForge.EVENT_BUS.addListener(this::onLogin);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onBreakAttempt);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onDrops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlace);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPiston);
@@ -86,12 +95,73 @@ final class MiningActions {
         }
     }
 
+    /**
+     * Capture the exact held stack before vanilla damages it. No mutation here:
+     * a break attempt can still be cancelled or fail to remove the block.
+     */
+    private void onBreakAttempt(BlockEvent.BreakEvent event) {
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        var existing = wearAttempts.get(level);
+        if (existing != null) existing.forget(event.getPos().asLong());
+        if (event.isCanceled() || !(event.getPlayer() instanceof ServerPlayer actor) || actor instanceof FakePlayer
+                || actor.isCreative() || actor.isSpectator() || !RpgCoreApi.isReady(level.getServer())) return;
+        var category = categoryOf(event.getState());
+        if (category == null || category.isSalvage() || event.getState().getDestroySpeed(level, event.getPos()) <= 0) return;
+        ItemStack tool = actor.getMainHandItem();
+        if (!tool.is(ItemTags.PICKAXES) || !tool.isCorrectToolForDrops(event.getState()) || !tool.isDamageableItem()) return;
+        String id = BuiltInRegistries.ITEM.getKey(tool.getItem()).toString();
+        int rate = RpgCoreApi.miningExtraWearBasisPoints(level.getServer(), actor.getUUID(), id);
+        if (rate == 0) return;
+        wearAttempts.computeIfAbsent(level, ignored -> new MiningWear.Pending<>()).capture(
+                event.getPos().asLong(), actor.getUUID(), event.getState().getBlock(), tool, tool.getDamageValue(), rate);
+    }
+
+    /**
+     * Vanilla's successful playerDestroy path passes a PRE-damage copy to
+     * BlockDropsEvent. Require the captured live stack, the same actor/block
+     * and a completed removal. Never damage the copy or a swapped-in tool.
+     */
+    private void applyCompletedWear(BlockDropsEvent event, ServerPlayer actor, MiningCategory category) {
+        var attempts = wearAttempts.get(event.getLevel());
+        if (attempts == null) return;
+        ItemStack held = actor.getMainHandItem();
+        Block block = event.getState().getBlock();
+        boolean eligible = !category.isSalvage() && !held.isEmpty() && held.isDamageableItem()
+                && event.getTool().is(held.getItem()) && event.getTool().isCorrectToolForDrops(event.getState());
+        boolean removed = event.getLevel().getBlockState(event.getPos()).getBlock() != block;
+        int rate = attempts.claim(event.getPos().asLong(), actor.getUUID(), block, held,
+                event.getTool().getDamageValue(), removed, eligible);
+        if (rate == 0) return;
+
+        // Per-tool fixed-point carry survives saves/swaps. Leave every other
+        // custom-data field alone, and never alter the captured loot tool copy.
+        MiningWear.Charge charge = MiningWear.accrue(wearRemainder(held), rate);
+        CustomData.update(DataComponents.CUSTOM_DATA, held, tag -> {
+            if (charge.remainder() == 0) tag.remove(WEAR_REMAINDER_KEY);
+            else tag.putInt(WEAR_REMAINDER_KEY, charge.remainder());
+        });
+        if (charge.damageAttempts() > 0) {
+            // Normal server damage path respects Unbreaking, break callbacks
+            // and inventory synchronization; no direct durability subtraction.
+            held.hurtAndBreak(charge.damageAttempts(), actor, EquipmentSlot.MAINHAND);
+        }
+    }
+
+    private static int wearRemainder(ItemStack tool) {
+        int remainder = tool.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY)
+                .copyTag().getInt(WEAR_REMAINDER_KEY);
+        return remainder < 0 || remainder >= MiningProficiency.FULL_SPEED ? 0 : remainder;
+    }
+
     private void onDrops(BlockDropsEvent event) {
         if (event.isCanceled() || !(event.getBreaker() instanceof ServerPlayer actor)
                 || actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()) return;
         ServerLevel level = event.getLevel();
         var category = categoryOf(event.getState());
         if (category == null) return;
+        // Wear applies even to placed natural material, independently of XP
+        // provenance. The validated drop receipt below retains the old rules.
+        applyCompletedWear(event, actor, category);
         String action = category.action();
         if (!RpgCoreApi.hasAction(level.getServer(), action)) return;
 
@@ -181,6 +251,7 @@ final class MiningActions {
 
     private void onTick(LevelTickEvent.Post event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
+        wearAttempts.remove(level);
         var batch = pending.remove(level);
         if (batch == null) return;
         for (var receipt : batch.finish(position -> {
@@ -193,7 +264,10 @@ final class MiningActions {
     }
 
     private void onUnload(LevelEvent.Unload event) {
-        if (event.getLevel() instanceof ServerLevel level) pending.remove(level);
+        if (event.getLevel() instanceof ServerLevel level) {
+            pending.remove(level);
+            wearAttempts.remove(level);
+        }
     }
 
     private void onCommands(RegisterCommandsEvent event) {
@@ -212,7 +286,17 @@ final class MiningActions {
             for (var entry : profile.orderedTools()) {
                 var status = entry.getValue();
                 String line = entry.getKey() + ": " + MiningProficiency.speedLabel(status.speedBasisPoints())
-                        + " | Full at Lv. " + status.familiarLevel() + " | " + status.nextLabel();
+                        + " | " + status.wearLabel() + " | Full at Lv. " + status.familiarLevel() + " | " + status.nextLabel();
+                player.sendSystemMessage(Component.literal(line));
+                System.out.println("RPG_CORE_MINING " + line);
+            }
+            ItemStack held = player.getMainHandItem();
+            if (held.is(ItemTags.PICKAXES) && held.isDamageableItem()) {
+                String heldId = BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+                String line = "Held " + heldId + ": durability "
+                        + (held.getMaxDamage() - held.getDamageValue()) + "/" + held.getMaxDamage()
+                        + " | Extra wear carry: " + MiningProficiency.speedLabel(wearRemainder(held))
+                        + " of next point";
                 player.sendSystemMessage(Component.literal(line));
                 System.out.println("RPG_CORE_MINING " + line);
             }

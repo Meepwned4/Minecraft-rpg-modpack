@@ -64,7 +64,13 @@ public final class CoreTests {
         test("proficiency readout predicts next improvement across capped plateaus", CoreTests::proficiencyNext);
         test("next improvement is exact across levels and custom rounded penalties", CoreTests::proficiencyNextExact);
         test("readout profiles advance after real XP awards and have stable order", CoreTests::proficiencyReadout);
-        System.out.println("PASS: " + passed + "/42 RPG Core tests");
+        test("default wear rates, mastery, and actor-independent policy", CoreTests::miningWearRates);
+        test("wear independently configurable and legacy rules retain default", CoreTests::miningWearPolicy);
+        test("deterministic wear accumulation, restoration and independent tools", CoreTests::miningWearAccumulation);
+        test("wear accumulation bounds and malformed profile rejection", CoreTests::miningWearInvalid);
+        test("wear decreases across committed XP level changes", CoreTests::miningWearProgression);
+        test("wear receipts require confirmed removal, original actor and exact tool", CoreTests::miningWearReceipts);
+        System.out.println("PASS: " + passed + "/48 RPG Core tests");
     }
 
     private static void curve() {
@@ -936,7 +942,7 @@ public final class CoreTests {
         var custom = MiningProficiency.parse(new StringReader("version 1\nmax_speed_penalty_percent 20\n"
                 + "full_penalty_level_gap 10\ntool test:pickaxe 8\n"));
         Track capped = new Track(MINING, Track.Kind.SKILL, 4, 100, 0, 0);
-        equal(new MiningProficiency.ToolStatus(4, 9400, 2, 9600), custom.status(capped.progress(0), "test:pickaxe"));
+        equal(new MiningProficiency.ToolStatus(4, 9400, 2, 9600, 900), custom.status(capped.progress(0), "test:pickaxe"));
         equal(10_000, custom.speedBasisPoints(capped.progress(capped.capXp()), "test:pickaxe"));
         equal(10_000, custom.speedBasisPoints(rules.track(ENDURANCE).progress(0), "test:pickaxe"));
         var disabled = new MiningProficiency(0, 25, Map.of("test:pickaxe", 100));
@@ -953,9 +959,9 @@ public final class CoreTests {
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("40", "41"))));
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("25", "0"))));
         expect(IOException.class, () -> MiningProficiency.parse(new StringReader("version 1\n")));
-        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 5999, 0, 5999));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 5999, 0, 5999, 0));
         expect(IllegalArgumentException.class, () -> new MiningProficiency.Profile(5,
-                Map.of("test:a", new MiningProficiency.ToolStatus(5, 9000, 5, 10000))));
+                Map.of("test:a", new MiningProficiency.ToolStatus(5, 9000, 5, 10000, 0))));
     }
 
     private static void proficiencyProfile() throws Exception {
@@ -976,11 +982,11 @@ public final class CoreTests {
 
     private static void proficiencyNext() {
         var novice = rules.track(MINING).progress(0);
-        equal(new MiningProficiency.ToolStatus(30, 6000, 6, 6160),
+        equal(new MiningProficiency.ToolStatus(30, 6000, 6, 6160, 3000),
                 proficiency.status(novice, "minecraft:diamond_pickaxe"));
-        equal(new MiningProficiency.ToolStatus(50, 6000, 26, 6160),
+        equal(new MiningProficiency.ToolStatus(50, 6000, 26, 6160, 3000),
                 proficiency.status(novice, "minecraft:netherite_pickaxe"));
-        equal(new MiningProficiency.ToolStatus(15, 7760, 2, 7920),
+        equal(new MiningProficiency.ToolStatus(15, 7760, 2, 7920, 1680),
                 proficiency.status(novice, "minecraft:iron_pickaxe"));
         equal("Next Lv. 2: 79.20%", proficiency.status(novice, "minecraft:iron_pickaxe").nextLabel());
         equal("No speed penalty", proficiency.status(novice, "minecraft:wooden_pickaxe").nextLabel());
@@ -1013,7 +1019,7 @@ public final class CoreTests {
 
     private static void expectUncheckedInvalidStatus() {
         try {
-            new MiningProficiency.ToolStatus(30, 6000, 6, 6000);
+            new MiningProficiency.ToolStatus(30, 6000, 6, 6000, 3000);
             throw new AssertionError("Non-improving next status accepted");
         } catch (IllegalArgumentException expected) {}
     }
@@ -1036,6 +1042,137 @@ public final class CoreTests {
         equal(List.of("minecraft:wooden_pickaxe", "minecraft:stone_pickaxe", "minecraft:golden_pickaxe",
                 "minecraft:iron_pickaxe", "minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe"),
                 after.orderedTools().stream().map(Map.Entry::getKey).toList());
+    }
+
+    private static void miningWearRates() {
+        var track = rules.track(MINING);
+        var novice = track.progress(0);
+        var expected = Map.of("wooden", 0, "stone", 480, "golden", 1080, "iron", 1680,
+                "diamond", 3000, "netherite", 3000);
+        for (var entry : expected.entrySet()) {
+            String id = "minecraft:" + entry.getKey() + "_pickaxe";
+            equal(entry.getValue(), proficiency.extraWearBasisPoints(novice, id));
+            equal(entry.getValue(), proficiency.profile(novice).tools().get(id).extraWearBasisPoints());
+            int previous = entry.getValue();
+            for (int level = 2; level <= track.maxLevel(); level++) {
+                int next = proficiency.extraWearBasisPoints(track.progress(track.xpForLevel(level)), id);
+                equal(true, next <= previous && next >= 0);
+                previous = next;
+            }
+            equal(0, previous);
+        }
+        equal(0, proficiency.extraWearBasisPoints(novice, "test:unknown_pickaxe"));
+        equal(0, proficiency.extraWearBasisPoints(null, "minecraft:diamond_pickaxe"));
+        equal(0, proficiency.extraWearBasisPoints(rules.track(ENDURANCE).progress(0), "minecraft:diamond_pickaxe"));
+    }
+
+    private static void miningWearPolicy() throws Exception {
+        String legacy = "version 1\nmax_speed_penalty_percent 40\nfull_penalty_level_gap 25\ntool test:a 30\n";
+        var novice = rules.track(MINING).progress(0);
+        var old = MiningProficiency.parse(new StringReader(legacy));
+        equal(3000, old.extraWearBasisPoints(novice, "test:a"));
+        var disabled = MiningProficiency.parse(new StringReader(legacy + "max_extra_wear_percent 0\n"));
+        equal(0, disabled.extraWearBasisPoints(novice, "test:a"));
+        equal(old.speedBasisPoints(novice, "test:a"), disabled.speedBasisPoints(novice, "test:a"));
+        var onlyWear = new MiningProficiency(0, 12, 25, Map.of("test:a", 30));
+        equal(new MiningProficiency.ToolStatus(30, 10000, 0, 10000, 1200), onlyWear.status(novice, "test:a"));
+        var lowCap = new Track(MINING, Track.Kind.SKILL, 4, 100, 0, 0);
+        equal(360, old.extraWearBasisPoints(lowCap.progress(0), "test:a"));
+        equal(0, old.extraWearBasisPoints(lowCap.progress(lowCap.capXp()), "test:a"));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(legacy + "max_extra_wear_percent 31\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(legacy + "max_extra_wear_percent -1\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(legacy
+                + "max_extra_wear_percent 0\nmax_extra_wear_percent 30\n")));
+    }
+
+    private static void miningWearAccumulation() {
+        int remainder = 0, attempts = 0;
+        for (int block = 0; block < 10; block++) {
+            var c = MiningWear.accrue(remainder, 3000);
+            remainder = c.remainder();
+            attempts += c.damageAttempts();
+        }
+        equal(3, attempts);
+        equal(0, remainder);
+        var first = MiningWear.accrue(0, 3000);
+        var second = MiningWear.accrue(0, 3000);
+        equal(first, second);
+        // Simulate persisted integer remainder, transfer, mastery (zero rate), then resuming.
+        var restored = MiningWear.accrue(first.remainder(), 0);
+        equal(first, restored);
+        restored = MiningWear.accrue(restored.remainder(), 3000);
+        equal(6000, restored.remainder());
+        equal(3000, second.remainder());
+        restored = MiningWear.accrue(restored.remainder(), 3000);
+        restored = MiningWear.accrue(restored.remainder(), 3000);
+        equal(new MiningWear.Charge(2000, 1), restored);
+        // Over mixed rates, integer charge plus fraction conserves total extra wear.
+        int sum = 0;
+        remainder = attempts = 0;
+        for (int rate : List.of(1680, 0, 480, 3000, 1080, 3000, 3000, 1560, 0)) {
+            sum += rate;
+            var c = MiningWear.accrue(remainder, rate);
+            remainder = c.remainder();
+            attempts += c.damageAttempts();
+        }
+        equal(sum, attempts * MiningProficiency.FULL_SPEED + remainder);
+    }
+
+    private static void miningWearInvalid() throws Exception {
+        expect(IllegalArgumentException.class, () -> MiningWear.accrue(-1, 100));
+        expect(IllegalArgumentException.class, () -> MiningWear.accrue(10000, 100));
+        expect(IllegalArgumentException.class, () -> MiningWear.accrue(0, -1));
+        expect(IllegalArgumentException.class, () -> MiningWear.accrue(0, 3001));
+        expect(IllegalArgumentException.class, () -> new MiningWear.Charge(0, 2));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 10000, 0, 10000, 3001));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.Profile(30,
+                Map.of("test:a", new MiningProficiency.ToolStatus(30, 10000, 0, 10000, 1))));
+    }
+
+    private static void miningWearProgression() {
+        UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
+        var store = new ProgressionStore();
+        for (int i = 0; i < 10; i++) {
+            store.award(player, rules, "rpg_core:mine_stone");
+            store.award(npc, rules, "rpg_core:mine_stone");
+        }
+        var playerProgress = store.progress(player, rules, MINING);
+        var npcProgress = store.progress(npc, rules, MINING);
+        equal(2, playerProgress.level());
+        equal(1560, proficiency.extraWearBasisPoints(playerProgress, "minecraft:iron_pickaxe"));
+        equal(proficiency.profile(playerProgress), proficiency.profile(npcProgress));
+        equal(40L, store.totalXp(player, MINING));
+        equal("Extra wear: +15.60%", proficiency.profile(playerProgress).tools().get("minecraft:iron_pickaxe").wearLabel());
+    }
+
+    private static void miningWearReceipts() {
+        var pending = new MiningWear.Pending<Object, Object>();
+        var tool = new Object();
+        var otherTool = new Object();
+        var block = new Object();
+        var otherBlock = new Object();
+        UUID actor = UUID.randomUUID(), otherActor = UUID.randomUUID();
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, actor, block, tool, 10, false, true));
+        equal(0, pending.claim(1, actor, block, tool, 10, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, actor, block, otherTool, 10, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, otherActor, block, tool, 10, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, actor, otherBlock, tool, 10, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, actor, block, tool, 11, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        equal(0, pending.claim(1, actor, block, tool, 10, true, false));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        pending.forget(1);
+        equal(0, pending.claim(1, actor, block, tool, 10, true, true));
+        pending.capture(1, actor, block, tool, 10, 3000);
+        pending.capture(2, actor, block, otherTool, 7, 1680);
+        equal(3000, pending.claim(1, actor, block, tool, 10, true, true));
+        equal(0, pending.claim(1, actor, block, tool, 10, true, true));
+        equal(1680, pending.claim(2, actor, block, otherTool, 7, true, true));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {

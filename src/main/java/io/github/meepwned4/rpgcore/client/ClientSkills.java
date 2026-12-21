@@ -89,9 +89,13 @@ public final class ClientSkills {
         event.getToolTip().add(Component.literal("Mining Lv. " + profile.level() + ": "
                 + MiningProficiency.speedLabel(status.speedBasisPoints()) + " natural mining speed")
                 .withStyle(status.fullSpeed() ? ChatFormatting.GREEN : ChatFormatting.GOLD));
-        if (!status.fullSpeed()) {
-            event.getToolTip().add(Component.literal("Full speed at Mining Lv. " + status.familiarLevel())
+        event.getToolTip().add(Component.literal(status.wearLabel())
+                .withStyle(status.extraWearBasisPoints() == 0 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+        if (!status.fullSpeed() || status.extraWearBasisPoints() > 0) {
+            event.getToolTip().add(Component.literal("Fully familiar at Mining Lv. " + status.familiarLevel())
                     .withStyle(ChatFormatting.GRAY));
+        }
+        if (!status.fullSpeed()) {
             event.getToolTip().add(Component.literal(status.nextLabel()).withStyle(ChatFormatting.GRAY));
         }
         if (player.isCreative() || player.isSpectator()) {
