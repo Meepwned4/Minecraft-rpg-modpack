@@ -7,7 +7,8 @@ rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
 observed on Steam Deck. Phase 2.2 added stone training, character progression
-UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types. The
+UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types.
+Phase 2.3.1 permits blocks placed in Creative to train when later mined normally. The
 standalone engine suite passes 27/27. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
@@ -153,10 +154,11 @@ same API used by future NPCs. Real NPC adapters remain future work.
 - Eligible ores normally award 12 Mining XP and 3 Endurance XP in the default
   world rules. Fortune does not multiply XP. Rules and level curves are still
   configurable; removing the mining action disables its awards.
-- Ore placements and piston-moved ore positions are conservatively excluded
-  using sparse, dimension-local Minecraft SavedData. Positions remain
-  excluded, even after the block is gone. No world scans or per-block
-  ticking are introduced. Piston behavior itself is unchanged.
+- Non-creative ore placements and piston-moved ore positions are conservatively
+  excluded using sparse, dimension-local Minecraft SavedData. Positions remain
+  excluded, even after the block is gone, unless explicitly cleared by a real
+  creative-mode placement of a training block (Phase 2.3.1). No world scans or
+  per-block ticking are introduced. Piston behavior itself is unchanged.
 - The read-only `/rpgskills` command displays the invoking player's levels
   and XP and logs a diagnostic line for each track. Eligible mining awards
   show an action-bar notification when Mining XP increases.
@@ -189,8 +191,9 @@ Use `/rpgskills` before and after each check:
 1. In Survival, mine exactly four naturally generated coal ore blocks using a
    correct pickaxe. Expect Mining 48 XP (level 2), Endurance 12 XP (level 1).
 2. In Creative, obtain an ore block, place it by hand, switch to Survival,
-   and mine it. Expect no added XP. Repeat with another placed ore saved
-   before exiting Minecraft; relaunch and mine it to test provenance reload.
+   and mine it. As of Phase 2.3.1, expect the normal ore award (+12/+3).
+   Place another ore in Survival and verify no XP, including after saving
+   and relaunching to test provenance reload.
 3. Test a piston-moved placed ore, a Silk Touch harvest, mining with the
    wrong tool, and creative breaking. Each must give zero additional XP.
 4. Save and exit. Relaunch the normal client and run `/rpgskills` again.
@@ -220,7 +223,8 @@ Keep mining as the active milestone before adding more gameplay adapters.
 - The original SavedData name is preserved. The same exclusion mechanism now
   records placed training rock, piston-moved training blocks, and positions
   where the fluid-placement event creates training rock (e.g. stone generators).
-  Previously excluded positions stay excluded. No chunk or world scans.
+  Previously excluded positions stay excluded unless a real creative player
+  explicitly places a training block there (Phase 2.3.1). No chunk or world scans.
   Old placements/constructed stone from before this update and untracked
   direct mod/command placements are not distinguishable from natural rock.
 - XP feedback uses the top-right RPG award HUD described below, replacing
@@ -316,7 +320,7 @@ award API without requiring a client.
    each block to catch duplicate awards. Verify that the top-right HUD shows
    the right delta, progress, and linked attributes; repeated mining updates
    the same card and fades after inactivity. Check F1 and GUI scaling.
-4. Test zero awards for placed stone/ore, moved rock/ore, stone generated
+4. Test zero awards for survival-placed stone/ore, moved rock/ore, stone generated
    after the update in a lava/water generator, wrong tools, creative breaking,
    and Silk Touch ore. Test a natural granite block that drops itself: +4/+1.
 5. Cross a level boundary; check the HUD level-up indicator and that the card's level,
@@ -352,11 +356,13 @@ other activity categories are deferred. A datapack may extend each tag; for
 overlaps, priority is rich ore, ore, self-drop ore, crystal, hard rock, soft
 rock, then common rock. Only one award can be earned for a completed block.
 
-The original provenance exclusions apply to all categories: new player
-placements, piston movement and fluid-generated blocks are excluded.
-Historical placements of newly eligible types before the update cannot be
-authenticated. Natural crystal and dripstone regrowth is a legitimate
-harvest; a placed copy does not train. No Fortune multiplier for XP.
+The provenance exclusions apply to all categories: non-creative placements,
+piston movement and fluid-generated blocks are excluded. As of Phase 2.3.1,
+real players placing eligible blocks in Creative can explicitly clear an
+excluded position for later legitimate harvesting. Historical placements of
+newly eligible types before the update cannot be authenticated. Natural
+crystal and dripstone regrowth is a legitimate harvest. No Fortune
+multiplier for XP.
 
 Existing worlds with the stock ore and stone award maps automatically gain
 the missing actions and a backup `progression.rules.pre-expanded-mining.bak`.
@@ -374,11 +380,38 @@ the expanded categories, then use naturally generated examples from each
 category and compare the top-right XP card with `/rpgskills`. Specifically
 test ancient debris with the correct tier, obsidian, mature amethyst clusters
 with and without Silk Touch, netherrack, and Badlands terracotta.
-Check that a player-placed example, piston-moved example, fluid-generated
+Check that a survival-placed example, piston-moved example, fluid-generated
 obsidian/basalt/stone, wrong pickaxe, creative break, and empty drops yield
 nothing. Save and reload the same world and verify progression and provenance.
 Standalone tests cover the category priority, resource conversion, linked
 XP, receipt deduplication, and migration; in-world testing remains required.
+
+## Phase 2.3.1 — Creative placement eligibility
+
+A real player placing an eligible training block in Creative mode does not
+mark that position as excluded; an existing exclusion at that position is
+cleared and the updated provenance is saved normally. This permits setup of
+test areas and custom resource deposits. Placement itself never awards XP.
+The miner must still harvest in Survival/Adventure with the correct pickaxe,
+valid drops, and a confirmed removal. Creative breaking, fake players,
+survival placements, piston moves and fluid-generated blocks remain excluded.
+All categories retain their configured XP values.
+
+Old provenance records contain only excluded coordinates, not the placing
+player's mode. To enable a previously creative-placed block that was excluded
+under the old rules, remove and re-place it in Creative after updating.
+Existing exclusions, rules and XP are otherwise preserved.
+
+### Phase 2.3.1 acceptance test
+
+1. Place stone and coal ore in Creative, switch to Survival, and harvest
+   with a correct pickaxe. Expect +4/+1 and +12/+3 Mining/Endurance XP
+   respectively with default rules. Verify the HUD and skill totals.
+2. Place stone in Survival and harvest it; expect no XP. In the same excluded position, place stone in Creative,
+   save and reload, switch to Survival, and harvest. Expect +4/+1.
+3. Re-place eligible stone in Survival at that position and harvest. Expect
+   zero XP again. Confirm that breaking in Creative, moving blocks by piston,
+   and mining with an invalid tool or invalid drops still grant no XP.
 
 ## Build and test
 
@@ -476,6 +509,7 @@ worlds or ledgers.
 | Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
 | Phase 2.2 stone mining and skill snapshot | 24/24 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. Construction retirement, custom rule retention, and historical XP preservation also pass standalone tests. User screenshot confirms stone awarded +4 Mining / +1 Endurance in the old action bar. New top-right HUD, coalescing, and server notice are implemented; 24/24 standalone tests pass, client visual and network testing pending. |
 | Phase 2.3 expanded mining | All 54 configured block IDs checked against vanilla 1.21.1 pickaxe tag. 27/27 standalone tests passed; full Gradle build blocked by distribution download (network unreachable). Actual harvesting and HUD verification pending. |
+| Phase 2.3.1 creative placement | 27/27 standalone tests passed. Creative placement exclusion clearing and reload require in-world verification; full NeoForge build remains pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -486,7 +520,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

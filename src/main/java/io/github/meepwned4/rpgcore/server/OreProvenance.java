@@ -7,7 +7,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
-/** Sparse, dimension-local exclusions for placed, moved and fluid-generated mining blocks. */
+/** Sparse, dimension-local exclusions for non-creative placements, moved and fluid-generated mining blocks. */
 final class OreProvenance extends SavedData {
     // Keep the original SavedData key so existing ore exclusions remain intact.
     private static final String NAME = "rpg_core_ore_provenance";
@@ -27,6 +27,11 @@ final class OreProvenance extends SavedData {
 
     void exclude(BlockPos pos) {
         if (excluded.add(pos.asLong())) setDirty();
+    }
+
+    /** A real creative placement explicitly permits a later legitimate harvest. */
+    void allow(BlockPos pos) {
+        if (excluded.remove(pos.asLong())) setDirty();
     }
 
     @Override

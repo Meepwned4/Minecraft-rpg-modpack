@@ -93,7 +93,16 @@ final class MiningActions {
     private void onPlace(BlockEvent.EntityPlaceEvent event) {
         if (!event.isCanceled() && event.getLevel() instanceof ServerLevel level
                 && isTrainingBlock(event.getPlacedBlock())) {
-            OreProvenance.get(level).exclude(event.getPos());
+            OreProvenance data = OreProvenance.get(level);
+            if (event.getEntity() instanceof ServerPlayer player
+                    && !(player instanceof FakePlayer) && player.isCreative()) {
+                // Creative placement is an explicit setup action by a real player.
+                // Clear even a previously excluded position; the later harvest
+                // must still satisfy every normal mining validation.
+                data.allow(event.getPos());
+            } else {
+                data.exclude(event.getPos());
+            }
         }
     }
 
