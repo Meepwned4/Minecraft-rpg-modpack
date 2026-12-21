@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ConcretePowderBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
@@ -60,7 +61,7 @@ final class MiningActions {
 
         boolean validTool = event.getTool().is(ItemTags.PICKAXES)
                 && event.getTool().isCorrectToolForDrops(event.getState());
-        // Geological rock and rich deposits can legitimately drop themselves.
+        // Geological rock, salvaged structural material and rich deposits may drop themselves.
         // Ordinary ores and crystal clusters must yield their actual resource.
         // Fortune never multiplies XP.
         var blockItem = event.getState().getBlock().asItem();
@@ -90,19 +91,40 @@ final class MiningActions {
         }
     }
 
+    private static boolean tracksPlacement(BlockState state) {
+        // Concrete powder itself cannot grant mining XP, but may harden
+        // into a training block at its placement position.
+        return isTrainingBlock(state) || state.getBlock() instanceof ConcretePowderBlock;
+    }
+
     private void onPlace(BlockEvent.EntityPlaceEvent event) {
-        if (!event.isCanceled() && event.getLevel() instanceof ServerLevel level
-                && isTrainingBlock(event.getPlacedBlock())) {
-            OreProvenance data = OreProvenance.get(level);
-            if (event.getEntity() instanceof ServerPlayer player
-                    && !(player instanceof FakePlayer) && player.isCreative()) {
-                // Creative placement is an explicit setup action by a real player.
-                // Clear even a previously excluded position; the later harvest
-                // must still satisfy every normal mining validation.
-                data.allow(event.getPos());
-            } else {
-                data.exclude(event.getPos());
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) return;
+        boolean creative = event.getEntity() instanceof ServerPlayer player
+                && !(player instanceof FakePlayer) && player.isCreative();
+
+        recordPlacement(level, event.getPos(), event.getPlacedBlock(), creative);
+        // A door item creates two block positions in a single placement.
+        // Track additional newly placed blocks, but not neighboring walls or
+        // stairs whose shape merely updates in response to the placement.
+        if (event instanceof BlockEvent.EntityMultiPlaceEvent multi) {
+            for (var snapshot : multi.getReplacedBlockSnapshots()) {
+                BlockState current = snapshot.getCurrentState();
+                if (!snapshot.getPos().equals(event.getPos())
+                        && current.getBlock() != snapshot.getState().getBlock()) {
+                    recordPlacement(level, snapshot.getPos(), current, creative);
+                }
             }
+        }
+    }
+
+    private static void recordPlacement(ServerLevel level, BlockPos pos, BlockState state, boolean creative) {
+        if (!tracksPlacement(state)) return;
+        OreProvenance data = OreProvenance.get(level);
+        if (creative) {
+            // Explicit creative setup allows later legitimate harvesting.
+            data.allow(pos);
+        } else {
+            data.exclude(pos);
         }
     }
 
@@ -111,7 +133,7 @@ final class MiningActions {
         var helper = event.getStructureHelper();
         if (helper == null || !helper.resolve()) return;
         for (BlockPos pos : helper.getToPush()) {
-            if (isTrainingBlock(level.getBlockState(pos))) {
+            if (tracksPlacement(level.getBlockState(pos))) {
                 // Conservatively exclude any moved training block, including natural rock.
                 // No change to normal piston behavior or the block itself.
                 OreProvenance data = OreProvenance.get(level);

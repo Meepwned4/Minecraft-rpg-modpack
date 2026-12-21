@@ -8,8 +8,9 @@ rather than a collection of competing progression mods.
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
 observed on Steam Deck. Phase 2.2 added stone training, character progression
 UI and award HUD. Phase 2.3 expands Mining to 54 vanilla block types.
-Phase 2.3.1 permits blocks placed in Creative to train when later mined normally. The
-standalone engine suite passes 27/27. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.3.1 permits blocks placed in Creative to train when later mined normally.
+Phase 2.3.2 adds structure-resource salvage, for 340 eligible vanilla block types.
+The standalone engine suite passes 28/28. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -309,7 +310,7 @@ award API without requiring a client.
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 27/27 core tests to pass. Run the normal client and open
+   Expect the expanded 28/28 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -331,12 +332,13 @@ award API without requiring a client.
 
 ## Phase 2.3 — Comprehensive mineral harvesting
 
-Mining is practice-based resource extraction, not demolition or block
-placement. The additive data-pack tags cover 54 distinct 1.21.1 vanilla
-blocks, each in one default category. All 54 were cross-checked against
-the vanilla 1.21.1 pickaxe mining tag.
+Mining is practice-based resource extraction and salvage, not repetitive
+placement and demolition. The initial Phase 2.3 additive data-pack tags
+covered 54 distinct 1.21.1 blocks. Phase 2.3.2 expands these same tags to 340,
+each in one default category. See the Phase 2.3.2 section for additional
+structure materials and the coverage audit.
 
-| Category | Mining / Endurance XP | Default blocks |
+| Category | Mining / Endurance XP | Original Phase 2.3 blocks |
 | --- | --- | --- |
 | Soft rock (`training_soft_rocks`) | 2 / 1 | Netherrack, crimson/warped nylium, sandstone/red sandstone, magma block |
 | Common rock (`training_rocks`) | 4 / 1 | Stone, deepslate, granite, diorite, andesite, tuff, calcite, basalt, smooth basalt, blackstone, end stone, dripstone block, pointed dripstone, amethyst block, uncolored and six naturally occurring Badlands terracotta colors, packed ice, blue ice |
@@ -350,9 +352,10 @@ amethyst clusters must yield actual resources rather than the ore/cluster
 itself. Rich ore and gilded blackstone may legitimately drop their own
 block; eligible rocks may likewise drop themselves. Packed/blue ice can
 train when actually harvested with Silk Touch. Immature and budding amethyst,
-ordinary renewable ice, dirt, clay, gravel, sand, crafted storage/building
-blocks and machines are deliberately not Mining targets. Those belonging to
-other activity categories are deferred. A datapack may extend each tag; for
+ordinary renewable ice, dirt, clay, gravel, sand, containers and machinery
+are deliberately not Mining targets. Phase 2.3.2 permits suitable masonry
+and compact mineral/metal material recovered from structures. Those
+belonging to other activity categories are deferred. A datapack may extend each tag; for
 overlaps, priority is rich ore, ore, self-drop ore, crystal, hard rock, soft
 rock, then common rock. Only one award can be earned for a completed block.
 
@@ -412,6 +415,66 @@ Existing exclusions, rules and XP are otherwise preserved.
 3. Re-place eligible stone in Survival at that position and harvest. Expect
    zero XP again. Confirm that breaking in Creative, moving blocks by piston,
    and mining with an invalid tool or invalid drops still grant no XP.
+
+## Phase 2.3.2 — Structure-resource salvage
+
+Expand the existing seven tags to 340 distinct vanilla 1.21.1 block IDs
+(286 additions; no former eligible blocks removed). All configured IDs
+were checked against the vanilla 1.21.1 pickaxe tag and its wall entries.
+These are explicit block IDs, not a blanket award for every pickaxe target.
+
+| Mining category | Mining / Endurance XP | Additional coverage |
+| --- | --- | --- |
+| Common rock / structural salvage (`training_rocks`, 285 total) | 4 / 1 | All tuff variants, cobblestone/mossy cobblestone, smooth/polished/chiseled stone, stone bricks, deepslate bricks/tiles and their variants, basalt, blackstone masonry, Nether bricks, End stone bricks, purpur, quartz, prismarine, fired bricks, terracotta and glazed terracotta in every color, concrete in every color, applicable slabs/stairs/walls, bone blocks, infested masonry when it actually drops a resource |
+| Common rock / metal salvage (same tag) | 4 / 1 | All 72 copper-family variants (solid, cut, chiseled, slabs, stairs, grates, bulbs, doors and trapdoors, each in all oxidation/wax states), iron doors/trapdoors/bars/chains, compact coal/iron/gold/lapis/redstone/diamond/emerald/netherite blocks |
+| Soft rock (`training_soft_rocks`, 29 total) | 2 / 1 | All sandstone/red sandstone masonry variants, packed mud and mud bricks including shaped variants |
+| Rich ore (`training_rich_ores`, 4 total) | 24 / 6 | Raw gold block, matching the existing raw iron/copper deposit rules |
+
+Trial Chambers, Ancient Cities, strongholds, dungeons, bastions, Nether
+fortresses, desert temples, Trail Ruins, ocean monuments and End cities
+therefore offer material salvage in addition to natural ore. Not every
+listed material necessarily generates in these structures; matching crafted
+variants are covered consistently for custom Creative structures and
+datapacks. Processed metals and gems train at common rock rates rather than
+ore rates. There is no new skill, XP action, config migration or change to
+existing XP balances. Existing worlds inherit the expanded tag coverage
+at launch if their corresponding action is enabled.
+
+Vaults, spawners, unharvestable reinforced deepslate, machines, containers,
+standalone lanterns, rails, buttons, pressure plates, heavy cores, coral,
+ordinary ice, immature amethyst and excavation resources remain outside
+Mining. Copper bulbs and metal doors are eligible exceptions as recoverable
+structural fixtures. Valid tools, nonempty drops, server-side receipt
+deduplication and confirmed removals are still mandatory.
+
+Both positions of a placed door are tracked for eligibility. Additional
+multi-place snapshots only affect newly placed block types, not mere
+neighbor shape changes. Direct placements and piston moves of concrete
+powder now also track its coordinates so hardening in place cannot bypass
+the exclusion; powder itself gives no mining XP. Historical survival
+placements of newly eligible types and indirect movement or changes that
+bypass placement/piston/fluid events (such as falling powder) cannot be
+fully authenticated. No existing provenance or character data is reset.
+
+### Phase 2.3.2 acceptance test
+
+1. Mine generated Trial Chamber tuff bricks, polished tuff, copper grates,
+   oxidized/waxed copper and copper bulbs using a valid pickaxe. Expect
+   +4/+1 each at default rates. Test copper doors from both halves for one
+   award at most when actual drops are produced.
+2. Check generated deepslate tiles, mossy stone bricks, Nether bricks,
+   prismarine, sandstone masonry, raw gold blocks (Creative-placed test
+   specimen), and terracotta/concrete. Expect their configured category XP.
+3. Place the same new block types in Survival; breaking them must not
+   award XP. Test both halves of a survival-placed door and same-position
+   concrete powder hardening. Creative-placed blocks must train if later
+   harvested normally. Test creative breaking, wrong tools, spawners,
+   vaults, and Silk Touch ore for zero XP.
+4. Save and reload; confirm existing XP and exclusions are preserved.
+   The standalone catalog test verifies unique assignments, full copper,
+   tuff and colored-material families, representative structures and
+   intentional exclusions. Minecraft event and loot behavior still require
+   actual client testing.
 
 ## Build and test
 
@@ -498,7 +561,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 and Phase 2.3 27/27 and Phase 2.3.2 28/28 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -510,6 +573,7 @@ worlds or ledgers.
 | Phase 2.2 stone mining and skill snapshot | 24/24 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. Construction retirement, custom rule retention, and historical XP preservation also pass standalone tests. User screenshot confirms stone awarded +4 Mining / +1 Endurance in the old action bar. New top-right HUD, coalescing, and server notice are implemented; 24/24 standalone tests pass, client visual and network testing pending. |
 | Phase 2.3 expanded mining | All 54 configured block IDs checked against vanilla 1.21.1 pickaxe tag. 27/27 standalone tests passed; full Gradle build blocked by distribution download (network unreachable). Actual harvesting and HUD verification pending. |
 | Phase 2.3.1 creative placement | 27/27 standalone tests passed. Creative placement exclusion clearing and reload require in-world verification; full NeoForge build remains pending. |
+| Phase 2.3.2 structure salvage | 340 unique block IDs cross-checked against the 1.21.1 pickaxe tag and its wall entries; 28/28 standalone tests passed. Catalog and existing rules verified. Full NeoForge build remains blocked by Gradle download and real structure harvest/placement verification is pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -520,7 +584,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage; complete mining acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

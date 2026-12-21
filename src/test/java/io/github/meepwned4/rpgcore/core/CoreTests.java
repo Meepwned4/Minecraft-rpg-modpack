@@ -43,7 +43,9 @@ public final class CoreTests {
         test("expanded mining categories and legitimate drop handling", CoreTests::miningCategories);
         test("expanded mining validated receipt awards and parity", CoreTests::expandedMiningAwards);
         test("expanded mining upgrades preserve old progression and custom actions", CoreTests::expandedMiningUpgrade);
-        System.out.println("PASS: " + passed + "/27 RPG Core tests");
+        test("structure mining tags cover complete material families and exclude non-targets",
+                () -> structureMiningTags(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/28 RPG Core tests");
     }
 
     private static void curve() {
@@ -582,6 +584,79 @@ public final class CoreTests {
             for (Path file : List.of(ledger, backup, oldBackup, constructionBackup, config)) Files.deleteIfExists(file);
             Files.deleteIfExists(directory);
         }
+    }
+
+    private static void structureMiningTags(Path resources) throws IOException {
+        // The bundled tags are flat lists of explicit vanilla block IDs, so check
+        // their actual contents rather than duplicating gameplay classification.
+        var blocks = new HashMap<String, MiningCategory>();
+        var ids = java.util.regex.Pattern.compile("\"minecraft:([a-z0-9_]+)\"");
+        for (var category : MiningCategory.values()) {
+            String json = Files.readString(resources.resolve("data/rpg_core/tags/block/"
+                    + category.tagPath() + ".json"));
+            equal(true, json.contains("\"replace\": false"));
+            var matcher = ids.matcher(json);
+            int count = 0;
+            while (matcher.find()) {
+                String id = matcher.group(1);
+                equal(null, blocks.putIfAbsent(id, category));
+                count++;
+            }
+            equal(true, count > 0);
+        }
+        equal(340, blocks.size());
+
+        // Trial Chambers: every tuff variant and all 72 copper block variants,
+        // including fixtures, oxidation and waxing.
+        for (String id : List.of("tuff", "tuff_slab", "tuff_stairs", "tuff_wall",
+                "chiseled_tuff", "polished_tuff", "polished_tuff_slab",
+                "polished_tuff_stairs", "polished_tuff_wall", "tuff_bricks",
+                "tuff_brick_slab", "tuff_brick_stairs", "tuff_brick_wall",
+                "chiseled_tuff_bricks")) {
+            equal(MiningCategory.ROCK, blocks.get(id));
+        }
+        for (String wax : List.of("", "waxed_")) {
+            for (String oxidation : List.of("", "exposed_", "weathered_", "oxidized_")) {
+                String prefix = wax + oxidation;
+                equal(MiningCategory.ROCK, blocks.get(prefix
+                        + (oxidation.isEmpty() ? "copper_block" : "copper")));
+                for (String shape : List.of("cut_copper", "cut_copper_slab", "cut_copper_stairs",
+                        "chiseled_copper", "copper_grate", "copper_bulb", "copper_door",
+                        "copper_trapdoor")) {
+                    equal(MiningCategory.ROCK, blocks.get(prefix + shape));
+                }
+            }
+        }
+        for (String color : List.of("white", "orange", "magenta", "light_blue", "yellow",
+                "lime", "pink", "gray", "light_gray", "cyan", "purple", "blue",
+                "brown", "green", "red", "black")) {
+            for (String material : List.of("terracotta", "glazed_terracotta", "concrete")) {
+                equal(MiningCategory.ROCK, blocks.get(color + "_" + material));
+            }
+        }
+
+        // Other ruins and structures, plus raw resource categories.
+        for (String id : List.of("deepslate_tile_wall", "cracked_deepslate_bricks",
+                "mossy_cobblestone", "stone_bricks", "infested_stone_bricks",
+                "polished_blackstone_bricks", "nether_brick_fence", "prismarine_bricks",
+                "end_stone_bricks", "purpur_pillar", "gold_block", "bone_block",
+                "iron_door", "iron_bars", "chain")) {
+            equal(MiningCategory.ROCK, blocks.get(id));
+        }
+        for (String id : List.of("smooth_sandstone", "cut_red_sandstone_slab",
+                "chiseled_sandstone", "mud_brick_wall", "packed_mud")) {
+            equal(MiningCategory.SOFT_ROCK, blocks.get(id));
+        }
+        equal(MiningCategory.RICH_ORE, blocks.get("raw_gold_block"));
+        equal(MiningCategory.ORE, blocks.get("copper_ore"));
+        for (String id : List.of("trial_spawner", "spawner", "vault", "reinforced_deepslate",
+                "chest", "furnace", "piston", "stone_button", "sculk", "ice",
+                "budding_amethyst", "large_amethyst_bud", "sand", "white_concrete_powder",
+                "dead_brain_coral_block")) {
+            equal(null, blocks.get(id));
+        }
+        equal(Map.of(MINING, 4L, ENDURANCE, 1L),
+                rules.awardsFor(blocks.get("waxed_oxidized_copper_grate").action()));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {
