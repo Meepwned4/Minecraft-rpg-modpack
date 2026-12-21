@@ -153,7 +153,7 @@ final class SkillsScreen extends Screen {
         g.drawString(font, font.plainSubstrByWidth(next, barW), x + 6, y + 33, entry.mastered() ? GOLD : TEXT, false);
     }
 
-    private static String displayName(SkillSnapshot.Entry entry) {
+    static String displayName(SkillSnapshot.Entry entry) {
         String key = "track." + entry.id().replace(':', '.').replace('/', '.');
         var component = Component.translatable(key);
         String translated = component.getString();

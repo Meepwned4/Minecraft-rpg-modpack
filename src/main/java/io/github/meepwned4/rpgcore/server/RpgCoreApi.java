@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.*;
+import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 
@@ -36,7 +37,13 @@ public final class RpgCoreApi {
     /** Only call for a validated, completed action, once per actor contribution. Never expose directly to clients. */
     public static Map<String, Long> awardCompletedAction(MinecraftServer server, UUID actor, String action) {
         Session session = session(server);
-        return session.store().award(actor, session.rules(), action);
+        var applied = session.store().award(actor, session.rules(), action);
+        // This is only post-commit presentation feedback, never an XP authority.
+        var player = server.getPlayerList().getPlayer(actor);
+        if (player != null && applied.values().stream().anyMatch(xp -> xp > 0)) {
+            SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
+        }
+        return applied;
     }
 
     static synchronized void start(MinecraftServer server) {

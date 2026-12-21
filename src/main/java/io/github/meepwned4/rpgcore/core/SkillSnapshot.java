@@ -20,11 +20,13 @@ public record SkillSnapshot(List<Entry> entries) {
         Objects.requireNonNull(actor);
         return new SkillSnapshot(rules.tracks().values().stream()
                 .sorted(Comparator.comparing(Track::kind).thenComparing(Track::id))
-                .map(track -> {
-                    var p = store.progress(actor, rules, track.id());
-                    long into = p.level() == p.maxLevel() ? 0 : p.totalXp() - track.xpForLevel(p.level());
-                    return new Entry(p.id(), p.kind(), p.level(), p.maxLevel(), p.totalXp(), into, p.xpToNext());
-                }).toList());
+                .map(track -> entry(track, store.totalXp(actor, track.id()))).toList());
+    }
+
+    public static Entry entry(Track track, long totalXp) {
+        var p = track.progress(totalXp);
+        long into = p.level() == p.maxLevel() ? 0 : p.totalXp() - track.xpForLevel(p.level());
+        return new Entry(p.id(), p.kind(), p.level(), p.maxLevel(), p.totalXp(), into, p.xpToNext());
     }
 
     public record Entry(String id, Track.Kind kind, int level, int maxLevel, long totalXp,

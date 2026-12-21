@@ -36,7 +36,10 @@ public final class CoreTests {
         test("rules upgrade respects custom and disabled stone actions", CoreTests::customUpgrade);
         test("retired construction remains in ledger but not skill menu", CoreTests::retireConstruction);
         test("construction retirement respects custom dependent rules", CoreTests::customConstruction);
-        System.out.println("PASS: " + passed + "/21 RPG Core tests");
+        test("award notice reflects committed XP and level transitions", CoreTests::awardNotice);
+        test("HUD coalesces gains and expires timed notifications", CoreTests::awardFeed);
+        test("HUD bounds independent cards and rejects invalid awards", CoreTests::awardFeedBounds);
+        System.out.println("PASS: " + passed + "/24 RPG Core tests");
     }
 
     private static void curve() {
@@ -413,6 +416,80 @@ public final class CoreTests {
             Files.deleteIfExists(config);
             Files.deleteIfExists(directory);
         }
+    }
+
+    private static AwardNotice earn(ProgressionStore store, UUID actor, String action) {
+        return AwardNotice.capture(store, rules, actor, store.award(actor, rules, action));
+    }
+
+    private static void awardNotice() {
+        var store = new ProgressionStore();
+        UUID actor = UUID.randomUUID();
+        for (int i = 0; i < 3; i++) store.award(actor, rules, MINE);
+        var notice = earn(store, actor, MINE);
+        equal(2, notice.gains().size());
+        var mining = notice.gains().getFirst();
+        equal(MINING, mining.progress().id());
+        equal(12L, mining.xp());
+        equal(1, mining.previousLevel());
+        equal(true, mining.leveledUp());
+        equal(2, mining.progress().level());
+        equal(48L, mining.progress().totalXp());
+        equal(38L, mining.progress().xpToNext());
+        var endurance = notice.gains().getLast();
+        equal(ENDURANCE, endurance.progress().id());
+        equal(3L, endurance.xp());
+        equal(false, endurance.leveledUp());
+        equal(12L, endurance.progress().totalXp());
+        equal(48L, store.totalXp(actor, MINING)); // notice is read-only
+    }
+
+    private static void awardFeed() {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var feed = new AwardFeed();
+        feed.accept(earn(store, actor, "rpg_core:mine_stone"), 0);
+        feed.accept(earn(store, actor, MINE), 1000);
+        equal(1, feed.active(1000).size());
+        var card = feed.active(1000).getFirst();
+        equal(16L, card.rows().getFirst().xp());
+        equal(4L, card.rows().getLast().xp());
+        equal(16L, card.rows().getFirst().progress().totalXp());
+        equal(24L, card.rows().getFirst().progress().xpToNext());
+        equal(4500L, card.expiresAt());
+        equal(1, feed.active(4499).size());
+        equal(0, feed.active(4500).size());
+
+        feed.accept(earn(store, actor, MINE), 5000);
+        feed.accept(earn(store, actor, MINE), 5100);
+        card = feed.active(5100).getFirst();
+        equal(2, card.rows().getFirst().progress().level());
+        equal(true, card.rows().getFirst().levelUpVisible(10099));
+        equal(10100L, card.expiresAt());
+        feed.accept(earn(store, actor, "rpg_core:mine_stone"), 9000);
+        card = feed.active(10100).getFirst();
+        equal(false, card.rows().getFirst().levelUpVisible(10100));
+        equal(1, feed.active(12499).size());
+        equal(0, feed.active(12500).size());
+    }
+
+    private static void awardFeedBounds() throws Exception {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var feed = new AwardFeed();
+        var first = earn(store, actor, MINE);
+        feed.accept(first, 100);
+        feed.accept(earn(store, actor, "rpg_core:harvest_log"), 200);
+        feed.accept(earn(store, actor, "rpg_core:forge_item"), 300);
+        feed.accept(earn(store, actor, "rpg_core:blade_hit"), 400);
+        equal(AwardFeed.MAX_CARDS, feed.active(400).size());
+        equal("rpg_core:blades", feed.active(400).getFirst().primary());
+        equal(false, feed.active(400).stream().anyMatch(c -> c.primary().equals(MINING)));
+        feed.clear();
+        equal(List.of(), feed.active(400));
+        expect(IllegalArgumentException.class, () -> new AwardNotice(List.of()));
+        expect(IllegalArgumentException.class, () -> new AwardNotice(List.of(first.gains().getFirst(), first.gains().getFirst())));
+        expect(IllegalArgumentException.class, () -> new AwardNotice.Gain(first.gains().getFirst().progress(), 0, 1));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {

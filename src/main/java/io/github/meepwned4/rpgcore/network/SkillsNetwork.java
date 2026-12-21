@@ -1,5 +1,6 @@
 package io.github.meepwned4.rpgcore.network;
 
+import io.github.meepwned4.rpgcore.core.AwardNotice;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.Track;
 import io.github.meepwned4.rpgcore.server.RpgCoreApi;
@@ -18,10 +19,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
-/** A read-only, self-only request and a bounded authoritative snapshot response. */
+/** Read-only skill snapshots and server-to-client notices of committed XP. */
 public final class SkillsNetwork {
     private static final Map<ServerPlayer, Long> LAST_REQUEST = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Consumer<SkillSnapshot> clientReceiver = ignored -> {};
+    private static volatile Consumer<AwardNotice> awardReceiver = ignored -> {};
     private SkillsNetwork() {}
 
     // No client-only Minecraft class is referenced from this common class.
@@ -29,10 +31,19 @@ public final class SkillsNetwork {
         clientReceiver = java.util.Objects.requireNonNull(receiver);
     }
 
+    public static void setAwardReceiver(Consumer<AwardNotice> receiver) {
+        awardReceiver = java.util.Objects.requireNonNull(receiver);
+    }
+
+    public static void sendAward(ServerPlayer player, AwardNotice notice) {
+        PacketDistributor.sendToPlayer(player, new Award(notice));
+    }
+
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("1");
+        var registrar = event.registrar("2");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
+        registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
     }
 
     private static void handleRequest(Request ignored, IPayloadContext context) {
@@ -52,6 +63,28 @@ public final class SkillsNetwork {
         context.enqueueWork(() -> clientReceiver.accept(response.snapshot()));
     }
 
+    private static void handleAward(Award award, IPayloadContext context) {
+        context.enqueueWork(() -> awardReceiver.accept(award.notice()));
+    }
+
+    private static SkillSnapshot.Entry readEntry(RegistryFriendlyByteBuf buf) {
+        String id = buf.readUtf(128);
+        int kind = buf.readUnsignedByte();
+        if (kind > 1) throw new IllegalArgumentException("Invalid track kind");
+        return new SkillSnapshot.Entry(id, kind == 0 ? Track.Kind.SKILL : Track.Kind.ATTRIBUTE,
+                buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readVarLong(), buf.readVarLong());
+    }
+
+    private static void writeEntry(RegistryFriendlyByteBuf buf, SkillSnapshot.Entry entry) {
+        buf.writeUtf(entry.id(), 128);
+        buf.writeByte(entry.kind() == Track.Kind.SKILL ? 0 : 1);
+        buf.writeVarInt(entry.level());
+        buf.writeVarInt(entry.maxLevel());
+        buf.writeVarLong(entry.totalXp());
+        buf.writeVarLong(entry.xpIntoLevel());
+        buf.writeVarLong(entry.xpToNext());
+    }
+
     public record Request() implements CustomPacketPayload {
         public static final Type<Request> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "skills_request"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Request> CODEC = new StreamCodec<>() {
@@ -68,28 +101,39 @@ public final class SkillsNetwork {
                 int count = buf.readVarInt();
                 if (count < 0 || count > SkillSnapshot.MAX_ENTRIES) throw new IllegalArgumentException("Invalid track count");
                 var entries = new ArrayList<SkillSnapshot.Entry>(count);
-                for (int i = 0; i < count; i++) {
-                    String id = buf.readUtf(128);
-                    int kind = buf.readUnsignedByte();
-                    if (kind > 1) throw new IllegalArgumentException("Invalid track kind");
-                    entries.add(new SkillSnapshot.Entry(id, kind == 0 ? Track.Kind.SKILL : Track.Kind.ATTRIBUTE,
-                            buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readVarLong(), buf.readVarLong()));
-                }
+                for (int i = 0; i < count; i++) entries.add(readEntry(buf));
                 return new Response(new SkillSnapshot(entries));
             }
             @Override public void encode(RegistryFriendlyByteBuf buf, Response value) {
                 buf.writeVarInt(value.snapshot().entries().size());
-                for (var entry : value.snapshot().entries()) {
-                    buf.writeUtf(entry.id(), 128);
-                    buf.writeByte(entry.kind() == Track.Kind.SKILL ? 0 : 1);
-                    buf.writeVarInt(entry.level());
-                    buf.writeVarInt(entry.maxLevel());
-                    buf.writeVarLong(entry.totalXp());
-                    buf.writeVarLong(entry.xpIntoLevel());
-                    buf.writeVarLong(entry.xpToNext());
-                }
+                for (var entry : value.snapshot().entries()) writeEntry(buf, entry);
             }
         };
         @Override public Type<Response> type() { return TYPE; }
+    }
+
+    /** Registered in the server-to-client direction only. */
+    public record Award(AwardNotice notice) implements CustomPacketPayload {
+        public static final Type<Award> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "award_notice"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, Award> CODEC = new StreamCodec<>() {
+            @Override public Award decode(RegistryFriendlyByteBuf buf) {
+                int count = buf.readVarInt();
+                if (count < 1 || count > AwardNotice.MAX_GAINS) throw new IllegalArgumentException("Invalid gain count");
+                var gains = new ArrayList<AwardNotice.Gain>(count);
+                for (int i = 0; i < count; i++) {
+                    gains.add(new AwardNotice.Gain(readEntry(buf), buf.readVarLong(), buf.readVarInt()));
+                }
+                return new Award(new AwardNotice(gains));
+            }
+            @Override public void encode(RegistryFriendlyByteBuf buf, Award value) {
+                buf.writeVarInt(value.notice().gains().size());
+                for (var gain : value.notice().gains()) {
+                    writeEntry(buf, gain.progress());
+                    buf.writeVarLong(gain.xp());
+                    buf.writeVarInt(gain.previousLevel());
+                }
+            }
+        };
+        @Override public Type<Award> type() { return TYPE; }
     }
 }

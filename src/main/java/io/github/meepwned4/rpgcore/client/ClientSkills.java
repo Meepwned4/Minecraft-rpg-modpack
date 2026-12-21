@@ -26,6 +26,7 @@ public final class ClientSkills {
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_K, "key.categories.rpg_core");
         event.register(openSkills);
         SkillsNetwork.setClientReceiver(ClientSkills::receiveSnapshot);
+        SkillsNetwork.setAwardReceiver(AwardHud::receive);
     }
 
     @SubscribeEvent

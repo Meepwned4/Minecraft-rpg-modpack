@@ -7,7 +7,7 @@ rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
 observed on Steam Deck. Phase 2.2 extends mining and adds a character progression
-screen. The standalone engine suite passes 21/21. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+screen. The standalone engine suite passes 24/24. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -222,8 +222,8 @@ Keep mining as the active milestone before adding more gameplay adapters.
   Previously excluded positions stay excluded. No chunk or world scans.
   Old placements/constructed stone from before this update and untracked
   direct mod/command placements are not distinguishable from natural rock.
-- Mining action-bar feedback includes the linked Endurance award and XP to the
-  next level. A chat notification reports all linked tracks that level up.
+- XP feedback uses the top-right RPG award HUD described below, replacing
+  the original action-bar text and chat level-up messages.
   Levels remain practice-based; no new tool locks or mining speed modifiers.
 
 Construction is no longer a standalone skill: ordinary block placement is
@@ -281,10 +281,30 @@ accepted from the client. Only the current screen holds a snapshot; reopening
 it fetches fresh authoritative data. `/rpgskills` remains a read-only diagnostic.
 The client screen is separated from dedicated-server classloading.
 
+### Top-right XP notification HUD
+
+A compact, dark RPG card appears at the top right when a real online player
+earns positive XP through the shared server API. It shows each awarded skill
+or attribute's exact gain, current level, progress bar, and XP to the next
+level or mastery. A level-up is highlighted for five seconds. Normal notices
+fade after 3.5 seconds without new awards. Repeated actions sharing a primary
+track coalesce into one card; separate skills can stack up to three cards.
+Up to three linked rows are shown per card with an overflow count for custom
+awards. The HUD respects F1, does not appear over menus, and clears on login
+or logout. No reward is inferred from client activity.
+
+The server sends the actual nonzero applied deltas and resulting progress
+after committing the action to the ledger. This adds only a server-to-client
+packet, with at most 64 linked tracks. Network protocol version 2 requires
+matching updated clients and servers. No XP write endpoint is introduced.
+The pure Java award-feed model tests aggregation, expiration, level-up
+feedback, and bounded stacking. Real NPC progression uses the same shared
+award API without requiring a client.
+
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 21/21 core tests to pass. Run the normal client and open
+   Expect the expanded 24/24 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -292,11 +312,13 @@ The client screen is separated from dedicated-server classloading.
 3. Record initial Mining and Endurance XP. In Survival, mine one natural stone
    block using a correct pickaxe. Expect +4 Mining and +1 Endurance. Mine one
    natural coal ore block. Expect +12 Mining and +3 Endurance. Inspect after
-   each block to catch duplicate awards.
+   each block to catch duplicate awards. Verify that the top-right HUD shows
+   the right delta, progress, and linked attributes; repeated mining updates
+   the same card and fades after inactivity. Check F1 and GUI scaling.
 4. Test zero awards for placed stone/ore, moved rock/ore, stone generated
    after the update in a lava/water generator, wrong tools, creative breaking,
    and Silk Touch ore. Test a natural granite block that drops itself: +4/+1.
-5. Cross a level boundary; check the chat message and that the card's level,
+5. Cross a level boundary; check the HUD level-up indicator and that the card's level,
    remaining XP and progress bar update. Save and exit, reopen the same world,
    and verify the sheet preserves both XP totals. Confirm other tracks remain
    unchanged. Test a dedicated server with two clients to verify self-only
@@ -387,7 +409,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 21/21 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 24/24 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -396,7 +418,7 @@ worlds or ledgers.
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
 | Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
 | Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
-| Phase 2.2 stone mining and skill snapshot | 21/21 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. Construction retirement, custom rule retention, and historical XP preservation also pass standalone tests. |
+| Phase 2.2 stone mining and skill snapshot | 24/24 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. Construction retirement, custom rule retention, and historical XP preservation also pass standalone tests. User screenshot confirms stone awarded +4 Mining / +1 Endurance in the old action bar. New top-right HUD, coalescing, and server notice are implemented; 24/24 standalone tests pass, client visual and network testing pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft

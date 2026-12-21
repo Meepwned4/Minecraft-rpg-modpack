@@ -117,33 +117,7 @@ final class MiningActions {
             return level.hasChunkAt(pos) && !isTrainingBlock(level.getBlockState(pos))
                     && !OreProvenance.get(level).contains(pos);
         })) {
-            var awards = RpgCoreApi.awardCompletedAction(level.getServer(), receipt.actor(), receipt.action());
-            ServerPlayer player = level.getServer().getPlayerList().getPlayer(receipt.actor());
-            if (player != null && awards.getOrDefault("rpg_core:mining", 0L) > 0) {
-                var progress = RpgCoreApi.progress(level.getServer(), receipt.actor(), "rpg_core:mining");
-                long endurance = awards.getOrDefault("rpg_core:endurance", 0L);
-                player.displayClientMessage(Component.literal("Mining +" + awards.get("rpg_core:mining")
-                        + " XP | Lv. " + progress.level()
-                        + (endurance > 0 ? " | Endurance +" + endurance + " XP" : "")
-                        + (progress.xpToNext() > 0 ? " | " + progress.xpToNext() + " XP to next" : " | Mastered")), true);
-            }
-            if (player != null && awards.getOrDefault("rpg_core:mining", 0L) == 0
-                    && awards.getOrDefault("rpg_core:endurance", 0L) > 0) {
-                player.displayClientMessage(Component.literal("Endurance +"
-                        + awards.get("rpg_core:endurance") + " XP"), true);
-            }
-            if (player != null) {
-                for (var award : new TreeMap<>(awards).entrySet()) {
-                    if (award.getValue() == 0) continue;
-                    var track = RpgCoreApi.tracks(level.getServer()).get(award.getKey());
-                    var progress = RpgCoreApi.progress(level.getServer(), receipt.actor(), award.getKey());
-                    int before = track.level(progress.totalXp() - award.getValue());
-                    if (progress.level() > before) {
-                        player.sendSystemMessage(Component.literal("Level up: "
-                                + award.getKey() + " " + before + " → " + progress.level()));
-                    }
-                }
-            }
+            RpgCoreApi.awardCompletedAction(level.getServer(), receipt.actor(), receipt.action());
         }
     }
 
