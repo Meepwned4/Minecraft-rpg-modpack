@@ -34,7 +34,9 @@ public final class CoreTests {
         test("skill snapshot rejects invalid data", CoreTests::invalidSnapshot);
         test("legacy default rules upgrade preserves XP and backup", CoreTests::legacyUpgrade);
         test("rules upgrade respects custom and disabled stone actions", CoreTests::customUpgrade);
-        System.out.println("PASS: " + passed + "/19 RPG Core tests");
+        test("retired construction remains in ledger but not skill menu", CoreTests::retireConstruction);
+        test("construction retirement respects custom dependent rules", CoreTests::customConstruction);
+        System.out.println("PASS: " + passed + "/21 RPG Core tests");
     }
 
     private static void curve() {
@@ -49,7 +51,9 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(12, rules.tracks().size());
+        equal(11, rules.tracks().size());
+        equal(false, rules.tracks().containsKey("rpg_core:construction"));
+        equal(false, rules.hasAction("rpg_core:build_component"));
     }
 
     private static void parity() {
@@ -241,8 +245,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(12, initial.entries().size());
-        equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(11, initial.entries().size());
+        equal(5L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
         equal(Map.of(), store.snapshot(player));
         equal(false, store.isDirty());
@@ -343,6 +347,67 @@ public final class CoreTests {
             Files.writeString(config, disabled);
             equal(false, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
             equal(disabled, Files.readString(config));
+        } finally {
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void retireConstruction() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-retire-construction");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-construction-removal.bak");
+        try {
+            String old = legacyDefaults + "\naction rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1\n";
+            Files.writeString(config, old);
+            var oldRules = Rules.parse(new StringReader(old));
+            var store = new ProgressionStore();
+            var actor = UUID.randomUUID();
+            store.award(actor, oldRules, "rpg_core:build_component");
+            store.award(actor, oldRules, MINE);
+            equal(6L, store.totalXp(actor, "rpg_core:construction"));
+            equal(true, RulesFileUpgrade.retireStockConstruction(config));
+            equal(old, Files.readString(backup));
+            equal(false, RulesFileUpgrade.retireStockConstruction(config));
+            var retired = Rules.parse(new StringReader(Files.readString(config)));
+            equal(11, retired.tracks().size());
+            equal(false, retired.hasAction("rpg_core:build_component"));
+            equal(oldRules.awardsFor(MINE), retired.awardsFor(MINE));
+            equal(oldRules.awardsFor("rpg_core:mine_stone"), retired.awardsFor("rpg_core:mine_stone"));
+            equal(false, SkillSnapshot.capture(store, retired, actor).entries().stream()
+                    .anyMatch(e -> e.id().equals("rpg_core:construction")));
+            store.award(actor, retired, MINE);
+            var reloaded = ProgressionStore.read(new ByteArrayInputStream(bytes(store)));
+            equal(6L, reloaded.totalXp(actor, "rpg_core:construction"));
+            equal(24L, reloaded.totalXp(actor, MINING));
+        } finally {
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void customConstruction() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-custom-construction");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-construction-removal.bak");
+        try {
+            for (String custom : List.of(
+                    legacyDefaults.replace("construction 100 4000", "construction 100 5000"),
+                    legacyDefaults.replace("construction=6", "construction=7"),
+                    legacyDefaults + "\naction test:custom rpg_core:construction=1\n")) {
+                Files.writeString(config, custom);
+                equal(false, RulesFileUpgrade.retireStockConstruction(config));
+                equal(custom, Files.readString(config));
+                equal(false, Files.exists(backup));
+            }
+            // Unrelated custom mining balance is preserved when retiring stock Construction.
+            Files.writeString(config, legacyDefaults.replace("mining=12", "mining=20"));
+            equal(true, RulesFileUpgrade.retireStockConstruction(config));
+            var updated = Rules.parse(new StringReader(Files.readString(config)));
+            equal(20L, updated.awardsFor(MINE).get(MINING));
+            equal(false, updated.tracks().containsKey("rpg_core:construction"));
         } finally {
             Files.deleteIfExists(backup);
             Files.deleteIfExists(config);

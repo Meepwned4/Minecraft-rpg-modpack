@@ -60,6 +60,9 @@ public final class RpgCoreApi {
                         System.out.println("RPG_CORE_RULES upgraded legacy world rules; original backed up");
                     }
                 }
+                if (RulesFileUpgrade.retireStockConstruction(config)) {
+                    System.out.println("RPG_CORE_RULES retired stock Construction skill; original rules backed up; XP retained");
+                }
             }
             Rules rules;
             try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
@@ -67,6 +70,9 @@ public final class RpgCoreApi {
             }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data));
             System.out.println("RPG_CORE_RULES file=" + config.toAbsolutePath());
+            if (rules.tracks().containsKey("rpg_core:construction")) {
+                System.out.println("RPG_CORE_RULES custom Construction definition retained; review custom rules to remove it");
+            }
             if (rules.hasAction("rpg_core:mine_stone")) {
                 System.out.println("RPG_CORE_RULES stone training enabled "
                         + rules.awardsFor("rpg_core:mine_stone"));

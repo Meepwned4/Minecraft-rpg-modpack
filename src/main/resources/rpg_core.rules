@@ -6,7 +6,6 @@ track skill rpg_core:woodcutting 100 4000 600 28
 track skill rpg_core:smithing 100 4000 600 28
 track skill rpg_core:blades 100 4000 600 28
 track skill rpg_core:farming 100 4000 600 28
-track skill rpg_core:construction 100 4000 600 28
 track attribute rpg_core:strength 100 4000 600 28
 track attribute rpg_core:dexterity 100 4000 600 28
 track attribute rpg_core:endurance 100 4000 600 28
@@ -22,4 +21,3 @@ action rpg_core:harvest_log rpg_core:woodcutting=8 rpg_core:strength=2
 action rpg_core:forge_item rpg_core:smithing=10 rpg_core:strength=2
 action rpg_core:blade_hit rpg_core:blades=6 rpg_core:dexterity=1
 action rpg_core:harvest_crop rpg_core:farming=5 rpg_core:endurance=1
-action rpg_core:build_component rpg_core:construction=6 rpg_core:dexterity=1
