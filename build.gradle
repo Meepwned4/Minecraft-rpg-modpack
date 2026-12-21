@@ -8,17 +8,38 @@ version = '0.1.0-alpha.1'
 base { archivesName = 'rpg-core' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+// Smoke mod stays outside the main source set and its distributable JAR.
+sourceSets {
+    smoke
+}
+dependencies {
+    smokeImplementation sourceSets.main.output
+}
+
 neoForge {
     version = '21.1.268'
+    addModdingDependenciesTo(sourceSets.smoke)
+    mods {
+        rpg_core { sourceSet sourceSets.main }
+        rpg_core_smoke { sourceSet sourceSets.smoke }
+    }
     runs {
-        client { client() }
+        client {
+            client()
+            loadedMods = [mods.rpg_core]
+        }
         server {
             server()
             programArgument '--nogui'
+            loadedMods = [mods.rpg_core]
         }
-    }
-    mods {
-        rpg_core { sourceSet sourceSets.main }
+        persistenceSmoke {
+            client()
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.rpg_core, mods.rpg_core_smoke]
+            gameDirectory = file('runs/persistence-smoke')
+            systemProperty 'rpg_core.persistence_smoke', 'true'
+        }
     }
 }
 
@@ -31,7 +52,9 @@ tasks.register('coreTest', JavaExec) {
     mainClass = 'io.github.meepwned4.rpgcore.core.CoreTests'
     args = [file('src/main/resources/rpg_core.rules').absolutePath]
 }
-tasks.named('check') { dependsOn tasks.named('coreTest') }
+tasks.named('check') {
+    dependsOn tasks.named('coreTest'), tasks.named('smokeClasses')
+}
 
 // CoreTests is a standalone Java regression suite rather than a JUnit suite.
 // Keep it mandatory even when invoking Gradle's conventional test task.
