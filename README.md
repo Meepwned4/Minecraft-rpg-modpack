@@ -7,7 +7,7 @@ rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
 observed on Steam Deck. Phase 2.2 extends mining and adds a character progression
-screen. The standalone engine suite passes 17/17. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+screen. The standalone engine suite passes 19/19. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game.
 
@@ -226,8 +226,15 @@ Keep mining as the active milestone before adding more gameplay adapters.
   next level. A chat notification reports all linked tracks that level up.
   Levels remain practice-based; no new tool locks or mining speed modifiers.
 
-Existing worlds keep their own rules and XP file. To enable rock training in
-an **existing** world, quit Minecraft completely, back up the world's
+Existing worlds keep their own rules and XP file. On startup, the exact
+unmodified pre-Phase-2.2 default rules are upgraded automatically (with a
+`progression.rules.pre-phase2.2.bak` backup). Existing XP is untouched.
+The upgrade only matches the legacy stock template and cannot overwrite
+custom rules. Each world logs its exact rules path plus whether stone training
+is enabled, under `RPG_CORE_RULES` in the client/server log.
+
+To enable rock training in an **existing** world with customized rules,
+quit Minecraft completely, back up the world's
 `rpg_core/progression.rules`, and add this single action line if absent
 (assuming the Mining and Endurance tracks are still configured):
 
@@ -237,7 +244,9 @@ action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1
 
 Do not replace the entire rules file or delete `progression.dat`. Fresh
 worlds have the new action by default. Custom worlds can change its XP or
-omit it to disable rock training.
+omit it to disable rock training. After an automatic upgrade, keep the
+migration comment if removing that action so the world is not treated as a
+legacy stock configuration.
 
 ### Character progression screen
 
@@ -260,7 +269,7 @@ The client screen is separated from dedicated-server classloading.
 ### Phase 2.2 acceptance test
 
 1. Start from the updated development branch and run `./gradlew build`.
-   Expect the expanded 17/17 core tests to pass. Run the normal client and open
+   Expect the expanded 19/19 core tests to pass. Run the normal client and open
    the same world; keep a backup before changing existing rules.
 2. Press K. Verify the Skills/Attributes tabs, correct totals, progress bar,
    hover details, pagination at the Deck's GUI scale, Done/Escape, and rebind.
@@ -363,7 +372,7 @@ worlds or ledgers.
 
 | Test | Result |
 | --- | --- |
-| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 17/17 passed locally, full Gradle rerun pending |
+| Pure Java regression suite | Phase 1 10/10 passed on Steam Deck; Phase 2.2 19/19 passed locally, full Gradle rerun pending |
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
@@ -372,7 +381,7 @@ worlds or ledgers.
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
 | Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
 | Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
-| Phase 2.2 stone mining and skill snapshot | 17/17 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. |
+| Phase 2.2 stone mining and skill snapshot | 19/19 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. Legacy default rules now upgrade automatically; the migration, backup, and existing XP preservation pass standalone tests. Actual world startup with the migration is pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft

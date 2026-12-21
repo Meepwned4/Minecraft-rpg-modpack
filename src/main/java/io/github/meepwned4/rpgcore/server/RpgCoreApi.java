@@ -52,12 +52,27 @@ public final class RpgCoreApi {
                     if (defaults == null) throw new IOException("Missing bundled RPG rules");
                     Files.copy(defaults, config);
                 }
+            } else {
+                try (InputStream legacy = RpgCoreApi.class.getResourceAsStream("/rpg_core_phase2_1.rules")) {
+                    if (legacy == null) throw new IOException("Missing legacy RPG rules template");
+                    if (RulesFileUpgrade.enableStoneOnLegacyDefaults(config,
+                            new String(legacy.readAllBytes(), StandardCharsets.UTF_8))) {
+                        System.out.println("RPG_CORE_RULES upgraded legacy world rules; original backed up");
+                    }
+                }
             }
             Rules rules;
             try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
                 rules = Rules.parse(reader);
             }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data));
+            System.out.println("RPG_CORE_RULES file=" + config.toAbsolutePath());
+            if (rules.hasAction("rpg_core:mine_stone")) {
+                System.out.println("RPG_CORE_RULES stone training enabled "
+                        + rules.awardsFor("rpg_core:mine_stone"));
+            } else {
+                System.out.println("RPG_CORE_RULES stone training disabled: missing rpg_core:mine_stone action");
+            }
         } catch (IOException e) {
             throw new UncheckedIOException("Cannot open RPG Core world data: " + directory, e);
         }

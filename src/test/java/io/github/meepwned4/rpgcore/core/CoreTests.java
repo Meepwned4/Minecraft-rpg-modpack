@@ -8,10 +8,13 @@ import java.util.*;
 public final class CoreTests {
     private static int passed;
     private static Rules rules;
+    private static String legacyDefaults;
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
 
     public static void main(String[] args) throws Exception {
-        try (var reader = Files.newBufferedReader(Path.of(args[0]))) { rules = Rules.parse(reader); }
+        Path defaultRules = Path.of(args[0]);
+        try (var reader = Files.newBufferedReader(defaultRules)) { rules = Rules.parse(reader); }
+        legacyDefaults = Files.readString(defaultRules.resolveSibling("rpg_core_phase2_1.rules"));
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -29,7 +32,9 @@ public final class CoreTests {
         test("skill snapshot includes every track and isolates actors", CoreTests::skillSnapshot);
         test("skill snapshot boundaries, mastery and rebalanced XP", CoreTests::snapshotBoundaries);
         test("skill snapshot rejects invalid data", CoreTests::invalidSnapshot);
-        System.out.println("PASS: " + passed + "/17 RPG Core tests");
+        test("legacy default rules upgrade preserves XP and backup", CoreTests::legacyUpgrade);
+        test("rules upgrade respects custom and disabled stone actions", CoreTests::customUpgrade);
+        System.out.println("PASS: " + passed + "/19 RPG Core tests");
     }
 
     private static void curve() {
@@ -288,6 +293,61 @@ public final class CoreTests {
         expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 1, 100, 0, 1, 39));
         expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 1, 100, 0, 0, 0));
         expect(IllegalArgumentException.class, () -> new SkillSnapshot.Entry(MINING, Track.Kind.SKILL, 100, 100, 100, 0, 1));
+    }
+
+    private static void legacyUpgrade() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-rules-upgrade");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-phase2.2.bak");
+        Path ledger = directory.resolve("progression.dat");
+        UUID actor = UUID.randomUUID();
+        try {
+            Files.writeString(config, legacyDefaults);
+            var oldRules = Rules.parse(new StringReader(legacyDefaults));
+            var store = new ProgressionStore();
+            store.award(actor, oldRules, MINE);
+            ProgressionFile.save(ledger, store);
+            byte[] priorLedger = Files.readAllBytes(ledger);
+            equal(true, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            equal(legacyDefaults, Files.readString(backup));
+            equal(false, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            equal(true, Arrays.equals(priorLedger, Files.readAllBytes(ledger)));
+            var updated = Rules.parse(new StringReader(Files.readString(config)));
+            equal(oldRules.awardsFor(MINE), updated.awardsFor(MINE));
+            var loaded = ProgressionFile.load(ledger);
+            loaded.award(actor, updated, "rpg_core:mine_stone");
+            equal(16L, loaded.totalXp(actor, MINING));
+            equal(4L, loaded.totalXp(actor, ENDURANCE));
+        } finally {
+            Files.deleteIfExists(ledger);
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void customUpgrade() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-custom-rules");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-phase2.2.bak");
+        try {
+            String custom = legacyDefaults.replace("mining=12", "mining=20");
+            Files.writeString(config, custom);
+            equal(false, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            equal(custom, Files.readString(config));
+            equal(false, Files.exists(backup));
+            Files.writeString(config, legacyDefaults);
+            equal(true, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            String disabled = Files.readString(config).replace(
+                    "action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1", "");
+            Files.writeString(config, disabled);
+            equal(false, RulesFileUpgrade.enableStoneOnLegacyDefaults(config, legacyDefaults));
+            equal(disabled, Files.readString(config));
+        } finally {
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(directory);
+        }
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {
