@@ -6,7 +6,8 @@ organic, growing settlement. This repository starts with the shared RPG Core,
 rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation (initial alpha). The pure Java engine is tested.
-The NeoForge adapter and full mod build still need real Minecraft validation.
+The NeoForge development client has launched successfully on Steam Deck;
+world-local RPG data persistence and the packaged mod build remain to be verified.
 
 ## Approved design baseline (v0.1)
 
@@ -142,6 +143,18 @@ download Gradle, NeoForge and Minecraft dependencies.
 ./gradlew runServer
 ```
 
+For troubleshooting, capture the complete terminal output, including errors,
+while still displaying it live. Run from Bash in the repository:
+
+```bash
+set -o pipefail
+./gradlew --console=plain build 2>&1 | tee build.log
+./gradlew --console=plain runClient 2>&1 | tee client.log
+```
+
+Upload the resulting log file rather than copying terminal scrollback. Each
+command replaces its previous log; rename it first if you need to retain it.
+
 On Steam Deck Desktop Mode, run the commands from a terminal in the repository.
 Accept the Minecraft server EULA yourself before starting a dedicated server.
 The produced mod JAR should be under `build/libs/` after a successful build.
@@ -169,8 +182,9 @@ framework-based test suite is introduced.
 | Player vs. NPC identity parity, linked XP | Passed |
 | Level boundaries and caps, config validation, independent characters | Passed |
 | Deterministic persistence, save/reload, corruption handling, world isolation | Passed |
-| Full NeoForge build / actual mod JAR | Pending: Steam Deck build reached `coreTest` (10/10), then failed because Gradle 9 found no framework tests. Test configuration corrected; rerun required. |
-| Minecraft client/server startup, in-world save/reload and performance | Pending |
+| Full NeoForge build / actual mod JAR | Development client compiled and launched; Gradle `runClient` finished successfully. Separate `build` output and packaged JAR not yet verified. |
+| Minecraft client / integrated server startup and normal shutdown | Passed on Steam Deck: RPG Core resource loading, world creation, player login, chunk saves, clean shutdown (`runClient` log) |
+| RPG Core world-local rules creation, actual non-empty XP save/reload, dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
 player and NPC. A real gameplay parity test remains a required acceptance gate.
