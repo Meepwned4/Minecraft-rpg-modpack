@@ -14,6 +14,10 @@ public final class RpgCoreApi {
     private static final Map<MinecraftServer, Session> SESSIONS = new IdentityHashMap<>();
     private RpgCoreApi() {}
 
+    public static boolean hasAction(MinecraftServer server, String actionId) {
+        return session(server).rules().hasAction(actionId);
+    }
+
     public static Map<String, Track> tracks(MinecraftServer server) {
         return session(server).rules().tracks();
     }
