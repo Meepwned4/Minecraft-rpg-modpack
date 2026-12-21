@@ -93,6 +93,13 @@ final class SkillsScreen extends Screen {
         if (++ticks % 20 == 0) request();
     }
 
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        // Screen.render invokes this after our custom content has been drawn.
+        // Do not run vanilla's background blur over the cards or their text.
+        // The custom dimming and panel background are drawn once in render().
+    }
+
     @Override public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         g.fill(0, 0, width, height, 0xD9000000);
         g.fill(left, top, left + panelWidth, bottom, 0xFF171819);

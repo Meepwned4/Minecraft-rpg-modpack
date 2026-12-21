@@ -7,8 +7,9 @@ rather than a collection of competing progression mods.
 
 **Status:** Phase 1 foundation passed. Phase 2.1 real mining and XP reload were
 observed on Steam Deck. Phase 2.2 extends mining and adds a character progression
-screen. The standalone engine suite passes 17/17. The new NeoForge client/server
-code still requires a full build and in-game verification on Steam Deck.
+screen. The standalone engine suite passes 17/17. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
+hotfix and remaining mining cases in-game.
 
 ## Approved design baseline (v0.1)
 
@@ -371,7 +372,7 @@ worlds or ledgers.
 | RPG Core world-local rules creation | Passed (`run/saves/New World/rpg_core/progression.rules`) |
 | Non-empty XP save/reload inside Minecraft | Passed: `smoke-award.log` and `smoke-reload.log` each report PASS and BUILD SUCCESSFUL; both synthetic actors have Mining 48 XP (level 2), Endurance 12 XP (level 1); untouched actor 0 XP |
 | Phase 2.1 actual mining | Reported on-screen awards and `phase2-mining(2).log` confirmed existing Mining 240 XP / Endurance 60 XP on rejoin, later 252 / 63. Isolated per-block and negative/provenance tests remain pending. Uploaded Gradle logs show 10/10, not 13/13. |
-| Phase 2.2 stone mining and skill snapshot | 17/17 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. Client UI, rock events, multiplayer, and in-game checks pending. |
+| Phase 2.2 stone mining and skill snapshot | 17/17 standalone tests passed; full NeoForge build blocked here before compilation by Gradle download network failure. User screenshot confirms the sheet opens and receives skill data, but vanilla background blur affected custom graphics. Hotfix implemented; visual retest, rock events, multiplayer, and remaining in-game checks pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
