@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.network;
 
 import io.github.meepwned4.rpgcore.core.AwardNotice;
+import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.Track;
 import io.github.meepwned4.rpgcore.server.RpgCoreApi;
@@ -24,7 +25,18 @@ public final class SkillsNetwork {
     private static final Map<ServerPlayer, Long> LAST_REQUEST = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Consumer<SkillSnapshot> clientReceiver = ignored -> {};
     private static volatile Consumer<AwardNotice> awardReceiver = ignored -> {};
+    private static volatile MiningProficiency.Profile clientMiningProfile = MiningProficiency.Profile.EMPTY;
     private SkillsNetwork() {}
+
+    public static MiningProficiency.Profile clientMiningProfile() { return clientMiningProfile; }
+
+    public static void clearClientMiningProfile() {
+        clientMiningProfile = MiningProficiency.Profile.EMPTY;
+    }
+
+    public static void sendMiningProfile(ServerPlayer player, MiningProficiency.Profile profile) {
+        PacketDistributor.sendToPlayer(player, new MiningProfile(profile));
+    }
 
     // No client-only Minecraft class is referenced from this common class.
     public static void setClientReceiver(Consumer<SkillSnapshot> receiver) {
@@ -40,10 +52,11 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("2");
+        var registrar = event.registrar("3");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
+        registrar.playToClient(MiningProfile.TYPE, MiningProfile.CODEC, SkillsNetwork::handleMiningProfile);
     }
 
     private static void handleRequest(Request ignored, IPayloadContext context) {
@@ -65,6 +78,40 @@ public final class SkillsNetwork {
 
     private static void handleAward(Award award, IPayloadContext context) {
         context.enqueueWork(() -> awardReceiver.accept(award.notice()));
+    }
+
+    private static void handleMiningProfile(MiningProfile payload, IPayloadContext context) {
+        context.enqueueWork(() -> clientMiningProfile = payload.profile());
+    }
+
+    /** Server-to-client data only; never used for authoritative calculations. */
+    public record MiningProfile(MiningProficiency.Profile profile) implements CustomPacketPayload {
+        public static final Type<MiningProfile> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "mining_profile"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, MiningProfile> CODEC = new StreamCodec<>() {
+            @Override public MiningProfile decode(RegistryFriendlyByteBuf buf) {
+                int level = buf.readVarInt();
+                int count = buf.readVarInt();
+                if (count < 0 || count > MiningProficiency.MAX_TOOLS) throw new IllegalArgumentException("Invalid mining tool count");
+                var tools = new java.util.LinkedHashMap<String, MiningProficiency.ToolStatus>();
+                for (int i = 0; i < count; i++) {
+                    String id = buf.readUtf(128);
+                    var status = new MiningProficiency.ToolStatus(buf.readVarInt(), buf.readVarInt());
+                    if (tools.putIfAbsent(id, status) != null) throw new IllegalArgumentException("Duplicate mining tool");
+                }
+                return new MiningProfile(new MiningProficiency.Profile(level, tools));
+            }
+
+            @Override public void encode(RegistryFriendlyByteBuf buf, MiningProfile value) {
+                buf.writeVarInt(value.profile().level());
+                buf.writeVarInt(value.profile().tools().size());
+                for (var entry : value.profile().tools().entrySet()) {
+                    buf.writeUtf(entry.getKey(), 128);
+                    buf.writeVarInt(entry.getValue().familiarLevel());
+                    buf.writeVarInt(entry.getValue().speedBasisPoints());
+                }
+            }
+        };
+        @Override public Type<MiningProfile> type() { return TYPE; }
     }
 
     private static SkillSnapshot.Entry readEntry(RegistryFriendlyByteBuf buf) {

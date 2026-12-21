@@ -28,6 +28,27 @@ public final class RpgCoreApi {
         return session.store().progress(actor, session.rules(), track);
     }
 
+    static boolean isReady(MinecraftServer server) {
+        return find(server) != null;
+    }
+
+    private static Track.Progress miningProgress(Session session, UUID actor) {
+        Track track = session.rules().tracks().get(MiningProficiency.TRACK);
+        return track == null || track.kind() != Track.Kind.SKILL ? null
+                : session.store().progress(actor, session.rules(), MiningProficiency.TRACK);
+    }
+
+    /** Same calculation for a player or NPC UUID, without allocating a client profile per block-speed query. */
+    public static int miningSpeedBasisPoints(MinecraftServer server, UUID actor, String toolId) {
+        Session session = session(server);
+        return session.miningProficiency().speedBasisPoints(miningProgress(session, actor), toolId);
+    }
+
+    public static MiningProficiency.Profile miningProfile(MinecraftServer server, UUID actor) {
+        Session session = session(server);
+        return session.miningProficiency().profile(miningProgress(session, actor));
+    }
+
     /** Read-only snapshot: all currently configured tracks, including untrained ones. */
     public static SkillSnapshot skillSnapshot(MinecraftServer server, UUID actor) {
         Session session = session(server);
@@ -37,11 +58,16 @@ public final class RpgCoreApi {
     /** Only call for a validated, completed action, once per actor contribution. Never expose directly to clients. */
     public static Map<String, Long> awardCompletedAction(MinecraftServer server, UUID actor, String action) {
         Session session = session(server);
+        Track.Progress beforeMining = miningProgress(session, actor);
         var applied = session.store().award(actor, session.rules(), action);
         // This is only post-commit presentation feedback, never an XP authority.
         var player = server.getPlayerList().getPlayer(actor);
         if (player != null && applied.values().stream().anyMatch(xp -> xp > 0)) {
             SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
+            if (beforeMining != null && applied.getOrDefault(MiningProficiency.TRACK, 0L) > 0
+                    && miningProgress(session, actor).level() != beforeMining.level()) {
+                SkillsNetwork.sendMiningProfile(player, miningProfile(server, actor));
+            }
         }
         return applied;
     }
@@ -52,6 +78,7 @@ public final class RpgCoreApi {
         Path directory = server.getWorldPath(LevelResource.ROOT).resolve("rpg_core");
         Path config = directory.resolve("progression.rules");
         Path data = directory.resolve("progression.dat");
+        Path miningConfig = directory.resolve("mining-proficiency.rules");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -85,7 +112,18 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(config, StandardCharsets.UTF_8)) {
                 rules = Rules.parse(reader);
             }
-            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data));
+            if (Files.notExists(miningConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_mining_proficiency.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled mining proficiency rules");
+                    Files.copy(defaults, miningConfig);
+                }
+            }
+            MiningProficiency miningProficiency;
+            try (Reader reader = Files.newBufferedReader(miningConfig, StandardCharsets.UTF_8)) {
+                miningProficiency = MiningProficiency.parse(reader);
+            }
+            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency));
+            System.out.println("RPG_CORE_MINING_PROFICIENCY file=" + miningConfig.toAbsolutePath());
             System.out.println("RPG_CORE_RULES file=" + config.toAbsolutePath());
             if (rules.tracks().containsKey("rpg_core:construction")) {
                 System.out.println("RPG_CORE_RULES custom Construction definition retained; review custom rules to remove it");
@@ -133,5 +171,5 @@ public final class RpgCoreApi {
         if (!Objects.requireNonNull(server).isSameThread()) throw new IllegalStateException("RPG Core requires the server thread");
     }
 
-    private record Session(Rules rules, ProgressionStore store, Path path) {}
+    private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency) {}
 }

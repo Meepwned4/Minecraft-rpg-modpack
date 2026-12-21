@@ -1,0 +1,13 @@
+# Phase 2.4.1: soft mining-tool proficiency. Values are provisional.
+version 1
+# 0 disables speed penalties. Maximum allowed is 40.
+max_speed_penalty_percent 40
+# Level difference at which the maximum penalty applies.
+full_penalty_level_gap 25
+# tool <item ID> <Mining level for full speed; clamped to skill cap>
+tool minecraft:wooden_pickaxe 1
+tool minecraft:stone_pickaxe 5
+tool minecraft:golden_pickaxe 10
+tool minecraft:iron_pickaxe 15
+tool minecraft:diamond_pickaxe 30
+tool minecraft:netherite_pickaxe 50

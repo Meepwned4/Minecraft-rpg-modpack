@@ -5,6 +5,12 @@ import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
+import net.minecraft.tags.ItemTags;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -12,6 +18,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
+
+import java.util.Locale;
 
 /** Registered on physical clients only; no dedicated-server classloading. */
 @EventBusSubscriber(modid = "rpg_core", value = Dist.CLIENT)
@@ -36,6 +44,29 @@ public final class ClientSkills {
             if (minecraft.player != null && minecraft.getConnection() != null && minecraft.screen == null) {
                 minecraft.setScreen(new SkillsScreen());
             }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+        SkillsNetwork.clearClientMiningProfile();
+    }
+
+    @SubscribeEvent
+    public static void onTooltip(ItemTooltipEvent event) {
+        var player = Minecraft.getInstance().player;
+        if (player == null || event.getEntity() != player || player.isCreative() || player.isSpectator()
+                || !event.getItemStack().is(ItemTags.PICKAXES)) return;
+        String id = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
+        var status = SkillsNetwork.clientMiningProfile().tools().get(id);
+        if (status == null) return;
+        double percent = status.speedBasisPoints() / 100.0;
+        event.getToolTip().add(Component.literal(String.format(Locale.ROOT,
+                "Natural mining: %.1f%% speed", percent))
+                .withStyle(percent == 100 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+        if (percent < 100) {
+            event.getToolTip().add(Component.literal("Full speed at Mining Lv. " + status.familiarLevel())
+                    .withStyle(ChatFormatting.GRAY));
         }
     }
 

@@ -2,9 +2,12 @@ package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
 import io.github.meepwned4.rpgcore.core.MiningCategory;
+import io.github.meepwned4.rpgcore.core.MiningProficiency;
+import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +21,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
@@ -41,6 +45,8 @@ final class MiningActions {
     private final Map<ServerLevel, CompletedBlockActions> pending = new IdentityHashMap<>();
 
     void register() {
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onBreakSpeed);
+        NeoForge.EVENT_BUS.addListener(this::onLogin);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onDrops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlace);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPiston);
@@ -48,6 +54,36 @@ final class MiningActions {
         NeoForge.EVENT_BUS.addListener(this::onTick);
         NeoForge.EVENT_BUS.addListener(this::onUnload);
         NeoForge.EVENT_BUS.addListener(this::onCommands);
+    }
+
+    private void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && !(player instanceof FakePlayer)
+                && player.getServer() != null && RpgCoreApi.isReady(player.getServer())) {
+            SkillsNetwork.sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
+        }
+    }
+
+    private void onBreakSpeed(PlayerEvent.BreakSpeed event) {
+        if (event.isCanceled()) return;
+        var actor = event.getEntity();
+        if (actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()) return;
+        var tool = actor.getMainHandItem();
+        if (!tool.is(ItemTags.PICKAXES) || !tool.isCorrectToolForDrops(event.getState())) return;
+        var category = categoryOf(event.getState());
+        // Processing/dismantling manufactured blocks belongs to Salvaging.
+        if (category == null || category.isSalvage()) return;
+        String id = BuiltInRegistries.ITEM.getKey(tool.getItem()).toString();
+        int speed = MiningProficiency.FULL_SPEED;
+        if (actor instanceof ServerPlayer player && player.getServer() != null
+                && RpgCoreApi.isReady(player.getServer())) {
+            speed = RpgCoreApi.miningSpeedBasisPoints(player.getServer(), player.getUUID(), id);
+        } else if (actor.level().isClientSide) {
+            // Client prediction only. The server never reads this client cache.
+            speed = SkillsNetwork.clientMiningProfile().speedBasisPoints(id);
+        }
+        if (speed < MiningProficiency.FULL_SPEED) {
+            event.setNewSpeed(event.getNewSpeed() * speed / MiningProficiency.FULL_SPEED);
+        }
     }
 
     private void onDrops(BlockDropsEvent event) {

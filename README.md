@@ -13,9 +13,10 @@ Phase 2.3.2 adds structure-resource salvage, for 340 eligible vanilla block type
 Phase 2.3.3 makes Salvaging a distinct skill and splits manufactured-block rewards.
 Phase 2.3.4 combines all recent XP into a single notification.
 Phase 2.3.5 keeps rows fixed throughout an active notification.
-The standalone engine suite passes 33/33. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchronized tooltips.
+The standalone engine suite passes 39/39. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the new proficiency adapter still needs a real client/build test.
 
 ## Approved design baseline (v0.1)
 
@@ -33,8 +34,9 @@ hotfix and remaining mining cases in-game.
   practice, discoveries, teachers, apprenticeships and experimentation.
 - Six provisional crafting quality grades: Crude, Common, Refined, Superior,
   Exceptional, Masterwork. Craftsmanship should affect real item properties.
-- Provisional ranks: Novice 1–9, Apprentice 10–24, Journeyman 25–49, Expert
-  50–74, Master 75–89, Grandmaster 90–100. Numerical balance remains tunable.
+- Provisional Mining ranks: Novice 1–19, Apprentice 20–39, Journeyman 40–59,
+  Expert 60–79, Master 80–99, Grandmaster 100. Ranks describe proficiency,
+  not equipment gates. Numerical balance remains tunable.
 - Future NPC behavior is deterministic/task-planned, not LLM-based. Companions
   gather, fight, craft, build, cooperate and can establish settlements.
 - Future construction uses a curated, progression-aware blueprint library,
@@ -42,20 +44,20 @@ hotfix and remaining mining cases in-game.
 - All custom RPG code is independently developed. Project MMO inspires the
   general practice-based concept; its source is not used.
 
-### Planned attributes and 30 skill design targets
+### Planned attributes and 31 skill design targets
 
 | Category | Planned tracks |
 | --- | --- |
 | Attributes | Strength, Dexterity, Endurance, Perception, Intellect, Willpower |
 | Combat | Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat, Defense |
-| Gathering | Mining, Salvaging, Woodcutting, Excavation, Farming, Foraging, Fishing |
-| Crafting | Smithing, Woodworking, Masonry, Textileworking, Leatherworking, Cooking, Alchemy, Engineering |
+| Gathering | Mining, Prospecting, Salvaging, Woodcutting, Excavation, Farming, Foraging, Fishing |
+| Crafting | Smithing, Woodworking, Masonry, Textileworking, Leatherworking, Cooking, Alchemy, Artificing |
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
 The current alpha registers six example skills and six attributes. Mining and
 Salvaging have actual harvest adapters; the remaining registered skills are
-placeholders. The thirty-skill list is a design target, not a promise that each
+placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -240,7 +242,7 @@ Construction is no longer a standalone skill: ordinary block placement is
 not a meaningful measure of craftsmanship, and counting it would reward
 repetitive placement and demolition. Building remains a normal player and
 future NPC activity; specific material and structural competencies can live
-in Woodworking, Masonry, and Engineering, without requiring a blueprint for
+in Woodworking, Masonry, and Artificing, without requiring a blueprint for
 every player-built structure. This does not implement those skills yet.
 
 Existing worlds automatically retire the unmodified Construction placeholder
@@ -606,6 +608,110 @@ A fresh card after expiry takes its order from the next award. The same
 three-row display limit and overflow indicator continue to apply; no
 progression, network or configuration changes are required.
 
+## Phase 2.4 — Approved Mining design
+
+The completed Mining design is distinct from a simple passive speed/loot
+tree. Keep the natural extraction, Prospecting (a separate planned skill),
+Salvaging, Smithing and Artificing responsibilities separate. Engineering is
+replaced by Artificing in the planned skill roster; neither was registered
+in the stock progression rules, so no XP migration is needed.
+
+- Soft tool familiarity penalties rather than skill-level equipment locks;
+  provisional caps: 40% speed loss, 30% additional wear and 50% reduction
+  **only to future secondary recovery**, never vanilla base drops.
+- Rapid, precision and selective extraction are available from level 1.
+  Independent technique proficiency improves through practice; general
+  Mining skill progresses alongside it and mastery milestones recognize
+  expertise. Techniques and milestones must not arbitrarily lock ordinary play.
+- Regional geology and vein-specific profiles are deterministic by world
+  seed and location. Inherent deposit quality is preserved through skilled
+  extraction; later refining can improve it. Vanilla drops are preserved,
+  with composition-determined, skill-dependent secondary recovery.
+- Preserve vanilla tool recipes and add specialized modular equipment and
+  magical customization through Smithing and Artificing. Magical ores and
+  metal properties should be functional differences, not a linear upgrade
+  ladder. Natural magical deposits, environmentally altered minerals and
+  artificially created materials all have a place.
+- Deposit-specific hazards are predictable and mitigated by preparation,
+  tool choice, skill, knowledge and magic; routine stone mining stays simple.
+- Every legitimate completed harvest still grants base XP. Future discovery,
+  difficulty and actual technique-execution awards supplement it without
+  zeroing ordinary XP. Existing award values are unchanged in Phase 2.4.1.
+- A player and an NPC with the same skill and tool use the same calculation;
+  real NPC task/harvest integration remains future work.
+
+### Phase 2.4.1 — Mining speed proficiency
+
+This first incremental implementation applies a soft speed modifier to
+configured pickaxes when breaking natural Mining-category blocks with an
+otherwise correct vanilla tool. Manufactured Salvaging blocks, unrelated
+blocks, unknown tools, unsuitable tools, Creative/Spectator players and
+fake players are unaffected. It **does not** change whether a tool can
+harvest a block, XP amounts, Fortune, Silk Touch, provenance, durability or
+drops. Extra wear and secondary recovery are explicitly deferred until
+the completed-harvest durability/secondary-recovery adapters can be tested.
+
+Default familiarity levels are provisional:
+
+| Pickaxe | Mining level for full speed | Speed at level 1 |
+| --- | ---: | ---: |
+| Wooden | 1 | 100% |
+| Stone | 5 | 93.6% |
+| Golden | 10 | 85.6% |
+| Iron | 15 | 77.6% |
+| Diamond | 30 | 60% |
+| Netherite | 50 | 60% |
+
+The multiplier is relative to the current vanilla/modded breaking speed
+(not absolute breaking speed). A high-tier pickaxe can still be faster
+than a familiar low-tier tool. Familiarity levels are clamped to the
+configured Mining level cap, allowing custom low-cap worlds to master tools.
+The default formula subtracts 40% × min(level deficit / 25, 1) from 100%;
+the result uses deterministic integer basis points.
+
+Each world automatically receives
+`<world>/rpg_core/mining-proficiency.rules` from the bundled defaults if
+absent. Editing this file with Minecraft stopped allows changing individual
+`tool <item ID> <familiar Mining level>` entries (up to 256), the
+`max_speed_penalty_percent` (0–40; 0 disables penalties) and
+`full_penalty_level_gap` (1–1000). Remove a tool entry for no penalty on that
+tool. To enable a modded pickaxe, add its ID (it must also be tagged as a
+pickaxe and correct for the block). A missing or non-skill Mining track
+means no penalty. Malformed config fails clearly on startup. Existing
+`progression.rules`, XP and provenance are not changed by this feature.
+
+The server applies `BreakSpeed` using the actor's authoritative UUID-based
+Mining level. The server sends a bounded read-only proficiency profile at
+login and when a committed award changes Mining level. The client uses it
+for breaking prediction and inventory pickaxe tooltips, and clears it on
+logout. Network protocol version 3 requires matching updated client/server
+versions. No XP endpoint, automatic skill activity, new persistence format,
+or per-tick world scan is introduced.
+
+#### Phase 2.4.1 acceptance test (Steam Deck)
+
+1. Build and launch with matching updated mod versions. Enter a disposable
+   Survival world; confirm `RPG_CORE_MINING_PROFICIENCY file=...` in the log.
+2. At Mining level 1, hover over plain wooden, stone, iron and diamond
+   pickaxes in the inventory. Compare their natural-mining speed percentages
+   with the table. Confirm the diamond pickaxe is usable even at level 1, and
+   its tooltip gives level 30 for full speed.
+3. Compare breaking identical natural/Creative-placed stone or ore with the
+   same pickaxe in two worlds (one with default penalties, one with
+   `max_speed_penalty_percent 0`, edited while shut down). Verify slower
+   breaking with penalties, no ghost blocks, normal drops and unchanged XP.
+   Use the same enchantments, status effects and environment.
+4. Train Mining legitimately, then check the tooltip after a level-up.
+   A tool becomes fully familiar at its threshold. Exit/rejoin, including
+   joining a differently configured world, to verify updated profile and
+   XP retention. The skill screen and single XP HUD should behave as before.
+5. Test naturally generated manufactured blocks (e.g. tuff bricks), unrelated
+   blocks, wrong pickaxes, survival-placed blocks and Creative breaking.
+   Salvaging speed and all existing XP eligibility rules must remain unchanged.
+6. Check a dedicated-server session with a matching client (still pending).
+   The standalone tests verify numeric behavior and shared UUID parity,
+   not the live event adapter, client prediction or tooltips.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -707,6 +813,7 @@ worlds or ledgers.
 | Phase 2.3.3 Salvaging | 31/31 standalone tests passed, including all 340 unique block assignments, linked XP, HUD ordering, shared progress, and backward-compatible rules migration/persistence. Full NeoForge build blocked by Gradle distribution download; gameplay, migration on actual worlds, and HUD visual verification pending. |
 | Phase 2.3.4 unified HUD | 32/32 standalone tests passed, including Mining-to-Salvaging priority changes, cumulative gains in one card, unrelated tracks, expiry, and retained level-up timing. Full NeoForge build blocked by Gradle distribution download; actual rendering verification pending. |
 | Phase 2.3.5 stable rows | 33/33 standalone tests passed, including Mining-first and Salvaging-first ordering, new-track append, combined totals, level-up retention, and fresh order after expiry. Full NeoForge build blocked by Gradle distribution download; visual verification pending. |
+| Phase 2.4.1 mining speed proficiency | 39/39 standalone tests passed, including all six prior tiers, configurable soft penalties, monotonic mastery, custom caps, invalid rules, immutable prediction profiles and player/NPC UUID parity. Gradle distribution download blocked by network; full NeoForge compile and in-game checks pending. Wear and recovery remain deferred. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -717,7 +824,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

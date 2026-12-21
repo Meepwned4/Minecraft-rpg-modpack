@@ -8,6 +8,7 @@ import java.util.*;
 public final class CoreTests {
     private static int passed;
     private static Rules rules;
+    private static MiningProficiency proficiency;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
@@ -17,6 +18,9 @@ public final class CoreTests {
         try (var reader = Files.newBufferedReader(defaultRules)) { rules = Rules.parse(reader); }
         legacyDefaults = Files.readString(defaultRules.resolveSibling("rpg_core_phase2_1.rules"));
         currentDefaults = Files.readString(defaultRules);
+        try (var reader = Files.newBufferedReader(defaultRules.resolveSibling("rpg_mining_proficiency.rules"))) {
+            proficiency = MiningProficiency.parse(reader);
+        }
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -51,7 +55,13 @@ public final class CoreTests {
         test("Unified HUD retains level-up timing while adding new skills", CoreTests::unifiedHudLevelUp);
         test("Salvaging upgrade preserves ledger, existing rules and automatic reload", CoreTests::salvagingUpgrade);
         test("Salvaging upgrade respects custom and disabled tracks/actions", CoreTests::customSalvaging);
-        System.out.println("PASS: " + passed + "/33 RPG Core tests");
+        test("default pickaxe familiarity and bounded soft penalties", CoreTests::proficiencyDefaults);
+        test("monotonic speed improvement and full mastery", CoreTests::proficiencyCurve);
+        test("player/NPC proficiency parity and read-only queries", CoreTests::proficiencyParity);
+        test("proficiency configurable, disabled and custom skill cap", CoreTests::proficiencyCustom);
+        test("invalid proficiency settings and duplicate tools rejected", CoreTests::proficiencyInvalid);
+        test("immutable read-only prediction profile agrees with authoritative policy", CoreTests::proficiencyProfile);
+        System.out.println("PASS: " + passed + "/39 RPG Core tests");
     }
 
     private static void curve() {
@@ -871,6 +881,94 @@ public final class CoreTests {
             Files.deleteIfExists(backup);
             Files.deleteIfExists(dir);
         }
+    }
+
+    private static void proficiencyDefaults() {
+        var novice = rules.track(MINING).progress(0);
+        equal(10_000, proficiency.speedBasisPoints(novice, "minecraft:wooden_pickaxe"));
+        equal(9_360, proficiency.speedBasisPoints(novice, "minecraft:stone_pickaxe"));
+        equal(8_560, proficiency.speedBasisPoints(novice, "minecraft:golden_pickaxe"));
+        equal(7_760, proficiency.speedBasisPoints(novice, "minecraft:iron_pickaxe"));
+        equal(6_000, proficiency.speedBasisPoints(novice, "minecraft:diamond_pickaxe"));
+        equal(6_000, proficiency.speedBasisPoints(novice, "minecraft:netherite_pickaxe"));
+        equal(10_000, proficiency.speedBasisPoints(novice, "test:unknown_pickaxe"));
+        equal(10_000, proficiency.speedBasisPoints(null, "minecraft:netherite_pickaxe"));
+    }
+
+    private static void proficiencyCurve() {
+        Track track = rules.track(MINING);
+        for (var id : List.of("wooden", "stone", "golden", "iron", "diamond", "netherite")) {
+            String tool = "minecraft:" + id + "_pickaxe";
+            int previous = 6_000;
+            for (int level = 1; level <= track.maxLevel(); level++) {
+                var progress = track.progress(track.xpForLevel(level));
+                int speed = proficiency.speedBasisPoints(progress, tool);
+                equal(true, previous <= speed && speed <= MiningProficiency.FULL_SPEED);
+                var status = proficiency.status(progress, tool);
+                if (level >= status.familiarLevel()) equal(10_000, speed);
+                previous = speed;
+            }
+            equal(10_000, previous);
+        }
+    }
+
+    private static void proficiencyParity() {
+        UUID player = UUID.randomUUID(), npc = UUID.randomUUID(), novice = UUID.randomUUID();
+        var store = new ProgressionStore();
+        for (int i = 0; i < 40; i++) {
+            store.award(player, rules, MINE);
+            store.award(npc, rules, MINE);
+        }
+        store.markSaved();
+        var playerProgress = store.progress(player, rules, MINING);
+        var npcProgress = store.progress(npc, rules, MINING);
+        equal(proficiency.profile(playerProgress), proficiency.profile(npcProgress));
+        equal(true, proficiency.speedBasisPoints(playerProgress, "minecraft:iron_pickaxe")
+                > proficiency.speedBasisPoints(store.progress(novice, rules, MINING), "minecraft:iron_pickaxe"));
+        equal(false, store.isDirty());
+        equal(Map.of(), store.snapshot(novice));
+    }
+
+    private static void proficiencyCustom() throws Exception {
+        var custom = MiningProficiency.parse(new StringReader("version 1\nmax_speed_penalty_percent 20\n"
+                + "full_penalty_level_gap 10\ntool test:pickaxe 8\n"));
+        Track capped = new Track(MINING, Track.Kind.SKILL, 4, 100, 0, 0);
+        equal(new MiningProficiency.ToolStatus(4, 9400), custom.status(capped.progress(0), "test:pickaxe"));
+        equal(10_000, custom.speedBasisPoints(capped.progress(capped.capXp()), "test:pickaxe"));
+        equal(10_000, custom.speedBasisPoints(rules.track(ENDURANCE).progress(0), "test:pickaxe"));
+        var disabled = new MiningProficiency(0, 25, Map.of("test:pickaxe", 100));
+        equal(10_000, disabled.speedBasisPoints(rules.track(MINING).progress(0), "test:pickaxe"));
+        equal(MiningProficiency.Profile.EMPTY, custom.profile(null));
+    }
+
+    private static void proficiencyInvalid() throws Exception {
+        String header = "version 1\nmax_speed_penalty_percent 40\nfull_penalty_level_gap 25\n";
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header + "tool test:a 0\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header + "tool test:a 5\ntool test:a 6\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header + "tool invalid 5\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header + "max_speed_penalty_percent 20\n")));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("40", "41"))));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader(header.replace("25", "0"))));
+        expect(IOException.class, () -> MiningProficiency.parse(new StringReader("version 1\n")));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.ToolStatus(1, 5999));
+        expect(IllegalArgumentException.class, () -> new MiningProficiency.Profile(5,
+                Map.of("test:a", new MiningProficiency.ToolStatus(5, 9000))));
+    }
+
+    private static void proficiencyProfile() throws Exception {
+        Track track = rules.track(MINING);
+        for (int level : List.of(1, 5, 15, 29, 30, 50, 100)) {
+            var progress = track.progress(track.xpForLevel(level));
+            var profile = proficiency.profile(progress);
+            equal(level, profile.level());
+            equal(6, profile.tools().size());
+            for (String id : profile.tools().keySet()) {
+                equal(proficiency.speedBasisPoints(progress, id), profile.speedBasisPoints(id));
+            }
+            equal(10_000, profile.speedBasisPoints("test:unknown"));
+            expect(UnsupportedOperationException.class, () -> profile.tools().clear());
+        }
+        equal(10_000, MiningProficiency.Profile.EMPTY.speedBasisPoints("minecraft:netherite_pickaxe"));
     }
 
     private static byte[] bytes(ProgressionStore store) throws IOException {
