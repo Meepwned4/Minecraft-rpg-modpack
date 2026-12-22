@@ -1,0 +1,79 @@
+# Geological environment v1. All strengths/effects/offsets are basis points.
+# Keeps the earlier material-family definitions and pocket identities intact.
+version 1
+enabled true
+# scales <thermal cell> <corruption cell> <ley spacing> <ley width>, in blocks/projection units
+scales 128 96 192 24
+# thresholds <corruption hotspot field onset> <corrupted material threshold>
+thresholds 6200 6000
+
+# host <family> <purity delta> <stability delta> <affinity delta> <heat bias> <pressure bias> <corruption bias>
+host rpg_core:stone           0    0    0    0    0    0
+host rpg_core:deep_rock      100  500    0  200 1500    0
+host rpg_core:igneous        200  500  100  900  700    0
+host rpg_core:volcanic       100 -300  200 3000  300  200
+host rpg_core:sedimentary   -100 -400    0 -600 -500    0
+host rpg_core:carbonate      100 -300  200 -300    0    0
+host rpg_core:crystalline    200  300  600  100  700    0
+host rpg_core:nether_rock    -100 -300  300 2200  300  900
+host rpg_core:end_rock        100  300  500 -500  300  600
+host rpg_core:obsidian       200 1000  500 1800 1200  200
+
+# The host is sampled from the generator's BASE column at the fixed deposit center.
+# Feature-decorated rock and player-placed blocks do not alter a profile.
+host_blocks rpg_core:stone minecraft:stone
+host_blocks rpg_core:deep_rock minecraft:deepslate minecraft:tuff
+host_blocks rpg_core:igneous minecraft:granite minecraft:diorite minecraft:andesite
+host_blocks rpg_core:volcanic minecraft:basalt minecraft:smooth_basalt minecraft:blackstone minecraft:magma_block
+host_blocks rpg_core:sedimentary minecraft:sandstone minecraft:red_sandstone minecraft:terracotta minecraft:clay
+host_blocks rpg_core:carbonate minecraft:calcite minecraft:dripstone_block
+host_blocks rpg_core:crystalline minecraft:amethyst_block minecraft:budding_amethyst
+host_blocks rpg_core:nether_rock minecraft:netherrack
+host_blocks rpg_core:end_rock minecraft:end_stone
+host_blocks rpg_core:obsidian minecraft:obsidian minecraft:crying_obsidian
+
+# dimension/biome <id> <heat bias> <pressure bias> <corruption bias>
+dimension minecraft:overworld 0 0 0
+dimension minecraft:the_nether 1800 500 1500
+dimension minecraft:the_end -600 500 1200
+biome minecraft:basalt_deltas 3000 300 800
+biome minecraft:nether_wastes 1200 100 300
+biome minecraft:soul_sand_valley 0 -400 2800
+biome minecraft:warped_forest 200 0 1800
+biome minecraft:crimson_forest 400 0 900
+biome minecraft:deep_dark -300 1200 3500
+biome minecraft:dripstone_caves 200 500 0
+biome minecraft:lush_caves -500 -300 -500
+biome minecraft:jagged_peaks -700 1000 0
+biome minecraft:frozen_peaks -1000 1000 0
+biome minecraft:stony_peaks 0 800 0
+biome minecraft:desert 600 -300 0
+biome minecraft:badlands 500 -100 0
+
+# Maximum property effects at 100% environmental intensity.
+effect pressure_purity 400
+effect pressure_stability 650
+effect volcanic_instability 1000
+effect ley_affinity 2800
+effect corruption_affinity 1700
+effect corruption_instability 2500
+effect corruption_purity_loss 900
+# Crystalline materials are particularly affected by compression.
+material_pressure rpg_core:diamond 1600
+material_pressure rpg_core:emerald 1400
+material_pressure rpg_core:amethyst 1200
+material_pressure rpg_core:quartz 1000
+material_pressure rpg_core:lapis 800
+material_pressure rpg_core:redstone 800
+
+# Relative enrichment of already-present companion minerals, drawn from remaining host material.
+# 6000 = up to +60% of the original sulfur content at 100% heat.
+secondary_heat rpg_core:sulfur 6000
+secondary_heat rpg_core:pyrite 3500
+secondary_heat rpg_core:nickel 3000
+secondary_heat rpg_core:copper 3500
+secondary_heat rpg_core:silver 2000
+secondary_heat rpg_core:zinc 2500
+secondary_heat rpg_core:gold 2000
+# Corrupted locations transform some remaining host material into an abstract companion material.
+corruption_residue rpg_core:tainted_residue 900

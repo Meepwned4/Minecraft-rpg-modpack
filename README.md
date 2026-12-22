@@ -17,8 +17,8 @@ Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchroniz
 Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement levels and a server diagnostic.
 Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-block harvests.
 Phase 2.4.4 adds selectable extraction techniques; Phase 2.4.4a makes technique familiarity hidden and continuous instead of a separate skill.
-Phase 2.4.5 adds deterministic, server-side geological deposit profiles.
-The standalone engine suite passes 65/65. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.5 adds deterministic, server-side geological deposit profiles. Phase 2.4.5a adds geological and magical environmental effects.
+The standalone engine suite passes 73/73. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The new geology adapter and debug inspection still need real Minecraft verification.
 
@@ -1049,10 +1049,123 @@ network protocol version changes are required for this milestone.
    Minecraft compilation/command execution need an in-game test; Gradle download
    remains blocked in the agent environment.
 
-**Next:** material quality preservation and secondary recovery. Quality metadata,
-refining, new materials, deposit-specific hazards and player-facing
-Prospecting are intentionally separate later phases; no new item drops
-were added here.
+### Phase 2.4.5a — Environmental geology and magical geography
+
+The approved geological improvements extend the existing base profiles, preserving
+the original seed algorithm, pocket IDs, mineral-family mapping, provenance
+rules and base progression values. The server applies a separate environmental
+overlay to the same base profile, so environmental variation affects future
+material use without requiring any new blocks, network packets or save format.
+
+- **Generated host rock:** query one base terrain column at the fixed seeded
+  pocket anchor, taking the center and two vertical samples (±4 blocks) within
+  build height. The dominant configured host family wins, with ties resolved
+  by center/earlier sample. This uses the world generator, not live blocks,
+  so mining, construction and replacing surrounding stone cannot reroll the
+  host. It is an approximation of underlying terrain: blocks placed by
+  later features, carvers, structures or other mods are not necessarily
+  represented. Unmapped generated hosts are neutral and display as unknown.
+- **Generated biome:** sample the generator's noise biome at the same canonical
+  anchor. Configure separate dimension and biome effects for heat, pressure
+  and corruption (e.g. basalt deltas are hotter, deep dark is more corrupted).
+  No live environmental changes or weather are consulted.
+- **Volcanic/geothermal potential:** a smooth seeded 3D field, modified by
+  host, dimension and biome, determines local thermal intensity. Higher heat
+  lowers stability and enriches configured companion minerals already present
+  in the base deposit (sulfur, pyrite, nickel, copper, silver, zinc and gold).
+  The extra fraction comes only from remaining host material. This is a
+  geological heat proxy, not simulated eruptions, lava spreading or an active
+  volcano system.
+- **Geological pressure:** 80% canonical depth score + 20% regional pressure
+  field, plus host/biome/dimension offsets. Pressure improves stability;
+  it enhances primary purity more strongly in crystalline minerals such
+  as diamond, emerald, amethyst and quartz.
+- **Magical ley lines:** two crossing continuous families of corridors, with
+  seed/dimension-derived orientation and offsets. Strength falls off toward
+  the edges and intersects constructively. Passage near a ley line increases
+  magical affinity. The initial spacing and half-width are 192 and 24
+  projected block units, respectively; diagonal lines use a fixed integer
+  projection. No physical ley-line blocks or particles are generated.
+- **Environmental corruption:** a second smooth 3D field creates localized
+  hotspots, with dimension/biome/host bias. Corruption increases affinity
+  but decreases purity and stability; above the configured threshold it
+  converts some otherwise-unused host material to the abstract descriptor
+  `rpg_core:tainted_residue`. Corrupted deposits are identified in the
+  operator diagnostic. Residue is not yet a registered item or a new drop.
+
+All environmental strengths are bounded to 0–100%. Default effects, prior to
+host offsets and subject to composition limits, are:
+
+| Influence at 100% strength | Effect |
+| --- | --- |
+| Pressure | Up to +4 percentage points of base purity (+16 for diamond, +14 for emerald, +12 for amethyst, +10 for quartz), +6.5 points stability |
+| Geothermal potential | -10 points stability; enrich configured existing companion minerals (e.g. up to +60% relative sulfur content) |
+| Ley line | +28 points magical affinity |
+| Corruption | -9 points purity, -25 points stability, +17 points affinity; at or above 60% corruption, up to 9 points of remaining material becomes tainted residue |
+
+The original family ranges now describe **base** geology; environmental
+modifiers can move final values outside those ranges, bounded by 0–100%
+and a primary composition greater than zero. Existing secondary contents
+are preserved; if thermal enrichment exceeds free host material, bonus
+amounts are proportionally scaled. Corrupted residue uses only the remainder
+and respects the existing 16-secondary limit. The total primary, secondary
+and remaining material composition always equals 100%.
+
+**Compatibility and performance:** `rpg_core/geology.rules` and previous
+progression records are unchanged. The new bundled
+`rpg_geology_environment.rules` is copied to
+`<world>/rpg_core/geology-environment.rules` on first use only.
+Set `enabled false` there and restart to return to the original Phase 2.4.5
+base values. Defaults deliberately change the final assessed properties
+of existing deposits; no previously extracted quality item data exists yet.
+The algorithm and canonical generator sample preserve a profile across
+query order, mining style, and reloads with the same settings and generator.
+Changing the generator, world rules, seed or dimension may change the profile.
+Actual generated-feature rock composition, dynamic environmental events and
+terrain transformations are not simulated. Sampling occurs on demand after
+eligibility is established, with one base column and one noise-biome query;
+there is no background scanning, forced chunk generation, network
+synchronization or new loot. Future mass-harvest integrations should use a
+bounded pocket cache and validate performance.
+
+The new file supports these directives (basis points unless specified):
+- `enabled true|false`
+- `scales <thermal cell> <corruption cell> <ley spacing> <ley half-width>`
+- `thresholds <hotspot onset> <alteration threshold>`
+- `host <id> <purity offset> <stability offset> <affinity offset> <heat bias> <pressure bias> <corruption bias>`
+- `host_blocks <host ID> <block ID> ...`
+- `dimension|biome <id> <heat bias> <pressure bias> <corruption bias>`
+- `effect <effect key> <maximum>`; see the bundled file for effect keys.
+- `material_pressure <primary ID> <maximum purity bonus>`
+- `secondary_heat <secondary ID> <maximum relative enrichment>`
+- `corruption_residue <material ID> <maximum fraction>`
+
+#### Phase 2.4.5a acceptance test
+
+1. Update/build and run. Check startup log `RPG_CORE_GEOLOGY_ENVIRONMENT`
+   with `enabled=true`. In a cheats-enabled test world, inspect an ore with
+   `/rpgdeposit`. New lines report generated host family/block, biome,
+   volcanic potential, pressure, ley strength and corruption.
+2. Inspect the same pocket and family repeatedly, after changing surrounding
+   blocks and after saving/reloading. All properties must stay identical.
+   Compare different pockets or dimensions; environmental conditions
+   should vary. Deep crystal pockets should tend toward higher pressure.
+3. Compare an ore pocket in a basalt-deltas biome and one in ordinary
+   overworld terrain. Compare several widely separated pockets for high
+   ley or corruption. Inspect highly corrupted deposits for the residue
+   descriptor where sufficient remaining material is available.
+4. Temporarily set `enabled false` in the world environmental rules, restart,
+   and confirm the original base profile is restored. Restore `enabled true`.
+   Existing progression and vanilla loot must remain unchanged.
+5. The standalone suite includes deterministic base/overlay seed fixtures,
+   canonical host/biome biases, pressure by material, field coherence,
+   composition bounds and transformation, disabled rules and invalid input.
+   Runtime generator sampling and diagnostic output require in-game
+   verification; the agent environment cannot download Gradle.
+
+**Next:** material quality preservation and secondary recovery. Refined
+quality metadata, actual secondary items, deposit-specific hazards and
+player-facing Prospecting remain separate phases.
 
 ## Build and test
 
@@ -1159,7 +1272,8 @@ worlds or ledgers.
 | Phase 2.4.2 Mining visibility | 42/42 standalone tests passed; exact next-improvement prediction, custom rounding, XP-driven level change, stable tool order and unchanged previous speed calculations. Full Gradle build blocked at distribution download; UI and synchronization not verified in Minecraft yet. |
 | Phase 2.4.3 extra wear | 48/48 standalone tests passed, including all previous speed/XP tests, bounded wear rates, independent settings, deterministic accumulation, exact stack/actor/block receipts and duplicate prevention. User confirmed the extra-wear milestone in-game; exact individual acceptance cases were not separately reported. Gradle download blocked in the agent environment. |
 | Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. User confirmed extraction styles in-game; individual acceptance cases not separately reported. |
-| Phase 2.4.5 geology | 65/65 standalone tests passed; deterministic seed fixture, 25 mapped blocks, family and dimension identity, bounded composition, stable pocket queries, configuration/eligibility/depth and immutability. Gradle wrapper download blocked; real client build and diagnostic verification pending. |
+| Phase 2.4.5 geology | 65/65 standalone tests passed; deterministic seed fixture, 25 mapped blocks, family and dimension identity, bounded composition, stable pocket queries, configuration/eligibility/depth and immutability. |
+| Phase 2.4.5a environmental geology | 73/73 standalone tests passed; canonical anchor, host/biome influence, deep compression, thermal enrichment, corrupted composition, seeded coherent fields, stable golden fixture, config validation, disabled overlay and bounds. Gradle wrapper download blocked; real client build, generator sampling and command verification pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1170,7 +1284,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5 deterministic geological deposits; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

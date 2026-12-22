@@ -80,11 +80,12 @@ public final class RpgCoreApi {
         return session.miningProficiency().profile(miningProgress(session, actor));
     }
 
-    /**
-     * Trusted server-side geological query for a currently loaded block.
-     * No chunk loading, awards, actor state, item mutation, or client response.
-     */
+    /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
     public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
+        return depositAssessment(level, pos).map(GeologicalEnvironment.Assessment::deposit);
+    }
+
+    public static Optional<GeologicalEnvironment.Assessment> depositAssessment(ServerLevel level, BlockPos pos) {
         Session s = session(level.getServer());
         if (!level.hasChunkAt(pos)) return Optional.empty();
         var state = level.getBlockState(pos);
@@ -92,8 +93,38 @@ public final class RpgCoreApi {
         if (category == null || category.isSalvage()) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
         if (!s.geology().mappedBlocks().contains(blockId)) return Optional.empty();
-        return s.geology().resolve(level.getSeed(), level.dimension().location().toString(),
+        long seed = level.getSeed();
+        var base = s.geology().resolve(seed, level.dimension().location().toString(),
                 pos.getX(), pos.getY(), pos.getZ(), blockId, category, OreProvenance.get(level).contains(pos));
+        return base.map(profile -> {
+            // Generator sampling uses the pocket anchor, not the changing host blocks
+            // surrounding the particular exposed ore. No chunk tickets or actual block reads.
+            var sample = s.environment().enabled()
+                    ? sampleGeneratedEnvironment(level, s.geology().anchor(seed, profile.key()))
+                    : GeologicalEnvironment.Sample.UNKNOWN_SAMPLE;
+            return s.environment().assess(s.geology(), seed, profile, sample);
+        });
+    }
+
+    private static GeologicalEnvironment.Sample sampleGeneratedEnvironment(ServerLevel level, Geology.Anchor anchor) {
+        // A pocket can extend past the build height/world border. Clamp the fixed
+        // anchor independently of the queried block, to retain one profile per pocket.
+        int x = (int) Math.max(-30_000_000L, Math.min(30_000_000L, anchor.x()));
+        int z = (int) Math.max(-30_000_000L, Math.min(30_000_000L, anchor.z()));
+        int minY = level.getMinBuildHeight(), maxY = level.getMaxBuildHeight() - 1;
+        int y = (int) Math.max(minY, Math.min((long) maxY, anchor.y()));
+        var chunks = level.getChunkSource();
+        var column = chunks.getGenerator().getBaseColumn(x, z, level, chunks.randomState());
+        var rock = new ArrayList<String>();
+        for (int dy : new int[]{0, -4, 4}) {
+            int sampleY = y + dy;
+            if (sampleY < minY || sampleY > maxY) continue;
+            var state = column.getBlock(sampleY);
+            rock.add(BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString());
+        }
+        String biome = level.getUncachedNoiseBiome(Math.floorDiv(x, 4), Math.floorDiv(y, 4), Math.floorDiv(z, 4))
+                .unwrapKey().map(key -> key.location().toString()).orElse(GeologicalEnvironment.UNKNOWN);
+        return new GeologicalEnvironment.Sample(rock, biome);
     }
 
     /** Read-only snapshot: all visible configured skills/attributes, including untrained ones. */
@@ -144,6 +175,7 @@ public final class RpgCoreApi {
         Path miningConfig = directory.resolve("mining-proficiency.rules");
         Path techniqueConfig = directory.resolve("mining-techniques.rules");
         Path geologyConfig = directory.resolve("geology.rules");
+        Path environmentConfig = directory.resolve("geology-environment.rules");
         Path techniqueData = directory.resolve("mining-techniques.dat");
         try {
             Files.createDirectories(directory);
@@ -211,8 +243,20 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(geologyConfig, StandardCharsets.UTF_8)) {
                 geology = Geology.parse(reader);
             }
+            if (Files.notExists(environmentConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_geology_environment.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled geological environment rules");
+                    Files.copy(defaults, environmentConfig);
+                }
+            }
+            GeologicalEnvironment environment;
+            try (Reader reader = Files.newBufferedReader(environmentConfig, StandardCharsets.UTF_8)) {
+                environment = GeologicalEnvironment.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment));
+            System.out.println("RPG_CORE_GEOLOGY_ENVIRONMENT file=" + environmentConfig.toAbsolutePath()
+                    + " enabled=" + environment.enabled());
             System.out.println("RPG_CORE_GEOLOGY file=" + geologyConfig.toAbsolutePath()
                     + " mappedBlocks=" + geology.mappedBlocks().size());
             System.out.println("RPG_CORE_MINING_TECHNIQUES file=" + techniqueConfig.toAbsolutePath());
@@ -268,5 +312,5 @@ public final class RpgCoreApi {
     }
 
     private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
-                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology) {}
+                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment) {}
 }

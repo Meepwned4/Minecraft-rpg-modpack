@@ -75,6 +75,8 @@ public final class Geology {
         }
     }
 
+    /** Canonical generator sample position: the same for every family/ore variant in a pocket. */
+    public record Anchor(long x, long y, long z) {}
     private record Site(int x, int y, int z, long centerX, long centerY, long centerZ) {}
     private final int pocketSize, regionSize;
     private final Map<String, Family> families;
@@ -173,6 +175,20 @@ public final class Geology {
     }
     public Set<String> mappedBlocks() { return blocks.keySet(); }
 
+    public Anchor anchor(long worldSeed, DepositKey key) {
+        long world = worldKey(worldSeed, key.dimension());
+        long site = hash(world ^ 0x736974657331L, key.cellX(), key.cellY(), key.cellZ());
+        return new Anchor(center(key.cellX(), site, 1), center(key.cellY(), site, 2), center(key.cellZ(), site, 3));
+    }
+
+    public int depthScore(String dimension, long y) {
+        Ids.require(dimension);
+        return depths.containsKey(dimension) ? depths.get(dimension).score(y) : SCALE / 2;
+    }
+    private static long worldKey(long seed, String dimension) {
+        return mix(seed ^ textHash(dimension) ^ 0x67656f6c6f677931L);
+    }
+
     /**
      * Resolve only a known, eligible natural-category block at a non-excluded location.
      * The adapter supplies source classification and provenance from the trusted server.
@@ -184,14 +200,14 @@ public final class Geology {
         String material = blocks.get(blockId);
         if (excluded || category == null || category.isSalvage() || material == null) return Optional.empty();
         Family family = families.get(material);
-        long world = mix(worldSeed ^ textHash(dimension) ^ 0x67656f6c6f677931L);
+        long world = worldKey(worldSeed, dimension);
         Site site = nearest(world, x, y, z);
         int rx = (int) Math.floorDiv(site.centerX(), regionSize);
         int ry = (int) Math.floorDiv(site.centerY(), regionSize);
         int rz = (int) Math.floorDiv(site.centerZ(), regionSize);
         long regional = hash(world, rx, ry, rz);
         long local = hash(world ^ textHash(material) ^ 0x706f636b65747331L, site.x(), site.y(), site.z());
-        int depth = depths.containsKey(dimension) ? depths.get(dimension).score(site.centerY()) : SCALE / 2;
+        int depth = depthScore(dimension, site.centerY());
         int purity = family.purity().sample((5 * score(local, 1) + 3 * score(regional, 1) + 2 * depth) / 10);
         int stability = family.stability().sample((7 * score(local, 2) + 3 * score(regional, 2)) / 10);
         int affinity = family.affinity().sample((6 * score(local, 3) + 4 * score(regional, 3)) / 10);
@@ -240,12 +256,12 @@ public final class Geology {
         return mix(mix(mix(seed ^ (long) x * 0x9e3779b97f4a7c15L) ^ (long) y * 0xbf58476d1ce4e5b9L)
                 ^ (long) z * 0x94d049bb133111ebL);
     }
-    private static long textHash(String value) {
+    static long textHash(String value) {
         long h = 0xcbf29ce484222325L;
         for (int i = 0; i < value.length(); i++) h = (h ^ value.charAt(i)) * 0x100000001b3L;
         return h;
     }
-    private static long mix(long n) {
+    static long mix(long n) {
         n = (n ^ (n >>> 30)) * 0xbf58476d1ce4e5b9L;
         n = (n ^ (n >>> 27)) * 0x94d049bb133111ebL;
         return n ^ (n >>> 31);

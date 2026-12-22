@@ -11,7 +11,8 @@ public final class CoreTests {
     private static MiningProficiency proficiency;
     private static MiningTechniques techniques;
     private static Geology geology;
-    private static String geologyDefaults;
+    private static String geologyDefaults, environmentDefaults;
+    private static GeologicalEnvironment environment;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
@@ -29,6 +30,8 @@ public final class CoreTests {
         }
         geologyDefaults = Files.readString(defaultRules.resolveSibling("rpg_geology.rules"));
         geology = Geology.parse(new StringReader(geologyDefaults));
+        environmentDefaults = Files.readString(defaultRules.resolveSibling("rpg_geology_environment.rules"));
+        environment = GeologicalEnvironment.parse(new StringReader(environmentDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -95,7 +98,15 @@ public final class CoreTests {
         test("geology excludes salvage, unmapped and provenance-excluded blocks", CoreTests::geologyEligibility);
         test("malformed geology definitions fail without partial acceptance", CoreTests::geologyInvalid);
         test("deposit profiles are immutable, bounded and support extreme coordinates", CoreTests::geologyBounds);
-        System.out.println("PASS: " + passed + "/65 RPG Core tests");
+        test("environment overlay is optional and preserves original base profiles", CoreTests::environmentDisabled);
+        test("canonical host selection and biome influence", CoreTests::environmentHost);
+        test("deep compression and material-specific purity response", CoreTests::environmentPressure);
+        test("thermal enrichment and corruption transform only available host material", CoreTests::environmentComposition);
+        test("environment profiles are deterministic across pocket variants and reload", CoreTests::environmentDeterminism);
+        test("seeded spatial fields have coherent variation and ley corridors", CoreTests::environmentSpatial);
+        test("environment rules reject malformed, duplicate and unresolved directives", CoreTests::environmentInvalid);
+        test("environment bounds, immutable samples and unknown terrain fallback", CoreTests::environmentBounds);
+        System.out.println("PASS: " + passed + "/73 RPG Core tests");
     }
 
     private static void curve() {
@@ -1584,6 +1595,198 @@ public final class CoreTests {
         expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 9900, 1, 1, Map.of("test:other", 101)));
         expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 5000, 10001, 1, Map.of()));
         expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 5000, 1, 1, Map.of(p.key().material(), 1)));
+    }
+
+    private static final GeologicalEnvironment.Sample STONE_SAMPLE =
+            new GeologicalEnvironment.Sample(List.of("minecraft:stone", "minecraft:stone", "minecraft:stone"), "minecraft:plains");
+    private static Geology.Profile baseIron() {
+        return deposit(geology, 8675309L, OVERWORLD, -24, -32, 7, IRON_ORE, MiningCategory.ORE);
+    }
+
+    private static void environmentDisabled() throws Exception {
+        var base = baseIron();
+        var disabled = GeologicalEnvironment.parse(new StringReader("version 1\nenabled false"));
+        equal(false, disabled.enabled());
+        equal(true, environment.enabled());
+        equal(base, disabled.assess(geology, 8675309L, base, STONE_SAMPLE).deposit());
+        equal(base, GeologicalEnvironment.parse(new StringReader("version 1")).assess(geology, 8675309L, base,
+                GeologicalEnvironment.Sample.UNKNOWN_SAMPLE).deposit());
+        equal(base, baseIron()); // The original v1 geology algorithm and its pinned fixture stay unchanged.
+    }
+
+    private static void environmentHost() throws Exception {
+        var base = baseIron();
+        long seed = 8675309L;
+        var sample = new GeologicalEnvironment.Sample(List.of("minecraft:tuff", "minecraft:stone", "minecraft:deepslate"),
+                "minecraft:deep_dark");
+        var deep = environment.assess(geology, seed, base, sample);
+        equal("rpg_core:deep_rock", deep.conditions().hostFamily());
+        equal("minecraft:tuff", deep.conditions().hostRock());
+        equal("minecraft:deep_dark", deep.conditions().biome());
+        var sameHost = environment.assess(geology, seed, base,
+                new GeologicalEnvironment.Sample(sample.hostBlocks(), "minecraft:plains"));
+        equal(true, deep.conditions().corruption() > sameHost.conditions().corruption());
+        equal(true, deep.conditions().pressure() >= sameHost.conditions().pressure());
+        var tied = environment.assess(geology, seed, base, new GeologicalEnvironment.Sample(
+                List.of("minecraft:granite", "minecraft:basalt"), "minecraft:plains"));
+        equal("rpg_core:igneous", tied.conditions().hostFamily());
+        var volcanic = environment.assess(geology, seed, base, new GeologicalEnvironment.Sample(
+                List.of("minecraft:basalt"), "minecraft:basalt_deltas"));
+        var plain = environment.assess(geology, seed, base, STONE_SAMPLE);
+        equal(true, volcanic.conditions().volcanic() > plain.conditions().volcanic());
+        equal(true, volcanic.deposit().secondary().getOrDefault("rpg_core:sulfur", 0)
+                >= plain.deposit().secondary().getOrDefault("rpg_core:sulfur", 0));
+    }
+
+    private static void environmentPressure() throws Exception {
+        var shallowGeo = Geology.parse(new StringReader("version 1\ndepth minecraft:overworld -1000 1"));
+        var deepGeo = Geology.parse(new StringReader("version 1\ndepth minecraft:overworld 1000 1"));
+        var pressureOnly = GeologicalEnvironment.parse(new StringReader("""
+                version 1
+                enabled true
+                effect pressure_purity 400
+                effect pressure_stability 650
+                material_pressure rpg_core:diamond 1600
+                """));
+        var iron = new Geology.Profile(baseIron().key(), 0, 0, 0, 4000, 5000, 1000, Map.of());
+        var diamond = new Geology.Profile(new Geology.DepositKey(OVERWORLD, "rpg_core:diamond",
+                iron.key().cellX(), iron.key().cellY(), iron.key().cellZ()), 0, 0, 0, 4000, 5000, 1000, Map.of());
+        var far = pressureOnly.assess(shallowGeo, 8675309L, iron, STONE_SAMPLE);
+        var deep = pressureOnly.assess(deepGeo, 8675309L, iron, STONE_SAMPLE);
+        equal(8000, deep.conditions().pressure() - far.conditions().pressure());
+        equal(320, deep.deposit().purity() - far.deposit().purity());
+        equal(520, deep.deposit().stability() - far.deposit().stability());
+        var crystal = pressureOnly.assess(deepGeo, 8675309L, diamond, STONE_SAMPLE);
+        equal(deep.conditions(), crystal.conditions());
+        equal(true, crystal.deposit().purity() > deep.deposit().purity());
+    }
+
+    private static void environmentComposition() throws Exception {
+        var rules = GeologicalEnvironment.parse(new StringReader("""
+                version 1
+                enabled true
+                dimension minecraft:overworld 10000 0 10000
+                effect corruption_instability 2000
+                effect corruption_affinity 1500
+                secondary_heat rpg_core:sulfur 6000
+                corruption_residue rpg_core:tainted_residue 900
+                """));
+        var base = new Geology.Profile(baseIron().key(), 0, 0, 0, 7000, 5000, 1000,
+                Map.of("rpg_core:sulfur", 1000));
+        var result = rules.assess(geology, 8675309L, base, STONE_SAMPLE);
+        equal(10000, result.conditions().volcanic());
+        equal(10000, result.conditions().corruption());
+        equal(true, result.conditions().altered());
+        equal(3000, result.deposit().stability());
+        equal(2500, result.deposit().magicalAffinity());
+        equal(Map.of("rpg_core:sulfur", 1600, "rpg_core:tainted_residue", 900), result.deposit().secondary());
+        equal(500, result.deposit().gangue());
+        var crowded = new Geology.Profile(base.key(), 0, 0, 0, 8700, 5000, 1000, Map.of("rpg_core:sulfur", 1000));
+        var bounded = rules.assess(geology, 8675309L, crowded, STONE_SAMPLE).deposit();
+        equal(0, bounded.gangue());
+        equal(Map.of("rpg_core:sulfur", 1300), bounded.secondary());
+        equal(base.secondary(), Map.of("rpg_core:sulfur", 1000)); // base is never mutated
+        var full = new TreeMap<String, Integer>();
+        for (int i = 0; i < 16; i++) full.put("test:m" + i, 100);
+        var maximum = new Geology.Profile(base.key(), 0, 0, 0, 5000, 5000, 1000, full);
+        equal(16, rules.assess(geology, 8675309L, maximum, STONE_SAMPLE).deposit().secondary().size());
+    }
+
+    private static void environmentDeterminism() throws Exception {
+        var base = baseIron();
+        var geoReload = Geology.parse(new StringReader(geologyDefaults));
+        var envReload = GeologicalEnvironment.parse(new StringReader(environmentDefaults));
+        var sample = new GeologicalEnvironment.Sample(List.of("minecraft:deepslate", "minecraft:stone", "minecraft:deepslate"),
+                "minecraft:deep_dark");
+        var a = environment.assess(geology, 8675309L, base, sample);
+        var other = deposit(geoReload, 8675309L, OVERWORLD, -24, -32, 7, "minecraft:raw_iron_block", MiningCategory.RICH_ORE);
+        equal(geology.anchor(8675309L, base.key()), geoReload.anchor(8675309L, other.key()));
+        equal(a, envReload.assess(geoReload, 8675309L, other, sample));
+        equal(true, a.deposit().key().equals(base.key()));
+        equal(false, a.deposit().equals(base));
+        var found = false;
+        for (int x = -32; x < -16; x++) {
+            var adjacent = deposit(geology, 8675309L, OVERWORLD, x, -32, 7, IRON_ORE, MiningCategory.ORE);
+            if (adjacent.key().equals(base.key()) && x != -24) {
+                found = true;
+                equal(a, environment.assess(geology, 8675309L, adjacent, sample));
+            }
+        }
+        equal(true, found);
+        // Pin the environmental algorithm and default tuning for this version.
+        equal(new GeologicalEnvironment.Assessment(
+                new Geology.Profile(base.key(), -1, -1, 0, 4485, 5457, 5076,
+                        Map.of("rpg_core:sulfur", 222, "rpg_core:tainted_residue", 848)),
+                new GeologicalEnvironment.Conditions("rpg_core:deep_rock", "minecraft:deepslate",
+                        "minecraft:deep_dark", 3744, 8470, 8750, 9423, true)), a);
+    }
+
+    private static void environmentSpatial() {
+        var leyRules = new HashSet<Integer>();
+        var heat = new HashSet<Integer>();
+        var corruption = new HashSet<Integer>();
+        int high = 0, low = 0;
+        for (int x = -256; x <= 256; x += 16) for (int z = -256; z <= 256; z += 16) {
+            var base = deposit(geology, 123L, OVERWORLD, x, -20, z, IRON_ORE, MiningCategory.ORE);
+            var a = environment.assess(geology, 123L, base, STONE_SAMPLE);
+            var c = a.conditions();
+            leyRules.add(c.ley()); heat.add(c.volcanic()); corruption.add(c.corruption());
+            if (c.ley() > 8000) high++;
+            if (c.ley() == 0) low++;
+            equal(a, environment.assess(geology, 123L, base, STONE_SAMPLE));
+            var b = environment.assess(geology, 123L,
+                    deposit(geology, 123L, OVERWORLD, x + 1, -20, z, IRON_ORE, MiningCategory.ORE), STONE_SAMPLE);
+            // The smooth fields correlate in neighboring pockets; they do not jump independently per block.
+            if (Math.abs(c.volcanic() - b.conditions().volcanic()) > 2000
+                    || Math.abs(c.pressure() - b.conditions().pressure()) > 2000)
+                throw new AssertionError("Unexpected environmental field discontinuity");
+        }
+        if (high < 10 || low < 10 || leyRules.size() < 10 || heat.size() < 10 || corruption.size() < 10)
+            throw new AssertionError("Expected rich spatial variation and both ley corridors and quiet regions");
+        var base = baseIron();
+        var c = environment.assess(geology, 8675309L, base, STONE_SAMPLE).conditions();
+        equal(false, c.equals(environment.assess(geology, 8675310L, base, STONE_SAMPLE).conditions()));
+        var nether = deposit(geology, 8675309L, "minecraft:the_nether", -24, -32, 7, IRON_ORE, MiningCategory.ORE);
+        equal(false, c.equals(environment.assess(geology, 8675309L, nether, STONE_SAMPLE).conditions()));
+    }
+
+    private static void environmentInvalid() throws Exception {
+        String base = "version 1\nenabled true\n";
+        for (String invalid : List.of("", "version 2", base + "enabled false", "version 1\nenabled yes",
+                base + "scales 8 96 192 24", base + "scales 128 96 192 96",
+                base + "thresholds 10000 6000", base + "thresholds 0 0",
+                base + "host test:rock 10001 0 0 0 0 0",
+                base + "host_blocks test:missing minecraft:stone",
+                base + "host test:rock 0 0 0 0 0 0\nhost_blocks test:rock minecraft:stone minecraft:stone",
+                base + "biome minecraft:plains 0 0 0\nbiome minecraft:plains 0 0 0",
+                base + "dimension minecraft:overworld -10001 0 0",
+                base + "effect nonexistent 1", base + "effect ley_affinity -1",
+                base + "effect ley_affinity 1\neffect ley_affinity 2",
+                base + "material_pressure test:ore 10001", base + "secondary_heat test:ore -1",
+                base + "corruption_residue test:bad 10001", base + "unknown x"))
+            expect(IOException.class, () -> GeologicalEnvironment.parse(new StringReader(invalid)));
+    }
+
+    private static void environmentBounds() throws Exception {
+        for (String block : geology.mappedBlocks()) for (int i = -12; i < 12; i++) {
+            var base = deposit(geology, i, OVERWORLD, i * 19, i * 3, -400, block, MiningCategory.ORE);
+            var a = environment.assess(geology, i, base, GeologicalEnvironment.Sample.UNKNOWN_SAMPLE);
+            var p = a.deposit();
+            equal(10000, p.purity() + p.gangue() + p.secondary().values().stream().mapToInt(Integer::intValue).sum());
+            equal(GeologicalEnvironment.UNKNOWN, a.conditions().hostFamily());
+        }
+        for (int x : List.of(Integer.MIN_VALUE, Integer.MAX_VALUE)) {
+            var base = deposit(geology, Long.MIN_VALUE, OVERWORLD, x, x, x, IRON_ORE, MiningCategory.ORE);
+            equal(environment.assess(geology, Long.MIN_VALUE, base, STONE_SAMPLE),
+                    environment.assess(geology, Long.MIN_VALUE, base, STONE_SAMPLE));
+        }
+        var source = new ArrayList<>(List.of("minecraft:stone"));
+        var sample = new GeologicalEnvironment.Sample(source, "minecraft:plains");
+        source.clear();
+        equal(List.of("minecraft:stone"), sample.hostBlocks());
+        expect(UnsupportedOperationException.class, () -> sample.hostBlocks().clear());
+        expect(IllegalArgumentException.class, () -> new GeologicalEnvironment.Sample(List.of("invalid"), "minecraft:plains"));
+        expect(IllegalArgumentException.class, () -> new GeologicalEnvironment.Conditions("test:host", "test:rock", "test:biome", 10001, 0, 0, 0, false));
     }
 
     private static Rules parse(String text) {

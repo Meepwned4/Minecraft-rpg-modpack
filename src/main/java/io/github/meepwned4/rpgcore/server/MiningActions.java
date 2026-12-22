@@ -288,12 +288,14 @@ final class MiningActions {
             source.sendFailure(Component.literal("No loaded RPG deposit at that position."));
             return 0;
         }
-        var result = RpgCoreApi.depositProfile(level, pos);
+        var result = RpgCoreApi.depositAssessment(level, pos);
         if (result.isEmpty()) {
             source.sendFailure(Component.literal("No eligible geological deposit here."));
             return 0;
         }
-        var profile = result.get();
+        var assessment = result.get();
+        var profile = assessment.deposit();
+        var conditions = assessment.conditions();
         var key = profile.key();
         String header = key.material() + " | Pocket " + key.cellX() + ", " + key.cellY() + ", " + key.cellZ()
                 + " | Region " + profile.regionX() + ", " + profile.regionY() + ", " + profile.regionZ();
@@ -305,7 +307,14 @@ final class MiningActions {
                 .map(e -> e.getKey() + " " + MiningProficiency.speedLabel(e.getValue())).toList());
         String composition = "Secondary minerals: " + secondaries + " | Other material: "
                 + MiningProficiency.speedLabel(profile.gangue());
-        for (String line : java.util.List.of(header, properties, composition)) {
+        String host = "Generated host: " + conditions.hostRock() + " (" + conditions.hostFamily()
+                + ") | Biome: " + conditions.biome();
+        String environmental = "Volcanic " + MiningProficiency.speedLabel(conditions.volcanic())
+                + " | Pressure " + MiningProficiency.speedLabel(conditions.pressure())
+                + " | Ley line " + MiningProficiency.speedLabel(conditions.ley())
+                + " | Corruption " + MiningProficiency.speedLabel(conditions.corruption())
+                + (conditions.altered() ? " | Corrupted deposit" : "");
+        for (String line : java.util.List.of(header, host, environmental, properties, composition)) {
             source.sendSuccess(() -> Component.literal(line), false);
             System.out.println("RPG_CORE_DEPOSIT " + line);
         }
