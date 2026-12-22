@@ -1,0 +1,25 @@
+# Phase 2.4.6: recovered primary-material quality, independent of item quantity.
+# All values are basis points (10000 = 100%). Quantize DOWN to aid stackability.
+version 1
+enabled true
+band 500
+# At 60% base familiar speed, 2500 means a relative 10% preservation loss.
+unfamiliarity_penalty 2500
+# style <mode> <initial retention> <max Mining retention before practice> <hidden practice bonus>
+style rapid 5500 8000 500
+style normal 7000 9500 0
+style precise 8500 9800 200
+
+# Mapped existing primary drops; unrelated loot remains untouched.
+# Ordinary Silk Touch ore blocks are ineligible under existing harvest rules.
+drops rpg_core:coal minecraft:coal
+drops rpg_core:copper minecraft:raw_copper minecraft:raw_copper_block
+drops rpg_core:iron minecraft:raw_iron minecraft:raw_iron_block
+drops rpg_core:gold minecraft:raw_gold minecraft:gold_nugget minecraft:raw_gold_block
+drops rpg_core:redstone minecraft:redstone
+drops rpg_core:lapis minecraft:lapis_lazuli
+drops rpg_core:diamond minecraft:diamond
+drops rpg_core:emerald minecraft:emerald
+drops rpg_core:quartz minecraft:quartz
+drops rpg_core:ancient_alloy minecraft:ancient_debris
+drops rpg_core:amethyst minecraft:amethyst_shard minecraft:amethyst_block

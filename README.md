@@ -18,7 +18,8 @@ Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement le
 Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-block harvests.
 Phase 2.4.4 adds selectable extraction techniques; Phase 2.4.4a makes technique familiarity hidden and continuous instead of a separate skill.
 Phase 2.4.5 adds deterministic, server-side geological deposit profiles. Phase 2.4.5a adds geological and magical environmental effects.
-The standalone engine suite passes 73/73. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.6 adds retained material quality on recovered primary resources and a material-quality tooltip.
+The standalone engine suite passes 81/81. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The new geology adapter and debug inspection still need real Minecraft verification.
 
@@ -1117,7 +1118,7 @@ progression records are unchanged. The new bundled
 `<world>/rpg_core/geology-environment.rules` on first use only.
 Set `enabled false` there and restart to return to the original Phase 2.4.5
 base values. Defaults deliberately change the final assessed properties
-of existing deposits; no previously extracted quality item data exists yet.
+of existing deposits; after Phase 2.4.6 this does not retroactively regrade extracted items.
 The algorithm and canonical generator sample preserve a profile across
 query order, mining style, and reloads with the same settings and generator.
 Changing the generator, world rules, seed or dimension may change the profile.
@@ -1163,9 +1164,101 @@ The new file supports these directives (basis points unless specified):
    Runtime generator sampling and diagnostic output require in-game
    verification; the agent environment cannot download Gradle.
 
-**Next:** material quality preservation and secondary recovery. Refined
-quality metadata, actual secondary items, deposit-specific hazards and
-player-facing Prospecting remain separate phases.
+### Phase 2.4.6 — Material quality preservation
+
+The quality of a mined material is limited by the geological purity of its
+deposit. Extraction does not create purity; Mining level, tool familiarity
+and extraction method determine how much inherent quality is retained.
+All calculations use the pre-award player/NPC Mining progress and hidden
+technique practice. No new skill, level, XP multiplier or loot roll is added.
+
+| Extraction | Starting retention | At maximum Mining, before practice | Maximum hidden practice bonus |
+| --- | ---: | ---: | ---: |
+| Rapid | 55% | 80% | +5 percentage points |
+| Normal | 70% | 95% | None |
+| Precise | 85% | 98% | +2 percentage points |
+
+The general retention curve is linear in Mining level across the configured
+skill cap. Hidden practice uses the existing continuous square-root curve.
+Base tool familiarity (before style speed modifiers) reduces retention by
+25% of the unfamiliar fraction: e.g. 60% base mining speed causes a
+10% relative quality preservation penalty. Recovered quality = assessed
+deposit purity × retention, rounded down to a 5-percentage-point band
+by default. An 80%-pure deposit with a familiar tool at Mining level 1
+yields 40%, 55%, or 65% material quality with Rapid, Normal or Precise
+respectively. Precise at full mastery and practice can preserve 100% of
+the inherent purity before banding. Lower inherent quality never becomes
+higher as a result of extraction.
+
+Raw material bands: Crude (below 25%), Common (25–44.99%), Fine
+(45–59.99%), Superior (60–74.99%), Exceptional (75–89.99%), Pristine
+(90% and higher). These describe recovered material, not finished
+craftsmanship. The inventory tooltip shows grade and percentage. Only
+a versioned quality band and material family are stored on the existing
+item stack via vanilla custom data. No unique deposit/actor ID or exact
+unrounded quality is stored, so items with the same item type, band,
+material family and other identical components can stack. Different
+bands and ungraded items do not merge. Untagged legacy items are not
+regarded as zero quality or retroactively graded.
+
+- Covers 16 mapped primary item IDs across the 11 existing geological
+  families: coal, copper, iron, gold, redstone, lapis, diamond, emerald,
+  quartz, ancient alloy and amethyst, including appropriate rich-deposit
+  blocks and gold nuggets. It does not alter item counts, Fortune, loot
+  rolls, XP, wear, or the existing mining speed policy.
+- Only a newly accepted, valid, non-salvage harvest receipt with immediate
+  removal and an eligible geological profile can grade its existing
+  mapped primary drops. Survival-placed or piston-moved excluded blocks,
+  incorrect tools, ordinary ore Silk Touch self-drops, duplicate receipts,
+  unrelated drops and already-graded stacks are not graded. Creative
+  test placement continues to allow a subsequent legitimate Survival
+  harvest; breaking in Creative does not qualify. Modded drop events
+  occurring before block removal are conservatively left ungraded.
+  XP remains separately confirmed at the end of the tick.
+- Existing data components and saved character XP are preserved.
+  No new packet is required; vanilla item synchronization carries the
+  quality metadata. Actual item persistence, tooltip rendering, event
+  timing and recipe compatibility need a Minecraft runtime check.
+  Vanilla smelting, crafting, packing/unpacking and other transformations
+  are **not** quality-aware yet and can discard the metadata; do not
+  process valuable graded materials until the crafting integration.
+- A bounded per-session LRU of 2,048 canonical environmental samples
+  avoids repeatedly querying the world generator for the same anchor.
+  It never scans live terrain or loads chunks; it is discarded on stop.
+- `<world>/rpg_core/material-quality.rules` is copied on first use only.
+  `enabled false` disables new grading without removing old metadata.
+  The retention curves, band width, tool penalty and primary item
+  mappings are configurable. Rule changes affect future extraction only.
+
+#### Phase 2.4.6 acceptance test
+
+1. Build and install matching updated client/server versions; start an
+   existing or new world and verify the `RPG_CORE_MATERIAL_QUALITY`
+   startup line (16 mapped items by default).
+2. Find a natural iron or copper pocket (or place test ores in Creative
+   and switch back to Survival). Use the existing deposit inspection
+   command to check same-pocket purity. Mine with a suitable pickaxe,
+   alternating Rapid, Normal and Precise in the skill screen (K).
+   Hover over each recovered raw ore: quality should be bounded by
+   purity and Precise should retain at least as much as Normal or Rapid
+   when skill, tool and deposit are otherwise the same. Banding can
+   sometimes make results equal. Mining XP and existing notifications
+   must remain unchanged.
+3. Compare different pockets. Verify equal-quality raw items stack
+   together and distinct bands remain separate. Put them in a chest,
+   exit, reload, and check the tooltip persists. Check Fortune still
+   changes only normal vanilla drop counts, not the grade calculation.
+4. Verify no grade on ordinary Silk Touch ore blocks, survival-placed
+   ore, ordinary stone and salvaged masonry; previously graded item
+   metadata must not be overwritten. Try ancient debris and gold
+   nuggets as well as common ores.
+5. Run `bash scripts/test-core.sh` (81/81 standalone tests); the full
+   NeoForge build remains unverified because Gradle's distribution
+   download is blocked in the agent environment.
+
+**Next:** secondary-material recovery based on deposit composition and
+extraction method. Magical affinity transfer, deposit-specific hazards,
+refining/crafting quality transfer, and Prospecting remain separate phases.
 
 ## Build and test
 
@@ -1274,6 +1367,7 @@ worlds or ledgers.
 | Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. User confirmed extraction styles in-game; individual acceptance cases not separately reported. |
 | Phase 2.4.5 geology | 65/65 standalone tests passed; deterministic seed fixture, 25 mapped blocks, family and dimension identity, bounded composition, stable pocket queries, configuration/eligibility/depth and immutability. |
 | Phase 2.4.5a environmental geology | 73/73 standalone tests passed; canonical anchor, host/biome influence, deep compression, thermal enrichment, corrupted composition, seeded coherent fields, stable golden fixture, config validation, disabled overlay and bounds. Gradle wrapper download blocked; real client build, generator sampling and command verification pending. |
+| Phase 2.4.6 material quality | 81/81 standalone tests passed; exact retention, mastery, hidden practice, quality bands, eligible receipts, item mappings, parity, configuration, deterministic geology and bounded sample cache. Gradle distribution download blocked; full NeoForge build, runtime drop annotation, tooltips, stack merging and item persistence pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft

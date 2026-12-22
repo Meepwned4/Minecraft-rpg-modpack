@@ -5,6 +5,8 @@ import io.github.meepwned4.rpgcore.core.MiningCategory;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningWear;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
+import io.github.meepwned4.rpgcore.core.MaterialQuality;
+import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
@@ -187,9 +189,28 @@ final class MiningActions {
         var technique = category.isSalvage() || !validTool ? MiningTechniques.Mode.NORMAL
                 : RpgCoreApi.miningTechniqueForTool(level.getServer(), actor.getUUID(),
                         BuiltInRegistries.ITEM.getKey(event.getTool().getItem()).toString());
-        pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
+        boolean accepted = pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
                 new CompletedBlockActions.Receipt(event.getPos().asLong(), actor.getUUID(), action, technique),
                 true, validTool, producedResource, excluded);
+        // Only tag existing primary drops after immediate confirmed removal; other
+        // modded event paths may emit drops earlier, so leave those untouched.
+        if (!MaterialQuality.eligibleReceipt(accepted, level.hasChunkAt(event.getPos())
+                && !isTrainingBlock(level.getBlockState(event.getPos())), category)) return;
+        if (event.getDrops().stream().noneMatch(drop -> !drop.getItem().isEmpty()
+                && !MaterialQualityItems.hasRecord(drop.getItem())
+                && RpgCoreApi.canGradeMaterial(level.getServer(),
+                        BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString()))) return;
+        String toolId = BuiltInRegistries.ITEM.getKey(event.getTool().getItem()).toString();
+        RpgCoreApi.recoveredMaterialQuality(level, event.getPos(), event.getState(), actor.getUUID(), toolId, technique)
+                .ifPresent(quality -> {
+                    for (var drop : event.getDrops()) {
+                        var stack = drop.getItem();
+                        if (stack.isEmpty() || !RpgCoreApi.matchesMaterialDrop(level.getServer(), quality,
+                                BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) continue;
+                        var copy = stack.copy();
+                        if (MaterialQualityItems.writeIfAbsent(copy, quality)) drop.setItem(copy);
+                    }
+                });
     }
 
     static MiningCategory categoryOf(BlockState state) {

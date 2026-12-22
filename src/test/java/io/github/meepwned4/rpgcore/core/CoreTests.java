@@ -13,6 +13,8 @@ public final class CoreTests {
     private static Geology geology;
     private static String geologyDefaults, environmentDefaults;
     private static GeologicalEnvironment environment;
+    private static MaterialQuality quality;
+    private static String qualityDefaults;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
@@ -32,6 +34,8 @@ public final class CoreTests {
         geology = Geology.parse(new StringReader(geologyDefaults));
         environmentDefaults = Files.readString(defaultRules.resolveSibling("rpg_geology_environment.rules"));
         environment = GeologicalEnvironment.parse(new StringReader(environmentDefaults));
+        qualityDefaults = Files.readString(defaultRules.resolveSibling("rpg_material_quality.rules"));
+        quality = MaterialQuality.parse(new StringReader(qualityDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -106,7 +110,15 @@ public final class CoreTests {
         test("seeded spatial fields have coherent variation and ley corridors", CoreTests::environmentSpatial);
         test("environment rules reject malformed, duplicate and unresolved directives", CoreTests::environmentInvalid);
         test("environment bounds, immutable samples and unknown terrain fallback", CoreTests::environmentBounds);
-        System.out.println("PASS: " + passed + "/73 RPG Core tests");
+        test("material quality exact extraction retention and tool penalties", CoreTests::qualityRetention);
+        test("material quality increases with mastery and practice and never exceeds purity", CoreTests::qualityMonotonic);
+        test("quality bands and grade boundaries", CoreTests::qualityBands);
+        test("mapped primary materials and validated quality receipts", CoreTests::qualityEligibility);
+        test("hidden practice and material quality player/NPC parity", CoreTests::qualityParity);
+        test("material quality configuration validation and disable switch", CoreTests::qualityRules);
+        test("material quality deterministic across repeated geology queries", CoreTests::qualityDeterminism);
+        test("canonical generator sample cache is bounded and isolated", CoreTests::qualityCache);
+        System.out.println("PASS: " + passed + "/81 RPG Core tests");
     }
 
     private static void curve() {
@@ -1792,6 +1804,155 @@ public final class CoreTests {
     private static Rules parse(String text) {
         try { return Rules.parse(new StringReader(text)); }
         catch (IOException e) { throw new AssertionError(e); }
+    }
+
+    private static Geology.Profile qualityDeposit(int purity) {
+        return new Geology.Profile(baseIron().key(), 0, 0, 0, purity, 5000, 1000, Map.of());
+    }
+
+    private static void qualityRetention() {
+        var deposit = qualityDeposit(8000);
+        var track = rules.track(MINING);
+        var novice = track.progress(0);
+        var master = track.progress(track.capXp());
+        var modes = MiningTechniques.Mode.values();
+        for (var mode : modes) {
+            int raw = switch (mode) { case RAPID -> 4400; case NORMAL -> 5600; case PRECISE -> 6800; };
+            var result = quality.evaluate(deposit, novice, mode, 10000, 0).orElseThrow();
+            equal(raw, result.rawQuality());
+            equal(raw / 500 * 500, result.value().quality());
+            int mastered = switch (mode) { case RAPID -> 6800; case NORMAL -> 7600; case PRECISE -> 8000; };
+            equal(mastered, quality.evaluate(deposit, master, mode, 10000, 10000).orElseThrow().rawQuality());
+        }
+        var loss = quality.evaluate(deposit, novice, MiningTechniques.Mode.NORMAL, 6000, 0).orElseThrow();
+        equal(6300, loss.retention());
+        equal(5040, loss.rawQuality());
+        equal(5000, loss.value().quality());
+    }
+
+    private static void qualityMonotonic() {
+        var track = rules.track(MINING);
+        for (var mode : MiningTechniques.Mode.values()) {
+            int prior = 0;
+            for (int level = 1; level <= track.maxLevel(); level++) {
+                var progress = track.progress(track.xpForLevel(level));
+                int last = prior;
+                for (int familiarity = 0; familiarity <= 10000; familiarity += 1000) {
+                    var result = quality.evaluate(qualityDeposit(8435), progress, mode, 10000, familiarity).orElseThrow();
+                    equal(true, result.rawQuality() >= last && result.rawQuality() <= 8435);
+                    equal(true, result.value().quality() <= result.rawQuality());
+                    if (familiarity == 0) prior = result.rawQuality();
+                    last = result.rawQuality();
+                }
+            }
+        }
+    }
+
+    private static void qualityBands() throws Exception {
+        var id = "rpg_core:iron";
+        int[] thresholds = {0, 2500, 4500, 6000, 7500, 9000};
+        var grades = MaterialQuality.Grade.values();
+        for (int i = 0; i < thresholds.length; i++) {
+            equal(grades[i], new MaterialQuality.Value(id, thresholds[i]).grade());
+            if (i > 0) equal(grades[i-1], new MaterialQuality.Value(id, thresholds[i]-1).grade());
+        }
+        var novice = rules.track(MINING).progress(0);
+        var a = quality.evaluate(qualityDeposit(8000), novice, MiningTechniques.Mode.NORMAL, 10000, 0).orElseThrow();
+        var b = quality.evaluate(qualityDeposit(8100), novice, MiningTechniques.Mode.NORMAL, 10000, 0).orElseThrow();
+        equal(a.value(), b.value());
+        equal(false, a.value().equals(new MaterialQuality.Value("rpg_core:gold", a.value().quality())));
+        expect(IllegalArgumentException.class, () -> new MaterialQuality.Value(id, 10001));
+        expect(IllegalArgumentException.class, () -> new MaterialQuality.Value("invalid", 5000));
+    }
+
+    private static void qualityEligibility() {
+        equal(16, quality.mappedItems().size());
+        equal(true, quality.matches("rpg_core:iron", "minecraft:raw_iron"));
+        equal(true, quality.matches("rpg_core:gold", "minecraft:gold_nugget"));
+        equal(true, quality.matches("rpg_core:ancient_alloy", "minecraft:ancient_debris"));
+        equal(false, quality.matches("rpg_core:iron", "minecraft:raw_gold"));
+        equal(false, quality.canGradeItem("minecraft:iron_ore"));
+        equal(false, quality.canGradeItem("minecraft:stone"));
+        var receipt = new CompletedBlockActions.Receipt(1, UUID.randomUUID(), MINE);
+        var batch = new CompletedBlockActions();
+        for (boolean accepted : new boolean[]{batch.offer(receipt, true, false, true, false),
+                batch.offer(receipt, true, true, false, false), batch.offer(receipt, true, true, true, true)}) {
+            equal(false, MaterialQuality.eligibleReceipt(accepted, true, MiningCategory.ORE));
+        }
+        equal(true, MaterialQuality.eligibleReceipt(batch.offer(receipt, true, true, true, false), true, MiningCategory.ORE));
+        equal(false, MaterialQuality.eligibleReceipt(batch.offer(receipt, true, true, true, false), true, MiningCategory.ORE));
+        equal(false, MaterialQuality.eligibleReceipt(true, false, MiningCategory.RICH_ORE));
+        equal(false, MaterialQuality.eligibleReceipt(true, true, MiningCategory.SALVAGE_MASONRY));
+        equal(false, MaterialQuality.eligibleReceipt(true, true, null));
+    }
+
+    private static void qualityParity() {
+        var store = new ProgressionStore();
+        var player = UUID.randomUUID();
+        var npc = UUID.randomUUID();
+        var mode = MiningTechniques.Mode.PRECISE;
+        equal(0, techniques.familiarityBasisPoints(store, rules, player, mode));
+        for (int i = 0; i < 100; i++) {
+            store.awardTogether(player, rules, techniques.actions(rules, MINE, mode));
+            store.awardTogether(npc, rules, techniques.actions(rules, MINE, mode));
+        }
+        int practiced = techniques.familiarityBasisPoints(store, rules, player, mode);
+        equal(true, practiced > 0 && practiced < 10000);
+        equal(practiced, techniques.familiarityBasisPoints(store, rules, npc, mode));
+        equal(0, techniques.familiarityBasisPoints(store, rules, player, MiningTechniques.Mode.RAPID));
+        equal(0, techniques.familiarityBasisPoints(store, rules, player, MiningTechniques.Mode.NORMAL));
+        equal(quality.evaluate(qualityDeposit(8000), store.progress(player, rules, MINING), mode, 10000, practiced),
+                quality.evaluate(qualityDeposit(8000), store.progress(npc, rules, MINING), mode, 10000,
+                        techniques.familiarityBasisPoints(store, rules, npc, mode)));
+    }
+
+    private static void qualityRules() throws Exception {
+        var disabled = MaterialQuality.parse(new StringReader(qualityDefaults.replace("enabled true", "enabled false")));
+        equal(false, disabled.canGradeItem("minecraft:raw_iron"));
+        equal(Optional.empty(), disabled.evaluate(qualityDeposit(8000), rules.track(MINING).progress(0),
+                MiningTechniques.Mode.NORMAL, 10000, 0));
+        for (var invalid : List.of(qualityDefaults.replace("band 500", "band 333"),
+                qualityDefaults.replace("unfamiliarity_penalty 2500", "unfamiliarity_penalty 10001"),
+                qualityDefaults.replace("style normal 7000 9500 0", "style normal 7000 9500 1"),
+                qualityDefaults.replace("style rapid 5500 8000 500", "style rapid 9000 8000 500"),
+                qualityDefaults.replace("style precise 8500 9800 200", "style precise 8500 9800 201"),
+                qualityDefaults.replace("style precise 8500 9800 200", ""),
+                qualityDefaults + "\nstyle rapid 5500 8000 500",
+                qualityDefaults + "\ndrops rpg_core:iron minecraft:raw_iron",
+                qualityDefaults + "\ndrops invalid minecraft:stone")) {
+            expect(IOException.class, () -> MaterialQuality.parse(new StringReader(invalid)));
+        }
+        var changed = MaterialQuality.parse(new StringReader(qualityDefaults.replace("band 500", "band 100")));
+        equal(100, changed.bandSize());
+        equal(Optional.empty(), quality.evaluate(qualityDeposit(8000), null, MiningTechniques.Mode.NORMAL, 10000, 0));
+    }
+
+    private static void qualityDeterminism() throws Exception {
+        var base = baseIron();
+        var first = environment.assess(geology, 123, base, STONE_SAMPLE).deposit();
+        var second = GeologicalEnvironment.parse(new StringReader(environmentDefaults))
+                .assess(geology, 123, base, STONE_SAMPLE).deposit();
+        var progress = rules.track(MINING).progress(1000);
+        equal(quality.evaluate(first, progress, MiningTechniques.Mode.PRECISE, 10000, 1234),
+                MaterialQuality.parse(new StringReader(qualityDefaults))
+                        .evaluate(second, progress, MiningTechniques.Mode.PRECISE, 10000, 1234));
+    }
+
+    private static void qualityCache() {
+        var cache = new GeologySampleCache(2);
+        var anchor = new Geology.Anchor(0, 0, 0);
+        int[] loads = {0};
+        java.util.function.Supplier<GeologicalEnvironment.Sample> loader = () -> { loads[0]++; return STONE_SAMPLE; };
+        cache.get(1, OVERWORLD, anchor, loader);
+        cache.get(1, "minecraft:the_nether", anchor, loader);
+        cache.get(1, OVERWORLD, anchor, loader);
+        equal(2, loads[0]);
+        cache.get(2, OVERWORLD, anchor, loader);
+        equal(2, cache.size());
+        cache.get(1, OVERWORLD, anchor, loader);
+        equal(3, loads[0]);
+        cache.get(1, "minecraft:the_nether", anchor, loader);
+        equal(4, loads[0]);
     }
 
     private static void test(String name, Checked action) throws Exception {

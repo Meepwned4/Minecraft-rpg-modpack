@@ -109,12 +109,24 @@ public final class MiningTechniques {
         Mode mode = active(rules, selected);
         if (mode == Mode.NORMAL) return Effect.NEUTRAL;
         long cap = rules.track(mode.track()).capXp();
+        return curves.get(mode).at(practice(store, rules, actor, mode, cap), cap);
+    }
+
+    /** Server-side hidden continuous familiarity for other extraction policies. */
+    public int familiarityBasisPoints(ProgressionStore store, Rules rules, UUID actor, Mode selected) {
+        Mode mode = active(rules, selected);
+        if (mode == Mode.NORMAL) return 0;
+        long cap = rules.track(mode.track()).capXp();
+        return (int) Math.round(Math.sqrt((double) practice(store, rules, actor, mode, cap) / cap) * 10000);
+    }
+
+    private static long practice(ProgressionStore store, Rules rules, UUID actor, Mode mode, long cap) {
         long practice = Math.min(cap, store.totalXp(actor, mode.track()));
         // Retain previously earned Selective practice without modifying the old ledger.
         var retired = rules.tracks().get("rpg_core:mining_selective");
         if (mode == Mode.PRECISE && (retired == null || retired.kind() == Track.Kind.TECHNIQUE))
             practice += Math.min(cap - practice, store.totalXp(actor, "rpg_core:mining_selective"));
-        return curves.get(mode).at(practice, cap);
+        return practice;
     }
 
     /** Only a trusted completed natural harvest can supplement the existing award. */

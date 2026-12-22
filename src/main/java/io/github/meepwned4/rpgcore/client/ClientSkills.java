@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
+import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -72,6 +73,16 @@ public final class ClientSkills {
     public static void onTooltip(ItemTooltipEvent event) {
         var minecraft = Minecraft.getInstance();
         if (!minecraft.isSameThread()) return;
+        MaterialQualityItems.read(event.getItemStack()).ifPresent(value ->
+                event.getToolTip().add(Component.literal("Material quality: " + value.grade().label()
+                        + " (" + MiningProficiency.speedLabel(value.quality()) + ")").withStyle(switch (value.grade()) {
+                    case CRUDE -> ChatFormatting.GRAY;
+                    case COMMON -> ChatFormatting.WHITE;
+                    case FINE -> ChatFormatting.GREEN;
+                    case SUPERIOR -> ChatFormatting.AQUA;
+                    case EXCEPTIONAL -> ChatFormatting.LIGHT_PURPLE;
+                    case PRISTINE -> ChatFormatting.GOLD;
+                })));
         var player = minecraft.player;
         // Creative inventory/search tooltips may not provide the local player.
         if (player == null || (event.getEntity() != null && event.getEntity() != player)

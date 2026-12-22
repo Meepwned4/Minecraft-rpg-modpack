@@ -7,6 +7,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -88,7 +89,11 @@ public final class RpgCoreApi {
     public static Optional<GeologicalEnvironment.Assessment> depositAssessment(ServerLevel level, BlockPos pos) {
         Session s = session(level.getServer());
         if (!level.hasChunkAt(pos)) return Optional.empty();
-        var state = level.getBlockState(pos);
+        return assessmentForState(s, level, pos, level.getBlockState(pos));
+    }
+
+    private static Optional<GeologicalEnvironment.Assessment> assessmentForState(
+            Session s, ServerLevel level, BlockPos pos, BlockState state) {
         var category = MiningActions.categoryOf(state);
         if (category == null || category.isSalvage()) return Optional.empty();
         String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
@@ -100,10 +105,34 @@ public final class RpgCoreApi {
             // Generator sampling uses the pocket anchor, not the changing host blocks
             // surrounding the particular exposed ore. No chunk tickets or actual block reads.
             var sample = s.environment().enabled()
-                    ? sampleGeneratedEnvironment(level, s.geology().anchor(seed, profile.key()))
+                    ? s.samples().get(seed, profile.key().dimension(), s.geology().anchor(seed, profile.key()),
+                            () -> sampleGeneratedEnvironment(level, s.geology().anchor(seed, profile.key())))
                     : GeologicalEnvironment.Sample.UNKNOWN_SAMPLE;
             return s.environment().assess(s.geology(), seed, profile, sample);
         });
+    }
+
+    static boolean canGradeMaterial(MinecraftServer server, String item) {
+        return session(server).quality().canGradeItem(item);
+    }
+
+    static boolean matchesMaterialDrop(MinecraftServer server, MaterialQuality.Value value, String item) {
+        return session(server).quality().matches(value.material(), item);
+    }
+
+    /** Trusted completed-drop adapter only. Evaluate the original state, not the removed block. */
+    static Optional<MaterialQuality.Value> recoveredMaterialQuality(ServerLevel level, BlockPos pos,
+            BlockState original, UUID actor, String toolId, MiningTechniques.Mode technique) {
+        Session s = session(level.getServer());
+        var progress = miningProgress(s, actor);
+        if (!s.quality().enabled() || progress == null || !level.hasChunkAt(pos)
+                || level.getBlockState(pos).getBlock() == original.getBlock()) return Optional.empty();
+        var used = s.miningProficiency().configures(toolId)
+                ? s.techniques().active(s.rules(), technique) : MiningTechniques.Mode.NORMAL;
+        return assessmentForState(s, level, pos, original).flatMap(assessment -> s.quality().evaluate(
+                assessment.deposit(), progress, used, s.miningProficiency().speedBasisPoints(progress, toolId),
+                s.techniques().familiarityBasisPoints(s.store(), s.rules(), actor, used)))
+                .map(MaterialQuality.Result::value);
     }
 
     private static GeologicalEnvironment.Sample sampleGeneratedEnvironment(ServerLevel level, Geology.Anchor anchor) {
@@ -176,6 +205,7 @@ public final class RpgCoreApi {
         Path techniqueConfig = directory.resolve("mining-techniques.rules");
         Path geologyConfig = directory.resolve("geology.rules");
         Path environmentConfig = directory.resolve("geology-environment.rules");
+        Path qualityConfig = directory.resolve("material-quality.rules");
         Path techniqueData = directory.resolve("mining-techniques.dat");
         try {
             Files.createDirectories(directory);
@@ -253,8 +283,20 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(environmentConfig, StandardCharsets.UTF_8)) {
                 environment = GeologicalEnvironment.parse(reader);
             }
+            if (Files.notExists(qualityConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_material_quality.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled material quality rules");
+                    Files.copy(defaults, qualityConfig);
+                }
+            }
+            MaterialQuality quality;
+            try (Reader reader = Files.newBufferedReader(qualityConfig, StandardCharsets.UTF_8)) {
+                quality = MaterialQuality.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048)));
+            System.out.println("RPG_CORE_MATERIAL_QUALITY file=" + qualityConfig.toAbsolutePath()
+                    + " enabled=" + quality.enabled() + " mappedItems=" + quality.mappedItems().size());
             System.out.println("RPG_CORE_GEOLOGY_ENVIRONMENT file=" + environmentConfig.toAbsolutePath()
                     + " enabled=" + environment.enabled());
             System.out.println("RPG_CORE_GEOLOGY file=" + geologyConfig.toAbsolutePath()
@@ -312,5 +354,6 @@ public final class RpgCoreApi {
     }
 
     private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
-                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment) {}
+                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment,
+                           MaterialQuality quality, GeologySampleCache samples) {}
 }
