@@ -1,6 +1,5 @@
-# Phase 2.4.4. Independent mastery, interpolate from level 1 to track cap.
+# Hidden extraction familiarity. Smooth interpolation from zero to the internal practice cap.
 version 1
 # technique <name> <novice speed bps> <master speed bps> <novice extra-wear adjustment bps> <master adjustment>
 technique rapid 11000 13000 1000 500
-technique precision 8000 9500 -1000 -2500
-technique selective 9000 10000 -500 -1000
+technique precise 8000 9500 -1000 -2500

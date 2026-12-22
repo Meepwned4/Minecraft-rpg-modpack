@@ -19,7 +19,7 @@ public record AwardNotice(List<Gain> gains) {
 
     public static AwardNotice capture(ProgressionStore store, Rules rules, UUID actor, Map<String, Long> applied) {
         return new AwardNotice(applied.entrySet().stream()
-                .filter(e -> e.getValue() > 0)
+                .filter(e -> e.getValue() > 0 && rules.track(e.getKey()).kind().visible())
                 .map(e -> {
                     var track = rules.track(e.getKey());
                     long total = store.totalXp(actor, track.id());

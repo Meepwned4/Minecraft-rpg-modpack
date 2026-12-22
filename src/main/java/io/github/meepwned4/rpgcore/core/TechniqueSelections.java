@@ -11,12 +11,12 @@ public final class TechniqueSelections {
     private final Map<UUID, MiningTechniques.Mode> selections = new HashMap<>();
     private boolean dirty;
     public MiningTechniques.Mode get(UUID actor) {
-        return selections.getOrDefault(Objects.requireNonNull(actor), MiningTechniques.Mode.STANDARD);
+        return selections.getOrDefault(Objects.requireNonNull(actor), MiningTechniques.Mode.NORMAL);
     }
     public void select(UUID actor, MiningTechniques.Mode mode) {
         Objects.requireNonNull(actor); Objects.requireNonNull(mode);
         if (get(actor) == mode) return;
-        if (mode == MiningTechniques.Mode.STANDARD) selections.remove(actor);
+        if (mode == MiningTechniques.Mode.NORMAL) selections.remove(actor);
         else {
             if (!selections.containsKey(actor) && selections.size() >= 1_000_000) throw new IllegalStateException("Selection limit reached");
             selections.put(actor, mode);
@@ -33,9 +33,10 @@ public final class TechniqueSelections {
                 try {
                     if (fields.length != 2 || store.selections.size() >= 1_000_000) throw new IllegalArgumentException("Invalid selection");
                     UUID actor = UUID.fromString(fields[0]);
-                    var mode = MiningTechniques.Mode.valueOf(fields[1]);
-                    if (mode == MiningTechniques.Mode.STANDARD || store.selections.putIfAbsent(actor, mode) != null)
+                    var mode = MiningTechniques.Mode.fromSaved(fields[1]);
+                    if (mode == MiningTechniques.Mode.NORMAL || store.selections.putIfAbsent(actor, mode) != null)
                         throw new IllegalArgumentException("Duplicate or default selection");
+                    if (!mode.name().equals(fields[1])) store.dirty = true;
                 } catch (IllegalArgumentException e) { throw new IOException("Malformed technique selections", e); }
             }
         } catch (NoSuchFileException e) { return store; }

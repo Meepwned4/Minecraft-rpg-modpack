@@ -7,13 +7,21 @@ import java.util.*;
  * wear is an additive adjustment to extra durability attempts, bounded by the existing cap. */
 public final class MiningTechniques {
     public enum Mode {
-        STANDARD("Standard"), RAPID("Rapid"), PRECISION("Precision"), SELECTIVE("Selective");
+        NORMAL("Normal"), RAPID("Rapid"), PRECISE("Precise");
         private final String label;
         Mode(String label) { this.label = label; }
         public String label() { return label; }
         public String key() { return name().toLowerCase(Locale.ROOT); }
-        public String track() { return "rpg_core:mining_" + key(); }
-        public String action() { return "rpg_core:train_" + key() + "_extraction"; }
+        public String track() { return "rpg_core:mining_" + (this == PRECISE ? "precision" : key()); }
+        public String action() { return "rpg_core:train_" + (this == PRECISE ? "precision" : key()) + "_extraction"; }
+        /** Preserve mode selection from the previous release. */
+        public static Mode fromSaved(String name) {
+            return switch (name) {
+                case "STANDARD" -> NORMAL;
+                case "PRECISION", "SELECTIVE" -> PRECISE;
+                default -> valueOf(name);
+            };
+        }
         public static Mode fromWire(int index) {
             if (index < 0 || index >= values().length) throw new IllegalArgumentException("Invalid extraction mode");
             return values()[index];
@@ -33,13 +41,14 @@ public final class MiningTechniques {
         }
     }
     private record Curve(Effect novice, Effect mastered) {
-        Effect at(int level, int cap) {
-            int n = level - 1, d = cap - 1;
-            return new Effect(interpolate(novice.speedBasisPoints(), mastered.speedBasisPoints(), n, d),
-                    interpolate(novice.wearAdjustment(), mastered.wearAdjustment(), n, d));
+        // Smooth, diminishing-return familiarity, not derived from skill levels.
+        Effect at(long practice, long cap) {
+            double fraction = Math.sqrt((double) Math.min(practice, cap) / cap);
+            return new Effect(interpolate(novice.speedBasisPoints(), mastered.speedBasisPoints(), fraction),
+                    interpolate(novice.wearAdjustment(), mastered.wearAdjustment(), fraction));
         }
-        private static int interpolate(int a, int b, int n, int d) {
-            return (int) Math.round(a + (b - a) * (double) n / d);
+        private static int interpolate(int a, int b, double fraction) {
+            return (int) Math.round(a + (b - a) * fraction);
         }
     }
     private final Map<Mode, Curve> curves;
@@ -49,6 +58,7 @@ public final class MiningTechniques {
         var curves = new EnumMap<Mode, Curve>(Mode.class);
         var lines = new BufferedReader(reader);
         boolean version = false;
+        boolean seenLegacySelective = false;
         String line;
         int number = 0;
         while ((line = lines.readLine()) != null) {
@@ -63,10 +73,18 @@ public final class MiningTechniques {
                 }
                 String[] fields = line.split("\\s+");
                 if (fields.length != 6 || !fields[0].equals("technique")) throw new IllegalArgumentException("Expected technique and four endpoints");
-                Mode mode = Mode.valueOf(fields[1].toUpperCase(Locale.ROOT));
-                if (mode == Mode.STANDARD || curves.putIfAbsent(mode, new Curve(
-                        new Effect(Integer.parseInt(fields[2]), Integer.parseInt(fields[4])),
-                        new Effect(Integer.parseInt(fields[3]), Integer.parseInt(fields[5])))) != null)
+                String name = fields[1].toUpperCase(Locale.ROOT);
+                var curve = new Curve(new Effect(Integer.parseInt(fields[2]), Integer.parseInt(fields[4])),
+                        new Effect(Integer.parseInt(fields[3]), Integer.parseInt(fields[5])));
+                // The obsolete Selective endpoints are accepted for old worlds,
+                // but Precise now serves both material-preserving purposes.
+                if (name.equals("SELECTIVE")) {
+                    if (seenLegacySelective) throw new IllegalArgumentException("Duplicate legacy technique");
+                    seenLegacySelective = true;
+                    continue;
+                }
+                Mode mode = Mode.fromSaved(name);
+                if (mode == Mode.NORMAL || curves.putIfAbsent(mode, curve) != null)
                     throw new IllegalArgumentException("Invalid or duplicate technique");
             } catch (IllegalArgumentException ex) {
                 throw new IOException("Invalid mining techniques at line " + number, ex);
@@ -77,7 +95,7 @@ public final class MiningTechniques {
     }
 
     public boolean available(Rules rules, Mode mode) {
-        if (mode == Mode.STANDARD) return true;
+        if (mode == Mode.NORMAL) return true;
         var mining = rules.tracks().get(MiningProficiency.TRACK);
         var track = rules.tracks().get(mode.track());
         return mining != null && mining.kind() == Track.Kind.SKILL && curves.containsKey(mode)
@@ -85,19 +103,24 @@ public final class MiningTechniques {
                 && rules.awardsFor(mode.action()).keySet().equals(Set.of(mode.track()));
     }
 
-    public Mode active(Rules rules, Mode selected) { return available(rules, selected) ? selected : Mode.STANDARD; }
+    public Mode active(Rules rules, Mode selected) { return available(rules, selected) ? selected : Mode.NORMAL; }
 
     public Effect effect(ProgressionStore store, Rules rules, UUID actor, Mode selected) {
         Mode mode = active(rules, selected);
-        if (mode == Mode.STANDARD) return Effect.NEUTRAL;
-        var p = store.progress(actor, rules, mode.track());
-        return curves.get(mode).at(p.level(), p.maxLevel());
+        if (mode == Mode.NORMAL) return Effect.NEUTRAL;
+        long cap = rules.track(mode.track()).capXp();
+        long practice = Math.min(cap, store.totalXp(actor, mode.track()));
+        // Retain previously earned Selective practice without modifying the old ledger.
+        var retired = rules.tracks().get("rpg_core:mining_selective");
+        if (mode == Mode.PRECISE && (retired == null || retired.kind() == Track.Kind.TECHNIQUE))
+            practice += Math.min(cap - practice, store.totalXp(actor, "rpg_core:mining_selective"));
+        return curves.get(mode).at(practice, cap);
     }
 
     /** Only a trusted completed natural harvest can supplement the existing award. */
     public List<String> actions(Rules rules, String base, Mode used) {
         var awards = rules.awardsFor(base);
-        if (used == Mode.STANDARD || !available(rules, used)
+        if (used == Mode.NORMAL || !available(rules, used)
                 || !awards.containsKey(MiningProficiency.TRACK)
                 || awards.containsKey(used.track()) || awards.size() >= AwardNotice.MAX_GAINS)
             return List.of(base);
@@ -107,30 +130,23 @@ public final class MiningTechniques {
         return natural ? List.of(base, used.action()) : List.of(base);
     }
 
+    /** Client sees available choices and the current effective modifier only. */
     public Profile profile(ProgressionStore store, Rules rules, UUID actor, Mode selected) {
-        var statuses = new EnumMap<Mode, Status>(Mode.class);
-        for (Mode mode : Mode.values()) {
-            if (mode == Mode.STANDARD || !available(rules, mode)) continue;
-            statuses.put(mode, new Status(SkillSnapshot.entry(rules.track(mode.track()), store.totalXp(actor, mode.track())),
-                    effect(store, rules, actor, mode)));
-        }
-        return new Profile(active(rules, selected), statuses);
+        var available = EnumSet.noneOf(Mode.class);
+        for (Mode mode : Mode.values()) if (available(rules, mode)) available.add(mode);
+        Mode active = active(rules, selected);
+        return new Profile(active, available, effect(store, rules, actor, active));
     }
-    public record Status(SkillSnapshot.Entry progress, Effect effect) {
-        public Status { Objects.requireNonNull(progress); Objects.requireNonNull(effect); }
-    }
-    public record Profile(Mode selected, Map<Mode, Status> statuses) {
-        public static final Profile EMPTY = new Profile(Mode.STANDARD, Map.of());
+
+    public record Profile(Mode selected, Set<Mode> available, Effect selectedEffect) {
+        public static final Profile EMPTY = new Profile(Mode.NORMAL, Set.of(Mode.NORMAL), Effect.NEUTRAL);
         public Profile {
             Objects.requireNonNull(selected);
-            statuses = Map.copyOf(statuses);
-            if (statuses.containsKey(Mode.STANDARD) || (selected != Mode.STANDARD && !statuses.containsKey(selected)))
+            Objects.requireNonNull(selectedEffect);
+            available = Set.copyOf(available);
+            if (!available.contains(Mode.NORMAL) || !available.contains(selected)
+                    || (selected == Mode.NORMAL && !selectedEffect.equals(Effect.NEUTRAL)))
                 throw new IllegalArgumentException("Invalid technique selection");
-            statuses.forEach((mode, status) -> {
-                if (!mode.track().equals(status.progress().id()) || status.progress().kind() != Track.Kind.TECHNIQUE)
-                    throw new IllegalArgumentException("Invalid technique progress");
-            });
         }
-        public Effect selectedEffect() { return selected == Mode.STANDARD ? Effect.NEUTRAL : statuses.get(selected).effect(); }
     }
 }

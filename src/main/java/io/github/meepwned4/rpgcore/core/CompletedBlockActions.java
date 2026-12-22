@@ -7,7 +7,7 @@ import java.util.function.LongPredicate;
 public final class CompletedBlockActions {
     public record Receipt(long position, UUID actor, String action, MiningTechniques.Mode technique) {
         public Receipt(long position, UUID actor, String action) {
-            this(position, actor, action, MiningTechniques.Mode.STANDARD);
+            this(position, actor, action, MiningTechniques.Mode.NORMAL);
         }
         public Receipt {
             Objects.requireNonNull(actor);

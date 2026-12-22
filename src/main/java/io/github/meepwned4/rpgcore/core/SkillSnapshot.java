@@ -19,6 +19,7 @@ public record SkillSnapshot(List<Entry> entries) {
     public static SkillSnapshot capture(ProgressionStore store, Rules rules, UUID actor) {
         Objects.requireNonNull(actor);
         return new SkillSnapshot(rules.tracks().values().stream()
+                .filter(track -> track.kind().visible())
                 .sorted(Comparator.comparing(Track::kind).thenComparing(Track::id))
                 .map(track -> entry(track, store.totalXp(actor, track.id()))).toList());
     }
@@ -34,7 +35,7 @@ public record SkillSnapshot(List<Entry> entries) {
         public Entry {
             Ids.require(id);
             Objects.requireNonNull(kind);
-            if (maxLevel < 2 || maxLevel > 1000 || level < 1 || level > maxLevel
+            if (!kind.visible() || maxLevel < 2 || maxLevel > 1000 || level < 1 || level > maxLevel
                     || totalXp < 0 || xpIntoLevel < 0 || xpIntoLevel > totalXp || xpToNext < 0
                     || xpIntoLevel > Long.MAX_VALUE - xpToNext
                     || (level == maxLevel ? xpIntoLevel != 0 || xpToNext != 0 : xpToNext == 0))

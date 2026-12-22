@@ -57,7 +57,7 @@ public final class RpgCoreApi {
     public static MiningTechniques.Mode miningTechniqueForTool(MinecraftServer server, UUID actor, String toolId) {
         Session s = session(server);
         return miningProgress(s, actor) != null && s.miningProficiency().configures(toolId)
-                ? s.techniques().active(s.rules(), s.selections().get(actor)) : MiningTechniques.Mode.STANDARD;
+                ? s.techniques().active(s.rules(), s.selections().get(actor)) : MiningTechniques.Mode.NORMAL;
     }
 
     public static MiningTechniques.Profile techniqueProfile(MinecraftServer server, UUID actor) {
@@ -77,7 +77,7 @@ public final class RpgCoreApi {
         return session.miningProficiency().profile(miningProgress(session, actor));
     }
 
-    /** Read-only snapshot: all currently configured tracks, including untrained ones. */
+    /** Read-only snapshot: all visible configured skills/attributes, including untrained ones. */
     public static SkillSnapshot skillSnapshot(MinecraftServer server, UUID actor) {
         Session session = session(server);
         return SkillSnapshot.capture(session.store(), session.rules(), actor);
@@ -102,7 +102,10 @@ public final class RpgCoreApi {
         // This is only post-commit presentation feedback, never an XP authority.
         var player = server.getPlayerList().getPlayer(actor);
         if (player != null && applied.values().stream().anyMatch(xp -> xp > 0)) {
-            SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
+            // Hidden practice is persisted, but never announced as XP or a level-up.
+            if (applied.entrySet().stream().anyMatch(e -> e.getValue() > 0
+                    && session.rules().track(e.getKey()).kind().visible()))
+                SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
             if ((beforeMining != null && applied.getOrDefault(MiningProficiency.TRACK, 0L) > 0
                     && miningProgress(session, actor).level() != beforeMining.level())
                     || applied.entrySet().stream().anyMatch(e -> e.getValue() > 0

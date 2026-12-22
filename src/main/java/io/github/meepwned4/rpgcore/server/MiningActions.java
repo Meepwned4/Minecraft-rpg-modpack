@@ -179,7 +179,7 @@ final class MiningActions {
                 event.getDrops().stream().anyMatch(drop -> drop.getItem().is(blockItem)));
         boolean excluded = OreProvenance.get(level).contains(event.getPos());
 
-        var technique = category.isSalvage() || !validTool ? MiningTechniques.Mode.STANDARD
+        var technique = category.isSalvage() || !validTool ? MiningTechniques.Mode.NORMAL
                 : RpgCoreApi.miningTechniqueForTool(level.getServer(), actor.getUUID(),
                         BuiltInRegistries.ITEM.getKey(event.getTool().getItem()).toString());
         pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
@@ -316,15 +316,6 @@ final class MiningActions {
             var player = context.getSource().getPlayerOrException();
             var profile = RpgCoreApi.techniqueProfile(context.getSource().getServer(), player.getUUID());
             player.sendSystemMessage(Component.literal("Active extraction: " + profile.selected().label()));
-            for (var mode : MiningTechniques.Mode.values()) {
-                var status = profile.statuses().get(mode);
-                if (status == null) continue;
-                var progress = status.progress();
-                player.sendSystemMessage(Component.literal(mode.label() + " Lv. " + progress.level()
-                        + " | " + progress.totalXp() + " XP | " + progress.xpToNext() + " XP to next"
-                        + " | Speed " + MiningProficiency.speedLabel(status.effect().speedBasisPoints())
-                        + " | Wear adjustment " + status.effect().wearLabel()));
-            }
             return 1;
         });
         for (var mode : MiningTechniques.Mode.values()) {
@@ -341,7 +332,9 @@ final class MiningActions {
         event.getDispatcher().register(Commands.literal("rpgskills").executes(context -> {
             var player = context.getSource().getPlayerOrException();
             var server = context.getSource().getServer();
-            for (var id : new TreeMap<>(RpgCoreApi.tracks(server)).keySet()) {
+            for (var entry : new TreeMap<>(RpgCoreApi.tracks(server)).entrySet()) {
+                if (!entry.getValue().kind().visible()) continue;
+                var id = entry.getKey();
                 var p = RpgCoreApi.progress(server, player.getUUID(), id);
                 String line = id + ": Level " + p.level() + " | " + p.totalXp() + " total XP | " + (p.xpToNext() == 0 ? "Mastered" : p.xpToNext() + " XP to next");
                 player.sendSystemMessage(Component.literal(line));

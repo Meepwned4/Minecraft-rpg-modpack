@@ -21,7 +21,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
-/** Read-only skill snapshots and server-to-client notices of committed XP. */
+/** Visible skill snapshots, committed XP notices, and server-validated extraction selection. */
 public final class SkillsNetwork {
     private static final Map<ServerPlayer, Long> LAST_REQUEST = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile Consumer<SkillSnapshot> clientReceiver = ignored -> {};
@@ -80,7 +80,7 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("6");
+        var registrar = event.registrar("7");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
@@ -197,26 +197,20 @@ public final class SkillsNetwork {
         public static final StreamCodec<RegistryFriendlyByteBuf, TechniqueProfile> CODEC = new StreamCodec<>() {
             @Override public TechniqueProfile decode(RegistryFriendlyByteBuf buf) {
                 var selected = MiningTechniques.Mode.fromWire(buf.readUnsignedByte());
-                int count = buf.readVarInt();
-                if (count < 0 || count > 3) throw new IllegalArgumentException("Invalid technique count");
-                var statuses = new java.util.EnumMap<MiningTechniques.Mode, MiningTechniques.Status>(MiningTechniques.Mode.class);
-                for (int i = 0; i < count; i++) {
-                    var mode = MiningTechniques.Mode.fromWire(buf.readUnsignedByte());
-                    var status = new MiningTechniques.Status(readEntry(buf),
-                            new MiningTechniques.Effect(buf.readVarInt(), buf.readVarInt()));
-                    if (statuses.putIfAbsent(mode, status) != null) throw new IllegalArgumentException("Duplicate technique");
-                }
-                return new TechniqueProfile(new MiningTechniques.Profile(selected, statuses));
+                int mask = buf.readUnsignedByte();
+                if ((mask & ~7) != 0) throw new IllegalArgumentException("Invalid available techniques");
+                var available = java.util.EnumSet.noneOf(MiningTechniques.Mode.class);
+                for (var mode : MiningTechniques.Mode.values()) if ((mask & (1 << mode.ordinal())) != 0) available.add(mode);
+                return new TechniqueProfile(new MiningTechniques.Profile(selected, available,
+                        new MiningTechniques.Effect(buf.readVarInt(), buf.readVarInt())));
             }
             @Override public void encode(RegistryFriendlyByteBuf buf, TechniqueProfile value) {
                 buf.writeByte(value.profile().selected().ordinal());
-                buf.writeVarInt(value.profile().statuses().size());
-                for (var e : value.profile().statuses().entrySet()) {
-                    buf.writeByte(e.getKey().ordinal());
-                    writeEntry(buf, e.getValue().progress());
-                    buf.writeVarInt(e.getValue().effect().speedBasisPoints());
-                    buf.writeVarInt(e.getValue().effect().wearAdjustment());
-                }
+                int mask = 0;
+                for (var mode : value.profile().available()) mask |= 1 << mode.ordinal();
+                buf.writeByte(mask);
+                buf.writeVarInt(value.profile().selectedEffect().speedBasisPoints());
+                buf.writeVarInt(value.profile().selectedEffect().wearAdjustment());
             }
         };
         @Override public Type<TechniqueProfile> type() { return TYPE; }
@@ -225,7 +219,7 @@ public final class SkillsNetwork {
     private static SkillSnapshot.Entry readEntry(RegistryFriendlyByteBuf buf) {
         String id = buf.readUtf(128);
         int kind = buf.readUnsignedByte();
-        if (kind >= Track.Kind.values().length) throw new IllegalArgumentException("Invalid track kind");
+        if (kind > 1) throw new IllegalArgumentException("Invalid track kind");
         return new SkillSnapshot.Entry(id, Track.Kind.values()[kind],
                 buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readVarLong(), buf.readVarLong());
     }

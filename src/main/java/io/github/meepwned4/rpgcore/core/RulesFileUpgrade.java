@@ -149,7 +149,7 @@ public final class RulesFileUpgrade {
         if (mining == null || mining.kind() != Track.Kind.SKILL) return false;
         var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
         for (var mode : MiningTechniques.Mode.values()) {
-            if (mode == MiningTechniques.Mode.STANDARD) continue;
+            if (mode == MiningTechniques.Mode.NORMAL) continue;
             Track track = old.tracks().get(mode.track());
             if (track != null && track.kind() != Track.Kind.TECHNIQUE) continue;
             if (track == null) {

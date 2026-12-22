@@ -16,8 +16,8 @@ Phase 2.3.5 keeps rows fixed throughout an active notification.
 Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchronized tooltips.
 Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement levels and a server diagnostic.
 Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-block harvests.
-Phase 2.4.4 adds selectable extraction techniques and independent practice-based mastery.
-The standalone engine suite passes 55/55. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.4 adds selectable extraction techniques; Phase 2.4.4a makes technique familiarity hidden and continuous instead of a separate skill.
+The standalone engine suite passes 57/57. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The new technique adapter, synchronization and UI still need real Minecraft verification.
 
@@ -58,7 +58,7 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha registers six example skills, six attributes, and three extraction techniques. Mining and
+The current alpha exposes six example skills and six attributes. Extraction styles are choices, not additional skills. Mining and
 Salvaging have actual harvest adapters; the remaining registered skills are
 placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
@@ -622,10 +622,11 @@ in the stock progression rules, so no XP migration is needed.
 - Soft tool familiarity penalties rather than skill-level equipment locks;
   provisional caps: 40% speed loss, 30% additional wear and 50% reduction
   **only to future secondary recovery**, never vanilla base drops.
-- Rapid, precision and selective extraction are available from level 1.
-  Independent technique proficiency improves through practice; general
-  Mining skill progresses alongside it and mastery milestones recognize
-  expertise. Techniques and milestones must not arbitrarily lock ordinary play.
+- Normal, Rapid and Precise extraction are available from level 1.
+  Rapid and Precise familiarity improves quietly through practice, without
+  levels, XP bars or milestone notifications. Normal follows ordinary Mining
+  proficiency. The general Mining skill remains visible. Precise consolidates
+  the previously separate quality-preserving and selective recovery purposes.
 - Regional geology and vein-specific profiles are deterministic by world
   seed and location. Inherent deposit quality is preserved through skilled
   extraction; later refining can improve it. Vanilla drops are preserved,
@@ -637,9 +638,9 @@ in the stock progression rules, so no XP migration is needed.
   artificially created materials all have a place.
 - Deposit-specific hazards are predictable and mitigated by preparation,
   tool choice, skill, knowledge and magic; routine stone mining stays simple.
-- Every legitimate completed harvest still grants base XP. Future discovery,
-  difficulty and actual technique-execution awards supplement it without
-  zeroing ordinary XP. Existing award values are unchanged in Phase 2.4.1.
+- Every legitimate completed harvest still grants base XP. Future discovery
+  and difficulty awards may supplement it without zeroing ordinary XP.
+  Technique practice stays hidden. Existing visible award values are unchanged.
 - A player and an NPC with the same skill and tool use the same calculation;
   real NPC task/harvest integration remains future work.
 
@@ -859,83 +860,88 @@ and wear; no new skill or permanent tool lock is introduced.
    and simulated remainder restoration; real Minecraft durability and
    item-data persistence need user verification.
 
-### Phase 2.4.4 — Selectable extraction techniques
+### Phase 2.4.4 / 2.4.4a — Extraction styles and hidden familiarity
 
-Available from Mining level 1, with separate practice-based proficiency rather
-than equipment locks. Open **K > Techniques** to select the active mode and see
-each technique's level, cumulative XP, XP to next, speed and wear modifiers.
-Standard is the neutral default and preserves the existing Mining behavior.
+Choose **Normal, Rapid or Precise** directly in **K > Mining**. All are available
+at Mining level 1 (subject to world configuration). The separate Techniques
+tab, technique skill levels, XP bars, XP notifications and public mastery
+readouts from 2.4.4 are removed. Mining and Endurance remain visible skills/
+attributes. /rpgskills and the skill network snapshot contain visible tracks
+only; the extraction packet carries only availability, selected style and
+effective modifiers for client prediction.
 
-| Technique | Speed relative to base familiarity (Lv. 1 → 100) | Extra-wear adjustment (percentage points) |
+| Style | Initial → practiced speed (relative to tool familiarity) | Extra-wear adjustment (percentage points) |
 |---|---:|---:|
-| Standard | 100% | 0 |
+| Normal | 100% | 0 |
 | Rapid | 110% → 130% | +10 → +5 |
-| Precision | 80% → 95% | -10 → -25 |
-| Selective | 90% → 100% | -5 → -10 |
+| Precise | 80% → 95% | -10 → -25 |
 
-These are provisional settings. Speed multipliers apply to the existing
-familiarity-adjusted speed; wear adjusts the current extra-attempt rate and
-clamps it to 0–30%, never reducing vanilla durability damage. The technique
-wear adjustment is independent of the proficiency-only maximum wear setting.
-The configured techniques apply to natural mining with a correctly matched
-pickaxe listed in the world's mining-proficiency rules. Unconfigured tools and
-manufactured-block salvaging retain their previous behavior. No quality,
-secondary recovery, vein searching, or extra vanilla loot is introduced here;
-those need the deposit/profile systems planned next.
+Provisional balance is configurable. Normal remains the neutral default, using
+the existing Mining proficiency. Rapid and Precise silently accumulate
+independent practice on legitimate completed natural harvests with a
+configured correctly matched pickaxe. The existing technique ledger entries
+are reused as internal practice counters for compatibility, but no level
+threshold is consulted for their effects. Familiarity interpolates smoothly
+with diminishing returns (square root of capped practice fraction); the
+old configured cumulative cap is only a saturation limit. Normal, manufactured
+salvage, unconfigured tools, invalid harvests, Creative-mode breaking and
+excluded survival-placed blocks do not add specialized practice. Creative-placed
+blocks later harvested legitimately in Survival still qualify. Existing
+Mining, Salvaging and Endurance XP is unchanged.
 
-Each eligible completed, non-Standard extraction grants the usual Mining and
-Endurance XP plus 4 XP for the active technique under default rules; the
-techniques each have their own level curve and cap. The original actor/drop/
-provenance/confirmed-removal checks are unchanged, and both awards are committed
-atomically from a single receipt. The mode is captured at completed harvest,
-not the start of an attempted break. Switching never grants XP; Standard,
-salvage, invalid harvests, placed survival blocks and Creative-mode breaking
-do not train extraction. Creative-placed blocks harvested legitimately in
-Survival still qualify. The HUD includes technique XP in the existing merged
-notification, maintaining row order.
+Speed multiplies the existing familiarity-adjusted speed. Wear adjusts the
+current extra-damage-attempt rate, clamped to 0–30%; it never reduces vanilla
+durability damage. The technique wear adjustment is independent of the
+proficiency-only maximum wear setting. Precise will eventually cover
+quality-preserving and selective secondary-material recovery; actual quality,
+secondary recovery and deposit profiles remain future work.
 
-The server validates selections by actor UUID, and the network accepts only
-a bounded mode ID (not XP or actor fields). The authoritative profile refreshes
-on login, sheet requests, mode changes and technique progression. Tooltips and
-the Mining tab show effective speed/wear; next familiarity improvement remains
-the base Mining value. Network protocol version 6 requires matching clients.
+Selections are server validated, and the network accepts only a bounded mode ID.
+Practice is committed with the ordinary XP award from the same confirmed
+harvest receipt. Switching style never awards practice. Client profiles refresh
+on login, sheet requests, selection and practice changes. The tooltips and
+Mining tab continue to report effective speed/wear without revealing hidden
+practice, levels or progress. Network protocol version 7 requires matching
+client and server builds.
 
 World-local configuration/persistence:
-- `rpg_core/progression.rules`: technique tracks and XP actions; existing worlds
-  add missing stock definitions with a `progression.rules.pre-mining-techniques.bak`
-  backup. Preserve the phase marker if disabling a technique. All existing XP
-  stays in the existing unchanged `progression.dat` ledger.
-- `rpg_core/mining-techniques.rules`: novice/master speed and wear endpoints in
-  basis points, interpolated by the technique's configured level cap. Delete a
-  technique directive to disable that mode (an unavailable saved mode falls back
-  to Standard). Restart after edits.
-- `rpg_core/mining-techniques.dat`: sparse, world-local UUID selections, saved
-  atomically with normal world saves; no file needed for Standard-only worlds.
+- `rpg_core/progression.rules`: existing technique records (Rapid and internal
+  Precision keys) serve only as bounded, hidden practice storage. The existing
+  migration adds missing definitions to older worlds and respects the phase
+  marker when disabling a technique. No progression ledger rewrite is needed.
+- `rpg_core/mining-techniques.rules`: novice/practiced speed and wear endpoints in
+  basis points. Delete a directive to disable that style. Existing
+  `technique precision ...` directives are supported; obsolete Selective
+  directives are parsed and ignored. Fresh configs use `precise`.
+- `rpg_core/mining-techniques.dat`: sparse world-local UUID selections.
+  Earlier Precision and Selective selections become Precise. Existing Selective
+  practice remains in the original ledger and contributes to Precise familiarity,
+  capped together with the Precision record. No prior XP is discarded.
 
-#### Phase 2.4.4 acceptance test
+#### Phase 2.4.4a acceptance test
 
-1. Build and launch, open K > Techniques. Confirm all three independent tracks
-   and Standard selected on first use. Select Rapid; verify the acknowledged
-   mode, then check the Mining tab and a wooden pickaxe tooltip: approximately
-   110% natural mining speed and +10% extra wear at technique level 1.
-2. Mine exactly 10 fresh natural or Creative-placed stone blocks in Survival
-   with a fresh wooden pickaxe. Expect +40 Mining XP, +10 Endurance XP, +40 Rapid
-   XP, Rapid Lv. 2 from a fresh track, no Precision/Selective XP. Verify the
-   notification remains a single panel. At this level, the rapid wear rate is
-   about 10%; exactly ten normal hits at constant 10% cost 11 durability points.
-3. Select Precision; verify the tooltip/readout changes, mine more fresh stone,
-   verify only Precision gains technique XP, and repeat for Selective.
-4. Mine manufactured masonry using any technique: existing Mining/Salvaging/
-   Endurance distribution is unchanged, no technique XP. Confirm Standard
-   grants the original XP/speed/wear only.
-5. Save/reload and verify both selected mode and all technique XP persist.
-   `/rpgtechnique` reports mastery and current selection; optional subcommands
-   `standard`, `rapid`, `precision`, `selective` choose a technique.
-   `/rpgmining` reports effective tool speed, wear and held durability. Test
-   a dedicated server using matching client/server versions when available.
-6. Standalone tests cover bounds, independent mastery, unchanged base awards,
-   invalid/duplicate receipts, actor parity, selection persistence and migration.
-   Full NeoForge compilation and actual gameplay/UI/network behavior are pending.
+1. Build/launch and open K > Mining. Confirm Normal, Rapid and Precise are
+   selectable, with no separate Techniques tab or mastery cards. On a fresh
+   Rapid track a familiar wooden pickaxe initially shows 110% speed and +10%
+   extra wear. Existing worlds may already have hidden practice.
+2. Mine ten legitimate stone blocks in Survival with Rapid. Confirm the
+   ordinary +40 Mining XP and +10 Endurance XP (subject to existing caps).
+   No Rapid XP row or technique level-up should appear. Effective speed/wear
+   can improve in small increments as practice accumulates; no skill-level
+   threshold is needed.
+3. Select Precise; check that effective speed and wear change. Mine more
+   eligible stone; no new skill row should appear. Return to Normal and verify
+   the earlier base Mining proficiency and ordinary XP behavior.
+4. Salvage a manufactured block and verify the existing XP distribution.
+   /rpgskills lists only real skills and attributes; /rpgtechnique lists the
+   selected mode, not any mastery values. /rpgmining reports effective tool
+   speed, wear and held durability. Save/reload to verify the selection and
+   effects persist. Earlier Precision/Selective selections should load as
+   Precise.
+5. Standalone tests verify continuous practice, isolation, hidden notifications
+   and snapshots, actor parity, eligibility, old selection/ledger compatibility,
+   persistence and disabled modes. Full NeoForge compilation and in-game
+   verification remain pending in the agent environment.
 
 ## Build and test
 
@@ -1041,7 +1047,7 @@ worlds or ledgers.
 | Phase 2.4.1 mining speed proficiency | 39/39 standalone tests passed, including all six prior tiers, configurable soft penalties, monotonic mastery, custom caps, invalid rules, immutable prediction profiles and player/NPC UUID parity. Gradle distribution download blocked by network; full NeoForge compile and in-game checks pending. Wear and recovery remain deferred. |
 | Phase 2.4.2 Mining visibility | 42/42 standalone tests passed; exact next-improvement prediction, custom rounding, XP-driven level change, stable tool order and unchanged previous speed calculations. Full Gradle build blocked at distribution download; UI and synchronization not verified in Minecraft yet. |
 | Phase 2.4.3 extra wear | 48/48 standalone tests passed, including all previous speed/XP tests, bounded wear rates, independent settings, deterministic accumulation, exact stack/actor/block receipts and duplicate prevention. User confirmed the extra-wear milestone in-game; exact individual acceptance cases were not separately reported. Gradle download blocked in the agent environment. |
-| Phase 2.4.4 extraction techniques | 55/55 standalone tests passed; default mastery curves, linked atomic awards, actor parity, receipt selection, disabled modes, migration and persistence. Gradle wrapper distribution download blocked; real client compilation, UI, synchronization and gameplay pending. |
+| Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. Gradle wrapper distribution download blocked; real client compilation, UI, synchronization and gameplay pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1052,7 +1058,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4 extraction techniques; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |
