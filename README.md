@@ -17,9 +17,10 @@ Phase 2.4.1 adds configurable soft pickaxe speed penalties and server-synchroniz
 Phase 2.4.2 adds a Mining proficiency tab, clearer tooltips, next-improvement levels and a server diagnostic.
 Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-block harvests.
 Phase 2.4.4 adds selectable extraction techniques; Phase 2.4.4a makes technique familiarity hidden and continuous instead of a separate skill.
-The standalone engine suite passes 57/57. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.5 adds deterministic, server-side geological deposit profiles.
+The standalone engine suite passes 65/65. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The new technique adapter, synchronization and UI still need real Minecraft verification.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The new geology adapter and debug inspection still need real Minecraft verification.
 
 ## Approved design baseline (v0.1)
 
@@ -627,8 +628,9 @@ in the stock progression rules, so no XP migration is needed.
   levels, XP bars or milestone notifications. Normal follows ordinary Mining
   proficiency. The general Mining skill remains visible. Precise consolidates
   the previously separate quality-preserving and selective recovery purposes.
-- Regional geology and vein-specific profiles are deterministic by world
-  seed and location. Inherent deposit quality is preserved through skilled
+- Regional geology and deposit-pocket profiles are deterministic by world
+  seed and location. The initial version groups ore into spatial pockets rather
+  than scanning connected vanilla veins. Inherent deposit quality is preserved through skilled
   extraction; later refining can improve it. Vanilla drops are preserved,
   with composition-determined, skill-dependent secondary recovery.
 - Preserve vanilla tool recipes and add specialized modular equipment and
@@ -893,8 +895,9 @@ Speed multiplies the existing familiarity-adjusted speed. Wear adjusts the
 current extra-damage-attempt rate, clamped to 0–30%; it never reduces vanilla
 durability damage. The technique wear adjustment is independent of the
 proficiency-only maximum wear setting. Precise will eventually cover
-quality-preserving and selective secondary-material recovery; actual quality,
-secondary recovery and deposit profiles remain future work.
+quality-preserving and selective secondary-material recovery; deposit profiles
+are introduced in Phase 2.4.5 below, while quality preservation and secondary
+recovery remain future work.
 
 Selections are server validated, and the network accepts only a bounded mode ID.
 Practice is committed with the ordinary XP award from the same confirmed
@@ -942,6 +945,114 @@ World-local configuration/persistence:
    and snapshots, actor parity, eligibility, old selection/ledger compatibility,
    persistence and disabled modes. Full NeoForge compilation and in-game
    verification remain pending in the agent environment.
+
+### Phase 2.4.5 — Deterministic geological deposit profiles
+
+The user confirmed Phase 2.4.4a extraction styles before this milestone.
+Geology is now a read-only, server-side foundation, separate from skill
+progression. The same world seed, dimension, coordinates, block family and
+geology rules always produce the same profile. Mining order, player/NPC identity,
+tool, Fortune, extraction style, skill level, time and reloads cannot reroll a
+deposit. Players will eventually learn these properties through Prospecting,
+rather than seeing raw geological values in their ordinary skill menu.
+
+The version-1 model maps 25 vanilla ore, rich ore and crystal block types to
+11 primary material families: coal, copper, iron, gold, redstone, lapis, diamond,
+emerald, quartz, ancient alloy (ancient debris), and amethyst. Regular stone,
+deepslate and rich variants of a mapped ore share one material family.
+Amethyst blocks and mature clusters share the amethyst family. Generic natural
+rock is not a deposit by default; manufactured salvage is never a deposit
+even if a custom mapping attempts it. Ordinary Mining/Salvaging/Endurance XP,
+durability, extraction speed, tags and vanilla drops are unchanged.
+
+Each profile contains:
+- **Pocket identity:** dimension, primary material and three spatial cell
+  coordinates. Sites are seeded and slightly jittered, and the nearest site
+  defines one stable coherent pocket. Neighboring ore blocks in the same
+  pocket and family share every profile property.
+- **Region:** wider three-dimensional geology shared across pockets and
+  material families; initial spacing is 16 blocks for pockets and 128 blocks
+  for regions. Default overworld depth contributes to purity, based on the
+  pocket's center (not each block's height).
+- **Purity:** primary mineral content as a fraction of the deposit profile.
+- **Secondary composition:** a deterministic presence and amount for each
+  configured companion mineral; the remainder is other material. Composition
+  always totals 100%. These are abstract material descriptors, not extra
+  registered items, ore counts, actual geological measurements or loot rolls.
+- **Stability** and **magical affinity:** independent bounded properties that
+  will later influence hazards and magical material behavior.
+
+This does not replace vanilla world generation, traverse connected veins,
+store data per block, scan chunks, or change the map. Two adjacent ore blocks
+may lie on opposite pocket boundaries; the entire vanilla vein is not
+guaranteed to have a single identity. The bounded nearest-site lookup is
+performed only when queried, with no background tick work. A pinned test
+fixture guards the version-1 seed/hash algorithm against accidental changes.
+
+The server-side `RpgCoreApi.depositProfile(ServerLevel, BlockPos)` reads only
+loaded, eligible mapped blocks using the existing category and provenance
+checks. It accepts no client seed, claims or XP. Survival-placed and
+piston-excluded training blocks are rejected; Creative-placed blocks remain
+eligible for controlled testing and existing harvest behavior. The legacy
+provenance model does not prove world-generation origin (including pre-mod
+placements or external block editing), so the location profile is not a
+guarantee of original natural generation. Future recovery must handle
+renewable blocks and other exploit paths explicitly.
+
+**Development diagnostic:** with operator/cheat permissions, look at an
+exposed ore or crystal and run `/rpgdeposit`, or use `/rpgdeposit <x> <y> <z>`
+for a loaded block in the command's dimension. It prints the material, pocket,
+region, purity, stability, affinity, secondaries and remaining composition.
+Ordinary players cannot invoke the command. This is not the future
+Prospecting ability, and the raw profile is not synchronized to clients.
+
+#### World rules and compatibility
+
+On first startup the bundled `rpg_geology.rules` is copied to
+`<world>/rpg_core/geology.rules`. Existing files are never overwritten.
+Version 1 supports:
+- `scale <pocket spacing> <region size>` (blocks; bounded, region divisible by spacing).
+- `depth <dimension> <reference Y> <span>` (optional dimension-local depth influence).
+- `material <primary ID> <purity min max> <stability min max> <affinity min max>`.
+- `blocks <primary ID> <block ID> ...` (one mapping per block).
+- `secondary <primary ID> <material ID> <presence> <content min max>`.
+
+Properties, presence and composition use integer basis points (0–10000).
+Presence is fixed for a deposit, not rolled on mining. Invalid ranges,
+duplicates, unresolved primary IDs and compositions that could exceed 100%
+are rejected. Values are provisional fantasy-game balance, not measured
+ore chemistry. An empty version-1 file disables all geological profiles.
+Rules are fixed for the session. Editing the file changes subsequently
+computed profiles, including existing terrain; keep world configurations
+stable when future material persistence matters. No save-data format or
+network protocol version changes are required for this milestone.
+
+#### Phase 2.4.5 acceptance test
+
+1. Update/build and enter the existing test world. Confirm the startup log
+   contains `RPG_CORE_GEOLOGY` and 25 mapped blocks. In a cheats-enabled world,
+   aim at iron ore and run `/rpgdeposit`. Note the pocket and percentages.
+2. Query the same ore several times, switch extraction modes, leave and
+   reload the world, and inspect the same coordinate. Profile and contents
+   should be identical. Compare nearby iron/deepslate iron within one pocket;
+   their properties should agree. Inspect another pocket well away, or use
+   Creative to place test ores at distant coordinates. Different pockets
+   should have different profiles, though individual values may coincide.
+3. Inspect copper, diamond, redstone, Nether gold, ancient debris and amethyst
+   to verify their family mapping. An ordinary stone block, manufactured
+   masonry, and a tracked Survival-placed ore must produce no eligible profile.
+4. Mine normally; standard drops, skill XP and hidden technique practice remain
+   unchanged. Raw profile inspection should not itself award XP.
+5. Standalone tests verify coverage, same-pocket equality, deterministic reload,
+   a fixed seed fixture, bounded/immutable composition, seed/dimension isolation,
+   coordinate boundaries, config validation, depth influence and eligibility.
+   Minecraft compilation/command execution need an in-game test; Gradle download
+   remains blocked in the agent environment.
+
+**Next:** material quality preservation and secondary recovery. Quality metadata,
+refining, new materials, deposit-specific hazards and player-facing
+Prospecting are intentionally separate later phases; no new item drops
+were added here.
 
 ## Build and test
 
@@ -1047,7 +1158,8 @@ worlds or ledgers.
 | Phase 2.4.1 mining speed proficiency | 39/39 standalone tests passed, including all six prior tiers, configurable soft penalties, monotonic mastery, custom caps, invalid rules, immutable prediction profiles and player/NPC UUID parity. Gradle distribution download blocked by network; full NeoForge compile and in-game checks pending. Wear and recovery remain deferred. |
 | Phase 2.4.2 Mining visibility | 42/42 standalone tests passed; exact next-improvement prediction, custom rounding, XP-driven level change, stable tool order and unchanged previous speed calculations. Full Gradle build blocked at distribution download; UI and synchronization not verified in Minecraft yet. |
 | Phase 2.4.3 extra wear | 48/48 standalone tests passed, including all previous speed/XP tests, bounded wear rates, independent settings, deterministic accumulation, exact stack/actor/block receipts and duplicate prevention. User confirmed the extra-wear milestone in-game; exact individual acceptance cases were not separately reported. Gradle download blocked in the agent environment. |
-| Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. Gradle wrapper distribution download blocked; real client compilation, UI, synchronization and gameplay pending. |
+| Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. User confirmed extraction styles in-game; individual acceptance cases not separately reported. |
+| Phase 2.4.5 geology | 65/65 standalone tests passed; deterministic seed fixture, 25 mapped blocks, family and dimension identity, bounded composition, stable pocket queries, configuration/eligibility/depth and immutability. Gradle wrapper download blocked; real client build and diagnostic verification pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1058,7 +1170,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5 deterministic geological deposits; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

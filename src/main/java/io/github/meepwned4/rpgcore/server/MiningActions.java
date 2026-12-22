@@ -7,6 +7,11 @@ import io.github.meepwned4.rpgcore.core.MiningWear;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
@@ -187,7 +192,7 @@ final class MiningActions {
                 true, validTool, producedResource, excluded);
     }
 
-    private static MiningCategory categoryOf(BlockState state) {
+    static MiningCategory categoryOf(BlockState state) {
         return MiningCategory.classify(category -> state.is(TRAINING_TAGS.get(category)));
     }
 
@@ -276,7 +281,57 @@ final class MiningActions {
         }
     }
 
+    /** Development-only inspection; normal players must later discover geology through Prospecting. */
+    private static int inspectDeposit(CommandSourceStack source, BlockPos pos) {
+        ServerLevel level = source.getLevel();
+        if (!RpgCoreApi.isReady(level.getServer()) || !level.hasChunkAt(pos)) {
+            source.sendFailure(Component.literal("No loaded RPG deposit at that position."));
+            return 0;
+        }
+        var result = RpgCoreApi.depositProfile(level, pos);
+        if (result.isEmpty()) {
+            source.sendFailure(Component.literal("No eligible geological deposit here."));
+            return 0;
+        }
+        var profile = result.get();
+        var key = profile.key();
+        String header = key.material() + " | Pocket " + key.cellX() + ", " + key.cellY() + ", " + key.cellZ()
+                + " | Region " + profile.regionX() + ", " + profile.regionY() + ", " + profile.regionZ();
+        String properties = "Purity " + MiningProficiency.speedLabel(profile.purity())
+                + " | Stability " + MiningProficiency.speedLabel(profile.stability())
+                + " | Magical affinity " + MiningProficiency.speedLabel(profile.magicalAffinity());
+        String secondaries = profile.secondary().isEmpty() ? "None"
+                : String.join(", ", profile.secondary().entrySet().stream()
+                .map(e -> e.getKey() + " " + MiningProficiency.speedLabel(e.getValue())).toList());
+        String composition = "Secondary minerals: " + secondaries + " | Other material: "
+                + MiningProficiency.speedLabel(profile.gangue());
+        for (String line : java.util.List.of(header, properties, composition)) {
+            source.sendSuccess(() -> Component.literal(line), false);
+            System.out.println("RPG_CORE_DEPOSIT " + line);
+        }
+        return 1;
+    }
+
     private void onCommands(RegisterCommandsEvent event) {
+        // Raw geology is an operator diagnostic, not a Prospecting ability or XP endpoint.
+        event.getDispatcher().register(Commands.literal("rpgdeposit")
+                .requires(source -> source.hasPermission(2))
+                .executes(context -> {
+                    var source = context.getSource();
+                    var player = source.getPlayerOrException();
+                    var eye = player.getEyePosition();
+                    BlockHitResult hit = source.getLevel().clip(new ClipContext(eye,
+                            eye.add(player.getLookAngle().scale(6.0)), ClipContext.Block.OUTLINE,
+                            ClipContext.Fluid.NONE, player));
+                    if (hit.getType() != HitResult.Type.BLOCK) {
+                        source.sendFailure(Component.literal("Look at an exposed ore or crystal within 6 blocks."));
+                        return 0;
+                    }
+                    return inspectDeposit(source, hit.getBlockPos());
+                })
+                .then(Commands.argument("pos", BlockPosArgument.blockPos())
+                        .executes(context -> inspectDeposit(context.getSource(),
+                                BlockPosArgument.getBlockPos(context, "pos")))));
         // Read-only; no arbitrary XP command, no permission bypass.
         event.getDispatcher().register(Commands.literal("rpgmining").executes(context -> {
             var player = context.getSource().getPlayerOrException();
