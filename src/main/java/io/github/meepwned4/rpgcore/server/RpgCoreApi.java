@@ -3,6 +3,9 @@ package io.github.meepwned4.rpgcore.server;
 import io.github.meepwned4.rpgcore.core.*;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.LevelResource;
 
 import java.io.*;
@@ -77,6 +80,22 @@ public final class RpgCoreApi {
         return session.miningProficiency().profile(miningProgress(session, actor));
     }
 
+    /**
+     * Trusted server-side geological query for a currently loaded block.
+     * No chunk loading, awards, actor state, item mutation, or client response.
+     */
+    public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
+        Session s = session(level.getServer());
+        if (!level.hasChunkAt(pos)) return Optional.empty();
+        var state = level.getBlockState(pos);
+        var category = MiningActions.categoryOf(state);
+        if (category == null || category.isSalvage()) return Optional.empty();
+        String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+        if (!s.geology().mappedBlocks().contains(blockId)) return Optional.empty();
+        return s.geology().resolve(level.getSeed(), level.dimension().location().toString(),
+                pos.getX(), pos.getY(), pos.getZ(), blockId, category, OreProvenance.get(level).contains(pos));
+    }
+
     /** Read-only snapshot: all visible configured skills/attributes, including untrained ones. */
     public static SkillSnapshot skillSnapshot(MinecraftServer server, UUID actor) {
         Session session = session(server);
@@ -124,6 +143,7 @@ public final class RpgCoreApi {
         Path data = directory.resolve("progression.dat");
         Path miningConfig = directory.resolve("mining-proficiency.rules");
         Path techniqueConfig = directory.resolve("mining-techniques.rules");
+        Path geologyConfig = directory.resolve("geology.rules");
         Path techniqueData = directory.resolve("mining-techniques.dat");
         try {
             Files.createDirectories(directory);
@@ -181,8 +201,20 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(techniqueConfig, StandardCharsets.UTF_8)) {
                 techniques = MiningTechniques.parse(reader);
             }
+            if (Files.notExists(geologyConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_geology.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled geology rules");
+                    Files.copy(defaults, geologyConfig);
+                }
+            }
+            Geology geology;
+            try (Reader reader = Files.newBufferedReader(geologyConfig, StandardCharsets.UTF_8)) {
+                geology = Geology.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology));
+            System.out.println("RPG_CORE_GEOLOGY file=" + geologyConfig.toAbsolutePath()
+                    + " mappedBlocks=" + geology.mappedBlocks().size());
             System.out.println("RPG_CORE_MINING_TECHNIQUES file=" + techniqueConfig.toAbsolutePath());
             System.out.println("RPG_CORE_MINING_PROFICIENCY file=" + miningConfig.toAbsolutePath());
             System.out.println("RPG_CORE_RULES file=" + config.toAbsolutePath());
@@ -236,5 +268,5 @@ public final class RpgCoreApi {
     }
 
     private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
-                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile) {}
+                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology) {}
 }

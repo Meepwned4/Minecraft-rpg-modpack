@@ -10,6 +10,8 @@ public final class CoreTests {
     private static Rules rules;
     private static MiningProficiency proficiency;
     private static MiningTechniques techniques;
+    private static Geology geology;
+    private static String geologyDefaults;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
@@ -25,6 +27,8 @@ public final class CoreTests {
         try (var reader = Files.newBufferedReader(defaultRules.resolveSibling("rpg_mining_techniques.rules"))) {
             techniques = MiningTechniques.parse(reader);
         }
+        geologyDefaults = Files.readString(defaultRules.resolveSibling("rpg_geology.rules"));
+        geology = Geology.parse(new StringReader(geologyDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -83,7 +87,15 @@ public final class CoreTests {
         test("invalid technique data and intentionally disabled modes", CoreTests::techniqueInvalid);
         test("hidden practice never appears in snapshots or award notifications", CoreTests::hiddenPracticePresentation);
         test("old technique selections and Selective practice carry forward", CoreTests::legacyTechniquePractice);
-        System.out.println("PASS: " + passed + "/57 RPG Core tests");
+        test("geology covers ore, rich ore and crystal families", () -> geologyCoverage(defaultRules.getParent()));
+        test("deposit identity, variants, order independence and deterministic reload", CoreTests::geologyDeterminism);
+        test("geology isolates seeds, dimensions, material families and spatial pockets", CoreTests::geologyIsolation);
+        test("composition remains bounded and secondary presence is deposit-specific", CoreTests::geologyComposition);
+        test("configurable depth influence, regional pockets and pure reads", CoreTests::geologyDepth);
+        test("geology excludes salvage, unmapped and provenance-excluded blocks", CoreTests::geologyEligibility);
+        test("malformed geology definitions fail without partial acceptance", CoreTests::geologyInvalid);
+        test("deposit profiles are immutable, bounded and support extreme coordinates", CoreTests::geologyBounds);
+        System.out.println("PASS: " + passed + "/65 RPG Core tests");
     }
 
     private static void curve() {
@@ -1411,6 +1423,167 @@ public final class CoreTests {
             loaded.save(file);
             equal(precise, TechniqueSelections.load(file).get(actor));
         } finally { Files.deleteIfExists(file); Files.deleteIfExists(dir); }
+    }
+
+    private static final String OVERWORLD = "minecraft:overworld", IRON_ORE = "minecraft:iron_ore";
+    private static Geology.Profile deposit(Geology g, long seed, String dimension, int x, int y, int z,
+                                           String block, MiningCategory category) {
+        return g.resolve(seed, dimension, x, y, z, block, category, false).orElseThrow();
+    }
+
+    private static void geologyCoverage(Path resources) throws IOException {
+        var categories = Map.of("training_ores", MiningCategory.ORE, "training_rich_ores", MiningCategory.RICH_ORE,
+                "training_self_drop_ores", MiningCategory.SELF_DROP_ORE, "training_crystals", MiningCategory.CRYSTAL);
+        var expected = new HashSet<String>();
+        for (var e : categories.entrySet()) {
+            String json = Files.readString(resources.resolve("data/rpg_core/tags/block/" + e.getKey() + ".json"));
+            var matcher = java.util.regex.Pattern.compile("\"(minecraft:[a-z0-9_]+)\"").matcher(json);
+            while (matcher.find()) {
+                String id = matcher.group(1);
+                expected.add(id);
+                equal(true, geology.resolve(4, OVERWORLD, 5, -1, 9, id, e.getValue(), false).isPresent());
+            }
+        }
+        expected.add("minecraft:amethyst_block");
+        equal(expected, geology.mappedBlocks());
+        equal(25, geology.mappedBlocks().size());
+        equal("rpg_core:amethyst", deposit(geology, 4, OVERWORLD, 5, -1, 9,
+                "minecraft:amethyst_block", MiningCategory.ROCK).key().material());
+    }
+
+    private static void geologyDeterminism() throws Exception {
+        var p = deposit(geology, 8675309L, OVERWORLD, -24, -32, 7, IRON_ORE, MiningCategory.ORE);
+        // A value-based profile is identical regardless of tool, actor, query order, and host variant.
+        equal(p, deposit(geology, 8675309L, OVERWORLD, -24, -32, 7, "minecraft:deepslate_iron_ore", MiningCategory.ORE));
+        equal(p, deposit(geology, 8675309L, OVERWORLD, -24, -32, 7, "minecraft:raw_iron_block", MiningCategory.RICH_ORE));
+        var byPocket = new HashMap<Geology.DepositKey, Geology.Profile>();
+        for (int x = -32; x <= 32; x++) {
+            var current = deposit(geology, 8675309L, OVERWORLD, x, -32, 7, IRON_ORE, MiningCategory.ORE);
+            var earlier = byPocket.putIfAbsent(current.key(), current);
+            if (earlier != null) equal(earlier, current);
+        }
+        if (byPocket.size() < 2 || byPocket.size() > 10) throw new AssertionError("Expected coherent pockets");
+        var reloaded = Geology.parse(new StringReader(geologyDefaults));
+        equal(p, deposit(reloaded, 8675309L, OVERWORLD, -24, -32, 7, IRON_ORE, MiningCategory.ORE));
+        for (int x = 32; x >= -32; x--) {
+            var current = deposit(reloaded, 8675309L, OVERWORLD, x, -32, 7, IRON_ORE, MiningCategory.ORE);
+            equal(byPocket.get(current.key()), current);
+        }
+        // Pin the version-1 algorithm so future refactoring cannot silently alter existing worlds.
+        equal(new Geology.Profile(new Geology.DepositKey(OVERWORLD, "rpg_core:iron", -2, -2, 0),
+                -1, -1, 0, 4895, 7136, 1025, Map.of("rpg_core:sulfur", 182)), p);
+    }
+
+    private static void geologyIsolation() {
+        var p = deposit(geology, 8, OVERWORLD, 12, -10, 12, IRON_ORE, MiningCategory.ORE);
+        var seedOther = deposit(geology, 9, OVERWORLD, 12, -10, 12, IRON_ORE, MiningCategory.ORE);
+        equal(false, p.equals(seedOther));
+        var nether = deposit(geology, 8, "minecraft:the_nether", 12, -10, 12, IRON_ORE, MiningCategory.ORE);
+        equal(false, p.key().equals(nether.key()));
+        var copper = deposit(geology, 8, OVERWORLD, 12, -10, 12, "minecraft:copper_ore", MiningCategory.ORE);
+        equal(false, p.key().equals(copper.key()));
+        equal(p.regionX(), copper.regionX());
+        equal(p.regionY(), copper.regionY());
+        equal(p.regionZ(), copper.regionZ());
+        var far = deposit(geology, 8, OVERWORLD, 520, -10, 12, IRON_ORE, MiningCategory.ORE);
+        equal(false, p.key().equals(far.key()));
+        equal(false, p.regionX() == far.regionX());
+        equal(false, p.purity() == far.purity() && p.stability() == far.stability());
+    }
+
+    private static void geologyComposition() {
+        var found = new HashSet<String>();
+        var absent = new HashSet<String>();
+        for (String block : geology.mappedBlocks()) {
+            for (int i = 0; i < 100; i++) {
+                var p = deposit(geology, 123456, OVERWORLD, i * 19 - 1500, i % 96 - 64, -400, block, MiningCategory.ORE);
+                int secondary = p.secondary().values().stream().mapToInt(Integer::intValue).sum();
+                equal(Geology.SCALE, p.purity() + p.gangue() + secondary);
+                if (p.purity() < 1 || p.gangue() < 0 || p.stability() < 0 || p.stability() > Geology.SCALE
+                        || p.magicalAffinity() < 0 || p.magicalAffinity() > Geology.SCALE)
+                    throw new AssertionError("Invalid geology bounds");
+                if (p.secondary().containsKey(p.key().material())) throw new AssertionError("Primary is not secondary");
+                if (p.secondary().isEmpty()) absent.add(p.key().material());
+                else found.add(p.key().material());
+                equal(p, deposit(geology, 123456, OVERWORLD, i * 19 - 1500, i % 96 - 64, -400, block, MiningCategory.ORE));
+            }
+        }
+        equal(11, found.size());
+        equal(11, absent.size());
+    }
+
+    private static void geologyDepth() throws Exception {
+        String config = """
+                version 1
+                scale 16 128
+                material test:ore 1000 7000 6000 6000 0 0
+                blocks test:ore test:ore_block
+                secondary test:ore test:always 10000 1000 1000
+                secondary test:ore test:never 0 1000 1000
+                """;
+        var deep = Geology.parse(new StringReader(config + "depth minecraft:overworld 1000 1\n"));
+        var shallow = Geology.parse(new StringReader(config + "depth minecraft:overworld -1000 1\n"));
+        var a = deposit(deep, 1, OVERWORLD, -40, 12, -8, "test:ore_block", MiningCategory.ORE);
+        var b = deposit(shallow, 1, OVERWORLD, -40, 12, -8, "test:ore_block", MiningCategory.ORE);
+        equal(a.key(), b.key());
+        equal(1200, a.purity() - b.purity());
+        equal(6000, a.stability());
+        equal(0, a.magicalAffinity());
+        equal(Map.of("test:always", 1000), a.secondary());
+        // Geology is independent of skill/actor progression, and rules can omit all deposits.
+        var store = new ProgressionStore();
+        store.markSaved();
+        equal(a, deposit(deep, 1, OVERWORLD, -40, 12, -8, "test:ore_block", MiningCategory.ORE));
+        equal(false, store.isDirty());
+        equal(Set.of(), Geology.parse(new StringReader("version 1")).mappedBlocks());
+    }
+
+    private static void geologyEligibility() {
+        equal(Optional.empty(), geology.resolve(7, OVERWORLD, 0, 0, 0, IRON_ORE, MiningCategory.ORE, true));
+        equal(Optional.empty(), geology.resolve(7, OVERWORLD, 0, 0, 0, IRON_ORE, MiningCategory.SALVAGE_MASONRY, false));
+        equal(Optional.empty(), geology.resolve(7, OVERWORLD, 0, 0, 0, IRON_ORE, null, false));
+        equal(Optional.empty(), geology.resolve(7, OVERWORLD, 0, 0, 0, "minecraft:stone", MiningCategory.ROCK, false));
+        equal(Optional.empty(), geology.resolve(7, OVERWORLD, 0, 0, 0, "minecraft:iron_block", MiningCategory.SALVAGE_MASONRY, false));
+        equal(true, geology.resolve(7, OVERWORLD, 0, 0, 0, IRON_ORE, MiningCategory.ORE, false).isPresent());
+    }
+
+    private static void geologyInvalid() throws Exception {
+        String base = "version 1\nmaterial test:iron 100 8000 100 9000 0 10000\nblocks test:iron test:ore\n";
+        for (String invalid : List.of(
+                "", "version 2", "version 1\nscale 7 128", "version 1\nscale 16 127",
+                base + "scale 16 128\nscale 16 128", base + "depth minecraft:overworld 64 0",
+                base + "depth minecraft:overworld 64 4\ndepth minecraft:overworld 64 4",
+                base + "material test:iron 100 8000 100 9000 0 10000",
+                base + "material test:other 0 8000 100 9000 0 10000",
+                base + "material test:other 100 8000 9000 100 0 10000",
+                base + "blocks test:iron test:ore",
+                base + "blocks test:unknown test:other",
+                base + "secondary test:iron test:iron 10000 1 2",
+                base + "secondary test:iron test:other 10001 1 2",
+                base + "secondary test:iron test:other 10000 1 2001",
+                base + "secondary test:unknown test:other 10000 1 2",
+                base + "secondary test:iron test:other 10000 1 2\nsecondary test:iron test:other 10000 1 2",
+                base + "unknown foo")) {
+            expect(IOException.class, () -> Geology.parse(new StringReader(invalid)));
+        }
+    }
+
+    private static void geologyBounds() throws Exception {
+        for (int x : List.of(Integer.MIN_VALUE, -30_000_000, -1, 0, 30_000_000, Integer.MAX_VALUE)) {
+            var p = deposit(geology, Long.MIN_VALUE, OVERWORLD, x, x, x, IRON_ORE, MiningCategory.ORE);
+            equal(p, deposit(geology, Long.MIN_VALUE, OVERWORLD, x, x, x, IRON_ORE, MiningCategory.ORE));
+        }
+        var p = deposit(geology, 17, OVERWORLD, -1, 0, -1, IRON_ORE, MiningCategory.ORE);
+        expect(UnsupportedOperationException.class, () -> p.secondary().put("test:fake", 1));
+        expect(UnsupportedOperationException.class, () -> geology.mappedBlocks().remove(IRON_ORE));
+        var input = new HashMap<String, Integer>();
+        input.put("test:other", 100);
+        var profile = new Geology.Profile(p.key(), 0, 0, 0, 9000, 8000, 7000, input);
+        input.clear();
+        equal(Map.of("test:other", 100), profile.secondary());
+        expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 9900, 1, 1, Map.of("test:other", 101)));
+        expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 5000, 10001, 1, Map.of()));
+        expect(IllegalArgumentException.class, () -> new Geology.Profile(p.key(), 0, 0, 0, 5000, 1, 1, Map.of(p.key().material(), 1)));
     }
 
     private static Rules parse(String text) {

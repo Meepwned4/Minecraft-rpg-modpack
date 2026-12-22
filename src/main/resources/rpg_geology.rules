@@ -1,0 +1,61 @@
+# Version 1: deterministic pocket and regional geology, not new world generation.
+# All numerical attributes and composition are in basis points (0..10000).
+version 1
+# scale <pocket spacing blocks> <region size blocks>
+scale 16 128
+# depth <dimension> <reference height> <span blocks>; unknown dimensions use neutral depth.
+depth minecraft:overworld 64 128
+depth minecraft:the_nether 96 96
+depth minecraft:the_end 64 128
+
+# material <primary ID> <purity min max> <stability min max> <magical affinity min max>
+# Descriptive mineral IDs are not registered items; future refining will interpret them.
+material rpg_core:coal          4500 8500 3500 8500    0  700
+material rpg_core:copper        2500 8000 4500 8500  100 2000
+material rpg_core:iron          3000 8500 4500 9000  100 1800
+material rpg_core:gold          1800 7800 3000 7500  300 3800
+material rpg_core:redstone      3000 8000 2500 8000 4500 9500
+material rpg_core:lapis         3000 8000 3500 8000 2200 7000
+material rpg_core:diamond       3500 9000 6000 9500  600 4500
+material rpg_core:emerald       3500 8800 4000 8500 1500 6500
+material rpg_core:quartz        4000 8800 4500 9000  900 6500
+material rpg_core:ancient_alloy 3000 8500 6500 9500 3500 9500
+material rpg_core:amethyst      3500 8500 3000 8500 4000 9500
+
+# Stone/deepslate and rich variants share the same mineral family and spatial pockets.
+blocks rpg_core:coal minecraft:coal_ore minecraft:deepslate_coal_ore
+blocks rpg_core:copper minecraft:copper_ore minecraft:deepslate_copper_ore minecraft:raw_copper_block
+blocks rpg_core:iron minecraft:iron_ore minecraft:deepslate_iron_ore minecraft:raw_iron_block
+blocks rpg_core:gold minecraft:gold_ore minecraft:deepslate_gold_ore minecraft:nether_gold_ore minecraft:gilded_blackstone minecraft:raw_gold_block
+blocks rpg_core:redstone minecraft:redstone_ore minecraft:deepslate_redstone_ore
+blocks rpg_core:lapis minecraft:lapis_ore minecraft:deepslate_lapis_ore
+blocks rpg_core:diamond minecraft:diamond_ore minecraft:deepslate_diamond_ore
+blocks rpg_core:emerald minecraft:emerald_ore minecraft:deepslate_emerald_ore
+blocks rpg_core:quartz minecraft:nether_quartz_ore
+blocks rpg_core:ancient_alloy minecraft:ancient_debris
+blocks rpg_core:amethyst minecraft:amethyst_cluster minecraft:amethyst_block
+
+# secondary <primary ID> <secondary ID> <presence in basis points> <content min max>
+# Presence is determined once by pocket identity, never rerolled when mined.
+secondary rpg_core:coal rpg_core:sulfur 5500 100 700
+secondary rpg_core:coal rpg_core:pyrite 3000 100 500
+secondary rpg_core:copper rpg_core:zinc 6500 100 700
+secondary rpg_core:copper rpg_core:silver 2800 50 400
+secondary rpg_core:copper rpg_core:sulfur 6000 100 800
+secondary rpg_core:iron rpg_core:nickel 5500 100 600
+secondary rpg_core:iron rpg_core:manganese 5000 100 500
+secondary rpg_core:iron rpg_core:sulfur 4000 50 300
+secondary rpg_core:gold rpg_core:silver 7000 100 900
+secondary rpg_core:gold rpg_core:copper 5000 100 800
+secondary rpg_core:redstone rpg_core:quartz 7000 100 900
+secondary rpg_core:redstone rpg_core:iron 3500 100 500
+secondary rpg_core:lapis rpg_core:calcite 6500 100 800
+secondary rpg_core:lapis rpg_core:pyrite 5000 100 700
+secondary rpg_core:diamond rpg_core:graphite 4500 100 500
+secondary rpg_core:emerald rpg_core:quartz 5500 100 600
+secondary rpg_core:emerald rpg_core:mica 4500 100 500
+secondary rpg_core:quartz rpg_core:iron 4500 100 500
+secondary rpg_core:ancient_alloy rpg_core:gold 6000 100 600
+secondary rpg_core:ancient_alloy rpg_core:iron 4500 100 700
+secondary rpg_core:amethyst rpg_core:quartz 6000 100 800
+secondary rpg_core:amethyst rpg_core:iron 4000 100 500
