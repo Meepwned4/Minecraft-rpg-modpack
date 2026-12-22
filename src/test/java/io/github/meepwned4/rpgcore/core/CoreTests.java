@@ -9,6 +9,7 @@ public final class CoreTests {
     private static int passed;
     private static Rules rules;
     private static MiningProficiency proficiency;
+    private static MiningTechniques techniques;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
     private static final String MINING = "rpg_core:mining", ENDURANCE = "rpg_core:endurance", MINE = "rpg_core:mine_ore";
@@ -20,6 +21,9 @@ public final class CoreTests {
         currentDefaults = Files.readString(defaultRules);
         try (var reader = Files.newBufferedReader(defaultRules.resolveSibling("rpg_mining_proficiency.rules"))) {
             proficiency = MiningProficiency.parse(reader);
+        }
+        try (var reader = Files.newBufferedReader(defaultRules.resolveSibling("rpg_mining_techniques.rules"))) {
+            techniques = MiningTechniques.parse(reader);
         }
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
@@ -70,7 +74,14 @@ public final class CoreTests {
         test("wear accumulation bounds and malformed profile rejection", CoreTests::miningWearInvalid);
         test("wear decreases across committed XP level changes", CoreTests::miningWearProgression);
         test("wear receipts require confirmed removal, original actor and exact tool", CoreTests::miningWearReceipts);
-        System.out.println("PASS: " + passed + "/48 RPG Core tests");
+        test("technique defaults, independent mastery and bounded effects", CoreTests::techniqueEffects);
+        test("natural extraction supplements base XP; salvage and standard unchanged", CoreTests::techniqueAwards);
+        test("linked action transaction rejects invalid supplemental action", CoreTests::techniqueAtomic);
+        test("technique selections and XP survive separate actor/world reload", CoreTests::techniquePersistence);
+        test("techniques upgrade old rules without replacing custom values", CoreTests::techniqueMigration);
+        test("confirmed receipt captures technique and rejects duplicate/invalid breaks", CoreTests::techniqueReceipt);
+        test("invalid technique data and intentionally disabled modes", CoreTests::techniqueInvalid);
+        System.out.println("PASS: " + passed + "/55 RPG Core tests");
     }
 
     private static void curve() {
@@ -85,7 +96,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(12, rules.tracks().size());
+        equal(15, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -279,7 +290,7 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(12, initial.entries().size());
+        equal(15, initial.entries().size());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
@@ -1179,6 +1190,176 @@ public final class CoreTests {
         var output = new ByteArrayOutputStream();
         store.write(output);
         return output.toByteArray();
+    }
+
+    private static void techniqueEffects() {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        var rapid = MiningTechniques.Mode.RAPID;
+        var precision = MiningTechniques.Mode.PRECISION;
+        var selective = MiningTechniques.Mode.SELECTIVE;
+        equal(MiningTechniques.Effect.NEUTRAL, techniques.effect(store, rules, actor, MiningTechniques.Mode.STANDARD));
+        equal(new MiningTechniques.Effect(11000, 1000), techniques.effect(store, rules, actor, rapid));
+        equal(new MiningTechniques.Effect(8000, -1000), techniques.effect(store, rules, actor, precision));
+        equal(new MiningTechniques.Effect(9000, -500), techniques.effect(store, rules, actor, selective));
+        equal(6600, techniques.effect(store, rules, actor, rapid).speed(6000));
+        equal(3000, techniques.effect(store, rules, actor, rapid).wear(3000));
+        equal(0, techniques.effect(store, rules, actor, precision).wear(500));
+        for (int i = 0; i < 10; i++) store.award(actor, rules, rapid.action());
+        var profile = techniques.profile(store, rules, actor, rapid);
+        equal(2, profile.statuses().get(rapid).progress().level());
+        equal(1, profile.statuses().get(precision).progress().level());
+        equal(1, profile.statuses().get(selective).progress().level());
+        if (profile.selectedEffect().speedBasisPoints() <= 11000) throw new AssertionError("Mastery should improve rapid speed");
+        // Train very large custom awards on the same curves to test the cap without millions of actions.
+        var cappedRules = parse(currentDefaults.replace(rapid.track() + "=4", rapid.track() + "=1000000"));
+        for (int i = 0; i < 10; i++) store.award(actor, cappedRules, rapid.action());
+        equal(new MiningTechniques.Effect(13000, 500), techniques.effect(store, cappedRules, actor, rapid));
+        equal(1, techniques.profile(store, rules, UUID.randomUUID(), rapid).statuses().get(rapid).progress().level());
+    }
+
+    private static void techniqueAwards() {
+        var store = new ProgressionStore();
+        var player = UUID.randomUUID();
+        var npc = UUID.randomUUID();
+        var rapid = MiningTechniques.Mode.RAPID;
+        var precision = MiningTechniques.Mode.PRECISION;
+        var standard = MiningTechniques.Mode.STANDARD;
+        String stone = MiningCategory.ROCK.action();
+        String salvage = MiningCategory.SALVAGE_MASONRY.action();
+        var natural = techniques.actions(rules, stone, rapid);
+        equal(List.of(stone, rapid.action()), natural);
+        equal(Map.of(MINING, 4L, ENDURANCE, 1L, rapid.track(), 4L), store.awardTogether(player, rules, natural));
+        equal(store.awardTogether(npc, rules, natural), Map.of(MINING, 4L, ENDURANCE, 1L, rapid.track(), 4L));
+        equal(techniques.profile(store, rules, player, rapid), techniques.profile(store, rules, npc, rapid));
+        equal(List.of(stone), techniques.actions(rules, stone, standard));
+        equal(List.of(salvage), techniques.actions(rules, salvage, precision));
+        store.awardTogether(player, rules, techniques.actions(rules, salvage, precision));
+        equal(0L, store.totalXp(player, precision.track()));
+        equal(4L, store.totalXp(player, rapid.track()));
+        store.awardTogether(player, rules, techniques.actions(rules, stone, precision));
+        equal(4L, store.totalXp(player, precision.track()));
+        equal(4L, store.totalXp(player, rapid.track()));
+    }
+
+    private static void techniqueAtomic() throws Exception {
+        var store = new ProgressionStore();
+        var actor = UUID.randomUUID();
+        expect(IllegalArgumentException.class, () -> store.awardTogether(actor, rules, List.of(MINE, "rpg_core:invalid")));
+        equal(0L, store.totalXp(actor, MINING));
+        equal(0L, store.totalXp(actor, ENDURANCE));
+        expect(IllegalArgumentException.class, () -> store.awardTogether(actor, rules, List.of(MINE, MINE)));
+        equal(0L, store.totalXp(actor, MINING));
+    }
+
+    private static void techniquePersistence() throws Exception {
+        var dir = Files.createTempDirectory("rpg-technique-test");
+        var selections = new TechniqueSelections();
+        var store = new ProgressionStore();
+        var a = UUID.randomUUID();
+        var b = UUID.randomUUID();
+        var rapid = MiningTechniques.Mode.RAPID;
+        var precision = MiningTechniques.Mode.PRECISION;
+        var standard = MiningTechniques.Mode.STANDARD;
+        Path data = dir.resolve("progression.dat"), selection = dir.resolve("mining-techniques.dat");
+        try {
+            equal(standard, TechniqueSelections.load(selection).get(a));
+            selections.select(a, rapid);
+            selections.select(b, precision);
+            equal(0L, store.totalXp(a, rapid.track()));
+            store.awardTogether(a, rules, techniques.actions(rules, MINE, rapid));
+            ProgressionFile.save(data, store);
+            selections.save(selection);
+            var loaded = TechniqueSelections.load(selection);
+            var xp = ProgressionFile.load(data);
+            equal(rapid, loaded.get(a));
+            equal(precision, loaded.get(b));
+            equal(4L, xp.totalXp(a, rapid.track()));
+            equal(0L, xp.totalXp(b, rapid.track()));
+            equal(standard, TechniqueSelections.load(dir.resolve("other-world.dat")).get(a));
+            loaded.select(a, standard);
+            loaded.save(selection);
+            equal(standard, TechniqueSelections.load(selection).get(a));
+            equal(precision, TechniqueSelections.load(selection).get(b));
+        } finally {
+            Files.deleteIfExists(data);
+            Files.deleteIfExists(selection);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    private static void techniqueMigration() throws Exception {
+        var dir = Files.createTempDirectory("rpg-techniques-migration");
+        Path file = dir.resolve("progression.rules");
+        Path backup = dir.resolve("progression.rules.pre-mining-techniques.bak");
+        var rapid = MiningTechniques.Mode.RAPID;
+        String prior = String.join("\n", currentDefaults.lines().filter(l -> !l.contains("Phase 2.4.4")
+                && !l.startsWith("track technique ") && !l.startsWith("action rpg_core:train_")).toList()) + "\n";
+        prior += "track technique " + rapid.track() + " 20 5000 0 0\n";
+        prior += "action " + rapid.action() + " " + rapid.track() + "=7\n";
+        try {
+            Files.writeString(file, prior);
+            equal(true, RulesFileUpgrade.enableMiningTechniques(file, currentDefaults));
+            equal(prior, Files.readString(backup));
+            var migrated = Rules.parse(Files.newBufferedReader(file));
+            equal(20, migrated.track(rapid.track()).maxLevel());
+            equal(7L, migrated.awardsFor(rapid.action()).get(rapid.track()));
+            equal(rules.awardsFor(MINE), migrated.awardsFor(MINE));
+            equal(true, techniques.available(migrated, MiningTechniques.Mode.SELECTIVE));
+            equal(false, RulesFileUpgrade.enableMiningTechniques(file, currentDefaults));
+            Files.writeString(file, Files.readString(file).replace("action " + rapid.action() + " " + rapid.track() + "=7", ""));
+            equal(false, RulesFileUpgrade.enableMiningTechniques(file, currentDefaults));
+            equal(false, techniques.available(Rules.parse(Files.newBufferedReader(file)), rapid));
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(dir);
+        }
+    }
+
+    private static void techniqueReceipt() {
+        var actor = UUID.randomUUID();
+        var rapid = MiningTechniques.Mode.RAPID;
+        var precision = MiningTechniques.Mode.PRECISION;
+        var receipts = new CompletedBlockActions();
+        var selection = new TechniqueSelections();
+        selection.select(actor, rapid);
+        String stone = MiningCategory.ROCK.action();
+        equal(true, receipts.offer(new CompletedBlockActions.Receipt(1, actor, stone, selection.get(actor)), true, true, true, false));
+        selection.select(actor, precision);
+        equal(false, receipts.offer(new CompletedBlockActions.Receipt(1, actor, stone, selection.get(actor)), true, true, true, false));
+        equal(false, receipts.offer(new CompletedBlockActions.Receipt(2, actor, stone, selection.get(actor)), true, true, true, true));
+        equal(true, receipts.offer(new CompletedBlockActions.Receipt(3, actor, stone, selection.get(actor)), true, true, true, false));
+        var completed = receipts.finish(pos -> pos == 1L);
+        equal(1, completed.size());
+        equal(rapid, completed.getFirst().technique());
+        var store = new ProgressionStore();
+        var receipt = completed.getFirst();
+        store.awardTogether(receipt.actor(), rules, techniques.actions(rules, receipt.action(), receipt.technique()));
+        equal(4L, store.totalXp(actor, rapid.track()));
+        equal(0L, store.totalXp(actor, precision.track()));
+        equal(List.of(), receipts.finish(pos -> true));
+    }
+
+    private static void techniqueInvalid() throws Exception {
+        var rapid = MiningTechniques.Mode.RAPID;
+        var actor = UUID.randomUUID();
+        expect(IOException.class, () -> MiningTechniques.parse(new StringReader("version 2")));
+        expect(IOException.class, () -> MiningTechniques.parse(new StringReader("version 1\ntechnique rapid 4999 12000 0 0")));
+        expect(IOException.class, () -> MiningTechniques.parse(new StringReader("version 1\ntechnique rapid 11000 12000 0 0\ntechnique rapid 11000 12000 0 0")));
+        expect(IllegalArgumentException.class, () -> MiningTechniques.Mode.fromWire(4));
+        expect(IllegalArgumentException.class, () -> new MiningTechniques.Profile(rapid, Map.of()));
+        var disabled = MiningTechniques.parse(new StringReader("version 1"));
+        equal(MiningTechniques.Mode.STANDARD, disabled.active(rules, rapid));
+        equal(List.of(MINE), disabled.actions(rules, MINE, rapid));
+        equal(MiningTechniques.Profile.EMPTY, disabled.profile(new ProgressionStore(), rules, actor, rapid));
+        var modified = parse(currentDefaults.replace(rapid.track() + "=4", rapid.track() + "=4 " + MINING + "=4"));
+        equal(false, techniques.available(modified, rapid));
+    }
+
+    private static Rules parse(String text) {
+        try { return Rules.parse(new StringReader(text)); }
+        catch (IOException e) { throw new AssertionError(e); }
     }
 
     private static void test(String name, Checked action) throws Exception {

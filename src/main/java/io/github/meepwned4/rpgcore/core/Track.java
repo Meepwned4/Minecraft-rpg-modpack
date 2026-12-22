@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /** Immutable skill/attribute definition with cached cumulative XP thresholds. */
 public final class Track {
-    public enum Kind { SKILL, ATTRIBUTE }
+    public enum Kind { SKILL, ATTRIBUTE, TECHNIQUE }
 
     private final String id;
     private final Kind kind;

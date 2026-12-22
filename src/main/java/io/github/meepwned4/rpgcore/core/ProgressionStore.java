@@ -39,8 +39,19 @@ public final class ProgressionStore {
      * Returns the exact experience applied (zero for tracks already mastered).
      */
     public Map<String, Long> award(UUID actor, Rules rules, String action) {
+        return awardTogether(actor, rules, List.of(action));
+    }
+
+    /** Atomically resolve all configured actions before touching the actor ledger. */
+    public Map<String, Long> awardTogether(UUID actor, Rules rules, List<String> actions) {
         Objects.requireNonNull(actor, "actor");
-        Map<String, Long> awards = rules.awardsFor(action);
+        if (actions.isEmpty() || actions.size() > 2 || new HashSet<>(actions).size() != actions.size())
+            throw new IllegalArgumentException("Invalid linked actions");
+        Map<String, Long> awards = new LinkedHashMap<>();
+        for (String action : actions) {
+            rules.awardsFor(action).forEach((track, xp) -> awards.merge(track, xp, Math::addExact));
+        }
+        if (awards.size() > AwardNotice.MAX_GAINS) throw new IllegalArgumentException("Too many linked awards");
         Map<String, Long> existing = actors.getOrDefault(actor, Map.of());
         Map<String, Long> updates = new HashMap<>();
         Map<String, Long> applied = new LinkedHashMap<>();

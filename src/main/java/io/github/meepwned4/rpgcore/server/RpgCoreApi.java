@@ -41,13 +41,35 @@ public final class RpgCoreApi {
     /** Same calculation for a player or NPC UUID, without allocating a client profile per block-speed query. */
     public static int miningSpeedBasisPoints(MinecraftServer server, UUID actor, String toolId) {
         Session session = session(server);
-        return session.miningProficiency().speedBasisPoints(miningProgress(session, actor), toolId);
+        int base = session.miningProficiency().speedBasisPoints(miningProgress(session, actor), toolId);
+        return session.techniques().effect(session.store(), session.rules(), actor,
+                miningTechniqueForTool(server, actor, toolId)).speed(base);
     }
 
     /** Actor-independent rate of additional normal durability-damage attempts per completed block. */
     public static int miningExtraWearBasisPoints(MinecraftServer server, UUID actor, String toolId) {
         Session session = session(server);
-        return session.miningProficiency().extraWearBasisPoints(miningProgress(session, actor), toolId);
+        int base = session.miningProficiency().extraWearBasisPoints(miningProgress(session, actor), toolId);
+        return session.techniques().effect(session.store(), session.rules(), actor,
+                miningTechniqueForTool(server, actor, toolId)).wear(base);
+    }
+
+    public static MiningTechniques.Mode miningTechniqueForTool(MinecraftServer server, UUID actor, String toolId) {
+        Session s = session(server);
+        return miningProgress(s, actor) != null && s.miningProficiency().configures(toolId)
+                ? s.techniques().active(s.rules(), s.selections().get(actor)) : MiningTechniques.Mode.STANDARD;
+    }
+
+    public static MiningTechniques.Profile techniqueProfile(MinecraftServer server, UUID actor) {
+        Session s = session(server);
+        return s.techniques().profile(s.store(), s.rules(), actor, s.selections().get(actor));
+    }
+
+    public static boolean selectMiningTechnique(MinecraftServer server, UUID actor, MiningTechniques.Mode mode) {
+        Session s = session(server);
+        if (!s.techniques().available(s.rules(), mode)) return false;
+        s.selections().select(actor, mode);
+        return true;
     }
 
     public static MiningProficiency.Profile miningProfile(MinecraftServer server, UUID actor) {
@@ -63,15 +85,28 @@ public final class RpgCoreApi {
 
     /** Only call for a validated, completed action, once per actor contribution. Never expose directly to clients. */
     public static Map<String, Long> awardCompletedAction(MinecraftServer server, UUID actor, String action) {
+        return awardActions(server, actor, List.of(action));
+    }
+
+    /** Trusted adapter only: technique is captured at the confirmed harvest. */
+    public static Map<String, Long> awardCompletedMining(MinecraftServer server, UUID actor, String action,
+                                                         MiningTechniques.Mode used) {
+        Session s = session(server);
+        return awardActions(server, actor, s.techniques().actions(s.rules(), action, used));
+    }
+
+    private static Map<String, Long> awardActions(MinecraftServer server, UUID actor, List<String> actions) {
         Session session = session(server);
         Track.Progress beforeMining = miningProgress(session, actor);
-        var applied = session.store().award(actor, session.rules(), action);
+        var applied = session.store().awardTogether(actor, session.rules(), actions);
         // This is only post-commit presentation feedback, never an XP authority.
         var player = server.getPlayerList().getPlayer(actor);
         if (player != null && applied.values().stream().anyMatch(xp -> xp > 0)) {
             SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
-            if (beforeMining != null && applied.getOrDefault(MiningProficiency.TRACK, 0L) > 0
-                    && miningProgress(session, actor).level() != beforeMining.level()) {
+            if ((beforeMining != null && applied.getOrDefault(MiningProficiency.TRACK, 0L) > 0
+                    && miningProgress(session, actor).level() != beforeMining.level())
+                    || applied.entrySet().stream().anyMatch(e -> e.getValue() > 0
+                    && session.rules().track(e.getKey()).kind() == Track.Kind.TECHNIQUE)) {
                 SkillsNetwork.sendMiningProfile(player, miningProfile(server, actor));
             }
         }
@@ -85,6 +120,8 @@ public final class RpgCoreApi {
         Path config = directory.resolve("progression.rules");
         Path data = directory.resolve("progression.dat");
         Path miningConfig = directory.resolve("mining-proficiency.rules");
+        Path techniqueConfig = directory.resolve("mining-techniques.rules");
+        Path techniqueData = directory.resolve("mining-techniques.dat");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -112,6 +149,9 @@ public final class RpgCoreApi {
                     if (RulesFileUpgrade.enableSalvaging(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Salvaging; original rules backed up; existing XP retained");
                     }
+                    if (RulesFileUpgrade.enableMiningTechniques(config, template)) {
+                        System.out.println("RPG_CORE_RULES enabled mining techniques; original rules backed up; existing XP retained");
+                    }
                 }
             }
             Rules rules;
@@ -128,7 +168,19 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(miningConfig, StandardCharsets.UTF_8)) {
                 miningProficiency = MiningProficiency.parse(reader);
             }
-            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency));
+            if (Files.notExists(techniqueConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_mining_techniques.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled mining technique rules");
+                    Files.copy(defaults, techniqueConfig);
+                }
+            }
+            MiningTechniques techniques;
+            try (Reader reader = Files.newBufferedReader(techniqueConfig, StandardCharsets.UTF_8)) {
+                techniques = MiningTechniques.parse(reader);
+            }
+            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData));
+            System.out.println("RPG_CORE_MINING_TECHNIQUES file=" + techniqueConfig.toAbsolutePath());
             System.out.println("RPG_CORE_MINING_PROFICIENCY file=" + miningConfig.toAbsolutePath());
             System.out.println("RPG_CORE_RULES file=" + config.toAbsolutePath());
             if (rules.tracks().containsKey("rpg_core:construction")) {
@@ -159,7 +211,10 @@ public final class RpgCoreApi {
         Session session = find(server);
         if (session == null) return;
         requireThread(server);
-        try { ProgressionFile.save(session.path(), session.store()); }
+        try {
+            ProgressionFile.save(session.path(), session.store());
+            session.selections().save(session.selectionFile());
+        }
         catch (IOException e) { throw new UncheckedIOException("Cannot save RPG progression", e); }
     }
 
@@ -177,5 +232,6 @@ public final class RpgCoreApi {
         if (!Objects.requireNonNull(server).isSameThread()) throw new IllegalStateException("RPG Core requires the server thread");
     }
 
-    private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency) {}
+    private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
+                           MiningTechniques techniques, TechniqueSelections selections, Path selectionFile) {}
 }

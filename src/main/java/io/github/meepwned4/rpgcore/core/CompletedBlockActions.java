@@ -5,9 +5,13 @@ import java.util.function.LongPredicate;
 
 /** Server-thread, per-dimension receipt batch; no Minecraft or player dependency. */
 public final class CompletedBlockActions {
-    public record Receipt(long position, UUID actor, String action) {
+    public record Receipt(long position, UUID actor, String action, MiningTechniques.Mode technique) {
+        public Receipt(long position, UUID actor, String action) {
+            this(position, actor, action, MiningTechniques.Mode.STANDARD);
+        }
         public Receipt {
             Objects.requireNonNull(actor);
+            Objects.requireNonNull(technique);
             Ids.require(action);
         }
     }

@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.network;
 
 import io.github.meepwned4.rpgcore.core.AwardNotice;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
+import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.Track;
 import io.github.meepwned4.rpgcore.server.RpgCoreApi;
@@ -27,7 +28,20 @@ public final class SkillsNetwork {
     private static volatile Consumer<AwardNotice> awardReceiver = ignored -> {};
     private static volatile MiningProficiency.Profile clientMiningProfile;
     private static volatile Consumer<MiningProficiency.Profile> miningReceiver = ignored -> {};
+    private static final Map<ServerPlayer, Long> LAST_SELECTION = Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile MiningTechniques.Profile clientTechniqueProfile;
+    private static volatile Consumer<MiningTechniques.Profile> techniqueReceiver = ignored -> {};
     private SkillsNetwork() {}
+
+    public static MiningTechniques.Profile clientTechniqueProfile() {
+        var profile = clientTechniqueProfile;
+        return profile == null ? MiningTechniques.Profile.EMPTY : profile;
+    }
+
+    public static boolean hasClientTechniqueProfile() { return clientTechniqueProfile != null; }
+    public static void setTechniqueReceiver(Consumer<MiningTechniques.Profile> receiver) {
+        techniqueReceiver = java.util.Objects.requireNonNull(receiver);
+    }
 
     public static MiningProficiency.Profile clientMiningProfile() {
         var profile = clientMiningProfile;
@@ -43,10 +57,13 @@ public final class SkillsNetwork {
 
     public static void clearClientMiningProfile() {
         clientMiningProfile = null;
+        clientTechniqueProfile = null;
     }
 
     public static void sendMiningProfile(ServerPlayer player, MiningProficiency.Profile profile) {
         PacketDistributor.sendToPlayer(player, new MiningProfile(profile));
+        if (player.getServer() != null) PacketDistributor.sendToPlayer(player, new TechniqueProfile(
+                RpgCoreApi.techniqueProfile(player.getServer(), player.getUUID())));
     }
 
     // No client-only Minecraft class is referenced from this common class.
@@ -63,11 +80,13 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("5");
+        var registrar = event.registrar("6");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
         registrar.playToClient(MiningProfile.TYPE, MiningProfile.CODEC, SkillsNetwork::handleMiningProfile);
+        registrar.playToClient(TechniqueProfile.TYPE, TechniqueProfile.CODEC, SkillsNetwork::handleTechniqueProfile);
+        registrar.playToServer(SelectTechnique.TYPE, SelectTechnique.CODEC, SkillsNetwork::handleSelection);
     }
 
     private static void handleRequest(Request ignored, IPayloadContext context) {
@@ -140,17 +159,80 @@ public final class SkillsNetwork {
         @Override public Type<MiningProfile> type() { return TYPE; }
     }
 
+    private static void handleTechniqueProfile(TechniqueProfile payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            clientTechniqueProfile = payload.profile();
+            techniqueReceiver.accept(payload.profile());
+        });
+    }
+
+    private static void handleSelection(SelectTechnique payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            if (!(context.player() instanceof ServerPlayer player) || player.getServer() == null
+                    || !RpgCoreApi.isReady(player.getServer())) return;
+            long now = System.nanoTime();
+            Long previous = LAST_SELECTION.get(player);
+            if (previous != null && now - previous < 250_000_000L) return;
+            LAST_SELECTION.put(player, now);
+            RpgCoreApi.selectMiningTechnique(player.getServer(), player.getUUID(), payload.mode());
+            sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
+        });
+    }
+
+    public record SelectTechnique(MiningTechniques.Mode mode) implements CustomPacketPayload {
+        public static final Type<SelectTechnique> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "select_technique"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, SelectTechnique> CODEC = new StreamCodec<>() {
+            @Override public SelectTechnique decode(RegistryFriendlyByteBuf buf) {
+                return new SelectTechnique(MiningTechniques.Mode.fromWire(buf.readUnsignedByte()));
+            }
+            @Override public void encode(RegistryFriendlyByteBuf buf, SelectTechnique value) {
+                buf.writeByte(value.mode().ordinal());
+            }
+        };
+        @Override public Type<SelectTechnique> type() { return TYPE; }
+    }
+
+    public record TechniqueProfile(MiningTechniques.Profile profile) implements CustomPacketPayload {
+        public static final Type<TechniqueProfile> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "technique_profile"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, TechniqueProfile> CODEC = new StreamCodec<>() {
+            @Override public TechniqueProfile decode(RegistryFriendlyByteBuf buf) {
+                var selected = MiningTechniques.Mode.fromWire(buf.readUnsignedByte());
+                int count = buf.readVarInt();
+                if (count < 0 || count > 3) throw new IllegalArgumentException("Invalid technique count");
+                var statuses = new java.util.EnumMap<MiningTechniques.Mode, MiningTechniques.Status>(MiningTechniques.Mode.class);
+                for (int i = 0; i < count; i++) {
+                    var mode = MiningTechniques.Mode.fromWire(buf.readUnsignedByte());
+                    var status = new MiningTechniques.Status(readEntry(buf),
+                            new MiningTechniques.Effect(buf.readVarInt(), buf.readVarInt()));
+                    if (statuses.putIfAbsent(mode, status) != null) throw new IllegalArgumentException("Duplicate technique");
+                }
+                return new TechniqueProfile(new MiningTechniques.Profile(selected, statuses));
+            }
+            @Override public void encode(RegistryFriendlyByteBuf buf, TechniqueProfile value) {
+                buf.writeByte(value.profile().selected().ordinal());
+                buf.writeVarInt(value.profile().statuses().size());
+                for (var e : value.profile().statuses().entrySet()) {
+                    buf.writeByte(e.getKey().ordinal());
+                    writeEntry(buf, e.getValue().progress());
+                    buf.writeVarInt(e.getValue().effect().speedBasisPoints());
+                    buf.writeVarInt(e.getValue().effect().wearAdjustment());
+                }
+            }
+        };
+        @Override public Type<TechniqueProfile> type() { return TYPE; }
+    }
+
     private static SkillSnapshot.Entry readEntry(RegistryFriendlyByteBuf buf) {
         String id = buf.readUtf(128);
         int kind = buf.readUnsignedByte();
-        if (kind > 1) throw new IllegalArgumentException("Invalid track kind");
-        return new SkillSnapshot.Entry(id, kind == 0 ? Track.Kind.SKILL : Track.Kind.ATTRIBUTE,
+        if (kind >= Track.Kind.values().length) throw new IllegalArgumentException("Invalid track kind");
+        return new SkillSnapshot.Entry(id, Track.Kind.values()[kind],
                 buf.readVarInt(), buf.readVarInt(), buf.readVarLong(), buf.readVarLong(), buf.readVarLong());
     }
 
     private static void writeEntry(RegistryFriendlyByteBuf buf, SkillSnapshot.Entry entry) {
         buf.writeUtf(entry.id(), 128);
-        buf.writeByte(entry.kind() == Track.Kind.SKILL ? 0 : 1);
+        buf.writeByte(entry.kind().ordinal());
         buf.writeVarInt(entry.level());
         buf.writeVarInt(entry.maxLevel());
         buf.writeVarLong(entry.totalXp());

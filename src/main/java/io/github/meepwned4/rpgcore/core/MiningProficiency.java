@@ -96,6 +96,8 @@ public final class MiningProficiency {
         }
     }
 
+    public boolean configures(String item) { return toolLevels.containsKey(item); }
+
     private Integer familiarLevel(Track.Progress progress, String toolId) {
         Integer required = toolLevels.get(toolId);
         if (required == null || progress == null || !TRACK.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) {

@@ -4,6 +4,7 @@ import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
 import io.github.meepwned4.rpgcore.core.MiningCategory;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningWear;
+import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -88,9 +89,11 @@ final class MiningActions {
             speed = RpgCoreApi.miningSpeedBasisPoints(player.getServer(), player.getUUID(), id);
         } else if (actor.level().isClientSide) {
             // Client prediction only. The server never reads this client cache.
-            speed = SkillsNetwork.clientMiningProfile().speedBasisPoints(id);
+            var profile = SkillsNetwork.clientMiningProfile();
+            speed = profile.speedBasisPoints(id);
+            if (profile.tools().containsKey(id)) speed = SkillsNetwork.clientTechniqueProfile().selectedEffect().speed(speed);
         }
-        if (speed < MiningProficiency.FULL_SPEED) {
+        if (speed != MiningProficiency.FULL_SPEED) {
             event.setNewSpeed(event.getNewSpeed() * speed / MiningProficiency.FULL_SPEED);
         }
     }
@@ -176,8 +179,11 @@ final class MiningActions {
                 event.getDrops().stream().anyMatch(drop -> drop.getItem().is(blockItem)));
         boolean excluded = OreProvenance.get(level).contains(event.getPos());
 
+        var technique = category.isSalvage() || !validTool ? MiningTechniques.Mode.STANDARD
+                : RpgCoreApi.miningTechniqueForTool(level.getServer(), actor.getUUID(),
+                        BuiltInRegistries.ITEM.getKey(event.getTool().getItem()).toString());
         pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(
-                new CompletedBlockActions.Receipt(event.getPos().asLong(), actor.getUUID(), action),
+                new CompletedBlockActions.Receipt(event.getPos().asLong(), actor.getUUID(), action, technique),
                 true, validTool, producedResource, excluded);
     }
 
@@ -259,7 +265,7 @@ final class MiningActions {
             return level.hasChunkAt(pos) && !isTrainingBlock(level.getBlockState(pos))
                     && !OreProvenance.get(level).contains(pos);
         })) {
-            RpgCoreApi.awardCompletedAction(level.getServer(), receipt.actor(), receipt.action());
+            RpgCoreApi.awardCompletedMining(level.getServer(), receipt.actor(), receipt.action(), receipt.technique());
         }
     }
 
@@ -276,8 +282,10 @@ final class MiningActions {
             var player = context.getSource().getPlayerOrException();
             var server = context.getSource().getServer();
             var profile = RpgCoreApi.miningProfile(server, player.getUUID());
+            var technique = RpgCoreApi.techniqueProfile(server, player.getUUID());
             String heading = profile.level() == 0 ? "Mining proficiency: not configured"
                     : "Mining Lv. " + profile.level() + " | Natural mining speed (Survival/Adventure)";
+            heading += " | " + technique.selected().label();
             player.sendSystemMessage(Component.literal(heading));
             System.out.println("RPG_CORE_MINING " + heading);
             if (profile.tools().isEmpty()) {
@@ -285,8 +293,8 @@ final class MiningActions {
             }
             for (var entry : profile.orderedTools()) {
                 var status = entry.getValue();
-                String line = entry.getKey() + ": " + MiningProficiency.speedLabel(status.speedBasisPoints())
-                        + " | " + status.wearLabel() + " | Full at Lv. " + status.familiarLevel() + " | " + status.nextLabel();
+                String line = entry.getKey() + ": " + MiningProficiency.speedLabel(technique.selectedEffect().speed(status.speedBasisPoints()))
+                        + " | Extra wear: +" + MiningProficiency.speedLabel(technique.selectedEffect().wear(status.extraWearBasisPoints())) + " | Full at Lv. " + status.familiarLevel() + " | " + status.nextLabel();
                 player.sendSystemMessage(Component.literal(line));
                 System.out.println("RPG_CORE_MINING " + line);
             }
@@ -304,6 +312,32 @@ final class MiningActions {
             SkillsNetwork.sendMiningProfile(player, profile);
             return 1;
         }));
+        var modes = Commands.literal("rpgtechnique").executes(context -> {
+            var player = context.getSource().getPlayerOrException();
+            var profile = RpgCoreApi.techniqueProfile(context.getSource().getServer(), player.getUUID());
+            player.sendSystemMessage(Component.literal("Active extraction: " + profile.selected().label()));
+            for (var mode : MiningTechniques.Mode.values()) {
+                var status = profile.statuses().get(mode);
+                if (status == null) continue;
+                var progress = status.progress();
+                player.sendSystemMessage(Component.literal(mode.label() + " Lv. " + progress.level()
+                        + " | " + progress.totalXp() + " XP | " + progress.xpToNext() + " XP to next"
+                        + " | Speed " + MiningProficiency.speedLabel(status.effect().speedBasisPoints())
+                        + " | Wear adjustment " + status.effect().wearLabel()));
+            }
+            return 1;
+        });
+        for (var mode : MiningTechniques.Mode.values()) {
+            modes.then(Commands.literal(mode.key()).executes(context -> {
+                var player = context.getSource().getPlayerOrException();
+                var server = context.getSource().getServer();
+                boolean changed = RpgCoreApi.selectMiningTechnique(server, player.getUUID(), mode);
+                player.sendSystemMessage(Component.literal(changed ? "Active extraction: " + mode.label() : "Technique unavailable"));
+                SkillsNetwork.sendMiningProfile(player, RpgCoreApi.miningProfile(server, player.getUUID()));
+                return changed ? 1 : 0;
+            }));
+        }
+        event.getDispatcher().register(modes);
         event.getDispatcher().register(Commands.literal("rpgskills").executes(context -> {
             var player = context.getSource().getPlayerOrException();
             var server = context.getSource().getServer();

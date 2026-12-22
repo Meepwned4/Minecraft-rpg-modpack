@@ -31,3 +31,11 @@ action rpg_core:harvest_log rpg_core:woodcutting=8 rpg_core:strength=2
 action rpg_core:forge_item rpg_core:smithing=10 rpg_core:strength=2
 action rpg_core:blade_hit rpg_core:blades=6 rpg_core:dexterity=1
 action rpg_core:harvest_crop rpg_core:farming=5 rpg_core:endurance=1
+
+# Phase 2.4.4 mining techniques; keep this marker when disabling a track/action.
+track technique rpg_core:mining_rapid 100 4000 600 28
+track technique rpg_core:mining_precision 100 4000 600 28
+track technique rpg_core:mining_selective 100 4000 600 28
+action rpg_core:train_rapid_extraction rpg_core:mining_rapid=4
+action rpg_core:train_precision_extraction rpg_core:mining_precision=4
+action rpg_core:train_selective_extraction rpg_core:mining_selective=4

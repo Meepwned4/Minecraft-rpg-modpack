@@ -3,6 +3,7 @@ package io.github.meepwned4.rpgcore.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
+import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -37,13 +38,14 @@ public final class ClientSkills {
         SkillsNetwork.setClientReceiver(ClientSkills::receiveSnapshot);
         SkillsNetwork.setAwardReceiver(AwardHud::receive);
         SkillsNetwork.setMiningReceiver(ClientSkills::receiveMiningProfile);
+        SkillsNetwork.setTechniqueReceiver(ClientSkills::receiveTechniques);
     }
 
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
         var minecraft = Minecraft.getInstance();
         if (minecraft.player != null && minecraft.getConnection() != null
-                && !SkillsNetwork.hasClientMiningProfile()) {
+                && (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile())) {
             if (++profileRetryTicks >= 20) {
                 profileRetryTicks = 0;
                 // Existing rate-limited, read-only request; stop as soon as the profile arrives.
@@ -74,7 +76,7 @@ public final class ClientSkills {
         // Creative inventory/search tooltips may not provide the local player.
         if (player == null || (event.getEntity() != null && event.getEntity() != player)
                 || !event.getItemStack().is(ItemTags.PICKAXES)) return;
-        if (!SkillsNetwork.hasClientMiningProfile()) {
+        if (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile()) {
             event.getToolTip().add(Component.literal("Mining proficiency: waiting for server")
                     .withStyle(ChatFormatting.GRAY));
             return;
@@ -86,17 +88,21 @@ public final class ClientSkills {
             event.getToolTip().add(Component.literal("Mining: no configured tool penalty").withStyle(ChatFormatting.GRAY));
             return;
         }
+        var technique = SkillsNetwork.clientTechniqueProfile();
+        int speed = technique.selectedEffect().speed(status.speedBasisPoints());
+        int wear = technique.selectedEffect().wear(status.extraWearBasisPoints());
         event.getToolTip().add(Component.literal("Mining Lv. " + profile.level() + ": "
-                + MiningProficiency.speedLabel(status.speedBasisPoints()) + " natural mining speed")
-                .withStyle(status.fullSpeed() ? ChatFormatting.GREEN : ChatFormatting.GOLD));
-        event.getToolTip().add(Component.literal(status.wearLabel())
-                .withStyle(status.extraWearBasisPoints() == 0 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+                + MiningProficiency.speedLabel(speed) + " natural mining speed")
+                .withStyle(speed >= MiningProficiency.FULL_SPEED ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+        event.getToolTip().add(Component.literal("Extra wear: +" + MiningProficiency.speedLabel(wear))
+                .withStyle(wear == 0 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+        event.getToolTip().add(Component.literal("Extraction: " + technique.selected().label()).withStyle(ChatFormatting.GRAY));
         if (!status.fullSpeed() || status.extraWearBasisPoints() > 0) {
             event.getToolTip().add(Component.literal("Fully familiar at Mining Lv. " + status.familiarLevel())
                     .withStyle(ChatFormatting.GRAY));
         }
         if (!status.fullSpeed()) {
-            event.getToolTip().add(Component.literal(status.nextLabel()).withStyle(ChatFormatting.GRAY));
+            event.getToolTip().add(Component.literal("Base familiarity: " + status.nextLabel()).withStyle(ChatFormatting.GRAY));
         }
         if (player.isCreative() || player.isSpectator()) {
             event.getToolTip().add(Component.literal("Applies in Survival/Adventure only").withStyle(ChatFormatting.GRAY));
@@ -105,6 +111,10 @@ public final class ClientSkills {
 
     private static void receiveMiningProfile(MiningProficiency.Profile profile) {
         if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptMining(profile);
+    }
+
+    private static void receiveTechniques(MiningTechniques.Profile profile) {
+        if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptTechniques(profile);
     }
 
     private static void receiveSnapshot(SkillSnapshot snapshot) {

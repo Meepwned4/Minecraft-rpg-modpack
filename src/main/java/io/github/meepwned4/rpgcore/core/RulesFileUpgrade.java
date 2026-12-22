@@ -139,6 +139,36 @@ public final class RulesFileUpgrade {
         return true;
     }
 
+    /** Add only missing technique definitions to existing Mining worlds. */
+    public static boolean enableMiningTechniques(Path config, String defaults) throws IOException {
+        String marker = "# Phase 2.4.4 mining techniques; keep this marker when disabling a track/action.";
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(marker))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Track mining = old.tracks().get(MiningProficiency.TRACK);
+        if (mining == null || mining.kind() != Track.Kind.SKILL) return false;
+        var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        for (var mode : MiningTechniques.Mode.values()) {
+            if (mode == MiningTechniques.Mode.STANDARD) continue;
+            Track track = old.tracks().get(mode.track());
+            if (track != null && track.kind() != Track.Kind.TECHNIQUE) continue;
+            if (track == null) {
+                var line = defaults.lines().map(RulesFileUpgrade::directive)
+                        .filter(l -> l.startsWith("track technique " + mode.track() + " ")).findFirst().orElseThrow();
+                updated.append(line).append("\n");
+            }
+            if (!old.hasAction(mode.action())) {
+                var line = defaults.lines().map(RulesFileUpgrade::directive)
+                        .filter(l -> l.startsWith("action " + mode.action() + " ")).findFirst().orElseThrow();
+                updated.append(line).append("\n");
+            }
+        }
+        try { Rules.parse(new StringReader(updated.toString())); }
+        catch (IOException incompatible) { return false; }
+        replaceWithBackup(config, updated.toString(), ".pre-mining-techniques.bak");
+        return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }
