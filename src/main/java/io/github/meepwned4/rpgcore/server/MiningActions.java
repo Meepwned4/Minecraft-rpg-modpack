@@ -6,6 +6,7 @@ import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningWear;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.core.MaterialQuality;
+import io.github.meepwned4.rpgcore.core.MaterialCatalog;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
 import io.github.meepwned4.rpgcore.item.FieldItems;
 import io.github.meepwned4.rpgcore.core.SecondaryRecovery;
@@ -192,6 +193,9 @@ final class MiningActions {
         boolean producedResource = category.acceptsDrops(
                 event.getDrops().stream().anyMatch(drop -> !drop.getItem().isEmpty()),
                 event.getDrops().stream().anyMatch(drop -> drop.getItem().is(blockItem)));
+        // All catalog ore blocks, including rich variants, require actual conversion.
+        if (MaterialCatalog.BLOCKS.contains(BuiltInRegistries.BLOCK.getKey(event.getState().getBlock()).toString())
+                && event.getDrops().stream().anyMatch(drop -> drop.getItem().is(blockItem))) producedResource = false;
         boolean excluded = OreProvenance.get(level).contains(event.getPos());
 
         var technique = category.isSalvage() || !validTool ? MiningTechniques.Mode.NORMAL
@@ -210,13 +214,14 @@ final class MiningActions {
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (originalDropIds.stream().anyMatch(id -> RpgCoreApi.canGradeMaterial(level.getServer(), id))) {
             RpgCoreApi.recoveredMaterialQuality(level, event.getPos(), event.getState(), actor.getUUID(), toolId, technique)
-                    .ifPresent(quality -> {
+                    .ifPresent(recovered -> {
+                        var quality = recovered.quality();
                         for (var drop : event.getDrops()) {
                             var stack = drop.getItem();
                             if (stack.isEmpty() || !RpgCoreApi.matchesMaterialDrop(level.getServer(), quality,
                                     BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) continue;
                             var copy = stack.copy();
-                            if (MaterialQualityItems.writeIfAbsent(copy, quality)) drop.setItem(copy);
+                            if (MaterialQualityItems.writeIfAbsent(copy, quality, recovered.traits())) drop.setItem(copy);
                         }
                     });
         }

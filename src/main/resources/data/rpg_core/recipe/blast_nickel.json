@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "ingredient": {
+    "item": "rpg_core:raw_nickel"
+  },
+  "result": {
+    "id": "rpg_core:nickel_ingot",
+    "count": 1
+  },
+  "experience": 0.35,
+  "cookingtime": 100
+}

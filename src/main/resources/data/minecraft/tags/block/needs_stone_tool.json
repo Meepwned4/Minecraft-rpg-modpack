@@ -1,0 +1,25 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:deepslate_fluorite_ore",
+    "rpg_core:deepslate_graphite_ore",
+    "rpg_core:deepslate_mica_ore",
+    "rpg_core:deepslate_pyrite_ore",
+    "rpg_core:deepslate_rock_salt_ore",
+    "rpg_core:deepslate_saltpeter_ore",
+    "rpg_core:deepslate_sulfur_ore",
+    "rpg_core:deepslate_tin_ore",
+    "rpg_core:deepslate_zinc_ore",
+    "rpg_core:fluorite_ore",
+    "rpg_core:graphite_ore",
+    "rpg_core:mica_ore",
+    "rpg_core:pyrite_ore",
+    "rpg_core:rich_tin_ore",
+    "rpg_core:rich_zinc_ore",
+    "rpg_core:rock_salt_ore",
+    "rpg_core:saltpeter_ore",
+    "rpg_core:sulfur_ore",
+    "rpg_core:tin_ore",
+    "rpg_core:zinc_ore"
+  ]
+}

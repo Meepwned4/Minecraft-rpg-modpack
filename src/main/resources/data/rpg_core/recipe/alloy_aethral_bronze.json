@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "rpg_core:bronze_ingot"
+    },
+    {
+      "item": "rpg_core:aethral_ingot"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:aethral_bronze_ingot",
+    "count": 2
+  }
+}

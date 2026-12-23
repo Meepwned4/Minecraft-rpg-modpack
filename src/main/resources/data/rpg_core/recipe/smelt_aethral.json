@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": {
+    "item": "rpg_core:raw_aethral"
+  },
+  "result": {
+    "id": "rpg_core:aethral_ingot",
+    "count": 1
+  },
+  "experience": 0.35,
+  "cookingtime": 200
+}

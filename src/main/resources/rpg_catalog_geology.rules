@@ -1,0 +1,141 @@
+# Phase 2.6 catalog additions
+material rpg_core:tin 3500 8200 4500 9000 100 2300
+blocks rpg_core:tin rpg_core:tin_ore rpg_core:deepslate_tin_ore rpg_core:rich_tin_ore
+secondary rpg_core:tin rpg_core:zinc 6000 50 600
+secondary rpg_core:tin rpg_core:pyrite 3500 50 400
+material rpg_core:zinc 3200 7800 4200 8500 100 1700
+blocks rpg_core:zinc rpg_core:zinc_ore rpg_core:deepslate_zinc_ore rpg_core:rich_zinc_ore
+secondary rpg_core:zinc rpg_core:sulfur 6000 50 600
+secondary rpg_core:zinc rpg_core:silver 3500 50 400
+material rpg_core:lead 3000 7900 4500 8500 0 1300
+blocks rpg_core:lead rpg_core:lead_ore rpg_core:deepslate_lead_ore rpg_core:rich_lead_ore
+secondary rpg_core:lead rpg_core:silver 6000 50 600
+secondary rpg_core:lead rpg_core:sulfur 3500 50 400
+material rpg_core:nickel 3000 8000 4500 8900 100 1800
+blocks rpg_core:nickel rpg_core:nickel_ore rpg_core:deepslate_nickel_ore rpg_core:rich_nickel_ore
+secondary rpg_core:nickel rpg_core:iron 6000 50 600
+secondary rpg_core:nickel rpg_core:pyrite 3500 50 400
+material rpg_core:silver 2500 7800 4200 8200 1900 5800
+blocks rpg_core:silver rpg_core:silver_ore rpg_core:deepslate_silver_ore rpg_core:rich_silver_ore
+secondary rpg_core:silver rpg_core:zinc 6000 50 600
+secondary rpg_core:silver rpg_core:gold 3500 50 400
+material rpg_core:cobalt 3000 7900 4600 8600 700 3600
+blocks rpg_core:cobalt rpg_core:cobalt_ore rpg_core:deepslate_cobalt_ore rpg_core:rich_cobalt_ore
+secondary rpg_core:cobalt rpg_core:nickel 6000 50 600
+secondary rpg_core:cobalt rpg_core:iron 3500 50 400
+material rpg_core:manganese 3200 8200 4700 8600 100 1600
+blocks rpg_core:manganese rpg_core:manganese_ore rpg_core:deepslate_manganese_ore rpg_core:rich_manganese_ore
+secondary rpg_core:manganese rpg_core:iron 6000 50 600
+secondary rpg_core:manganese rpg_core:pyrite 3500 50 400
+material rpg_core:chromium 3800 8300 5300 9000 100 1800
+blocks rpg_core:chromium rpg_core:chromium_ore rpg_core:deepslate_chromium_ore rpg_core:rich_chromium_ore
+secondary rpg_core:chromium rpg_core:iron 6000 50 600
+secondary rpg_core:chromium rpg_core:nickel 3500 50 400
+material rpg_core:tungsten 3500 8200 5700 9500 200 1700
+blocks rpg_core:tungsten rpg_core:tungsten_ore rpg_core:deepslate_tungsten_ore rpg_core:rich_tungsten_ore
+secondary rpg_core:tungsten rpg_core:mica 6000 50 600
+secondary rpg_core:tungsten rpg_core:pyrite 3500 50 400
+material rpg_core:platinum 2700 7700 5000 8800 2300 6100
+blocks rpg_core:platinum rpg_core:platinum_ore rpg_core:deepslate_platinum_ore rpg_core:rich_platinum_ore
+secondary rpg_core:platinum rpg_core:gold 6000 50 600
+secondary rpg_core:platinum rpg_core:nickel 3500 50 400
+material rpg_core:titanium 3600 8400 5100 9200 300 1900
+blocks rpg_core:titanium rpg_core:titanium_ore rpg_core:deepslate_titanium_ore rpg_core:rich_titanium_ore
+secondary rpg_core:titanium rpg_core:iron 6000 50 600
+secondary rpg_core:titanium rpg_core:mica 3500 50 400
+material rpg_core:bismuth 2500 7600 4000 7800 1100 3900
+blocks rpg_core:bismuth rpg_core:bismuth_ore rpg_core:deepslate_bismuth_ore rpg_core:rich_bismuth_ore
+secondary rpg_core:bismuth rpg_core:silver 6000 50 600
+secondary rpg_core:bismuth rpg_core:zinc 3500 50 400
+material rpg_core:veyral 2500 7500 4400 8500 5500 9500
+blocks rpg_core:veyral rpg_core:veyral_ore rpg_core:deepslate_veyral_ore rpg_core:rich_veyral_ore
+secondary rpg_core:veyral rpg_core:quartz 6000 50 600
+secondary rpg_core:veyral rpg_core:silver 3500 50 400
+material rpg_core:hushmetal 3000 8000 6200 9600 0 1700
+blocks rpg_core:hushmetal rpg_core:hushmetal_ore rpg_core:deepslate_hushmetal_ore rpg_core:rich_hushmetal_ore
+secondary rpg_core:hushmetal rpg_core:nickel 6000 50 600
+secondary rpg_core:hushmetal rpg_core:graphite 3500 50 400
+material rpg_core:aethral 2600 7600 4000 8200 6500 9800
+blocks rpg_core:aethral rpg_core:aethral_ore rpg_core:deepslate_aethral_ore rpg_core:rich_aethral_ore
+secondary rpg_core:aethral rpg_core:silver 6000 50 600
+secondary rpg_core:aethral rpg_core:quartz 3500 50 400
+material rpg_core:emberite 2600 7600 3000 7800 3800 8500
+blocks rpg_core:emberite rpg_core:emberite_ore rpg_core:deepslate_emberite_ore rpg_core:rich_emberite_ore
+secondary rpg_core:emberite rpg_core:sulfur 6000 50 600
+secondary rpg_core:emberite rpg_core:copper 3500 50 400
+material rpg_core:sulfur 3300 8400 3200 7800 100 1800
+blocks rpg_core:sulfur rpg_core:sulfur_ore rpg_core:deepslate_sulfur_ore
+secondary rpg_core:sulfur rpg_core:pyrite 6000 50 600
+secondary rpg_core:sulfur rpg_core:mica 3500 50 400
+material rpg_core:pyrite 4200 8500 4500 8500 100 2200
+blocks rpg_core:pyrite rpg_core:pyrite_ore rpg_core:deepslate_pyrite_ore
+secondary rpg_core:pyrite rpg_core:sulfur 6000 50 600
+secondary rpg_core:pyrite rpg_core:iron 3500 50 400
+material rpg_core:graphite 4300 8500 4500 8500 50 1200
+blocks rpg_core:graphite rpg_core:graphite_ore rpg_core:deepslate_graphite_ore
+secondary rpg_core:graphite rpg_core:mica 6000 50 600
+secondary rpg_core:graphite rpg_core:iron 3500 50 400
+material rpg_core:mica 4200 8500 3400 7800 400 2400
+blocks rpg_core:mica rpg_core:mica_ore rpg_core:deepslate_mica_ore
+secondary rpg_core:mica rpg_core:quartz 6000 50 600
+secondary rpg_core:mica rpg_core:calcite 3500 50 400
+material rpg_core:saltpeter 3300 8200 3300 7800 100 1900
+blocks rpg_core:saltpeter rpg_core:saltpeter_ore rpg_core:deepslate_saltpeter_ore
+secondary rpg_core:saltpeter rpg_core:sulfur 6000 50 600
+secondary rpg_core:saltpeter rpg_core:calcite 3500 50 400
+material rpg_core:rock_salt 4500 8500 3800 8200 100 1200
+blocks rpg_core:rock_salt rpg_core:rock_salt_ore rpg_core:deepslate_rock_salt_ore
+secondary rpg_core:rock_salt rpg_core:calcite 6000 50 600
+secondary rpg_core:rock_salt rpg_core:mica 3500 50 400
+material rpg_core:fluorite 3800 8200 4400 8400 1200 4700
+blocks rpg_core:fluorite rpg_core:fluorite_ore rpg_core:deepslate_fluorite_ore
+secondary rpg_core:fluorite rpg_core:calcite 6000 50 600
+secondary rpg_core:fluorite rpg_core:quartz 3500 50 400
+material rpg_core:ruby 3600 8600 5500 9300 2200 5200
+blocks rpg_core:ruby rpg_core:ruby_ore rpg_core:deepslate_ruby_ore
+secondary rpg_core:ruby rpg_core:mica 6000 50 600
+secondary rpg_core:ruby rpg_core:iron 3500 50 400
+material rpg_core:sapphire 3700 8600 5600 9200 2100 5300
+blocks rpg_core:sapphire rpg_core:sapphire_ore rpg_core:deepslate_sapphire_ore
+secondary rpg_core:sapphire rpg_core:mica 6000 50 600
+secondary rpg_core:sapphire rpg_core:iron 3500 50 400
+material rpg_core:topaz 3500 8500 4500 9000 1800 5200
+blocks rpg_core:topaz rpg_core:topaz_ore rpg_core:deepslate_topaz_ore
+secondary rpg_core:topaz rpg_core:quartz 6000 50 600
+secondary rpg_core:topaz rpg_core:mica 3500 50 400
+material rpg_core:garnet 3800 8600 5300 9200 1000 4100
+blocks rpg_core:garnet rpg_core:garnet_ore rpg_core:deepslate_garnet_ore
+secondary rpg_core:garnet rpg_core:iron 6000 50 600
+secondary rpg_core:garnet rpg_core:mica 3500 50 400
+material rpg_core:opal 2800 7500 2800 7500 2500 6800
+blocks rpg_core:opal rpg_core:opal_ore rpg_core:deepslate_opal_ore
+secondary rpg_core:opal rpg_core:quartz 6000 50 600
+secondary rpg_core:opal rpg_core:calcite 3500 50 400
+material rpg_core:onyx 3900 8500 5200 9100 1600 4800
+blocks rpg_core:onyx rpg_core:onyx_ore rpg_core:deepslate_onyx_ore
+secondary rpg_core:onyx rpg_core:quartz 6000 50 600
+secondary rpg_core:onyx rpg_core:graphite 3500 50 400
+material rpg_core:moonstone 3600 8200 4400 8500 2800 6900
+blocks rpg_core:moonstone rpg_core:moonstone_ore rpg_core:deepslate_moonstone_ore
+secondary rpg_core:moonstone rpg_core:mica 6000 50 600
+secondary rpg_core:moonstone rpg_core:quartz 3500 50 400
+material rpg_core:aquamarine 3600 8500 4900 8800 2000 5600
+blocks rpg_core:aquamarine rpg_core:aquamarine_ore rpg_core:deepslate_aquamarine_ore
+secondary rpg_core:aquamarine rpg_core:quartz 6000 50 600
+secondary rpg_core:aquamarine rpg_core:mica 3500 50 400
+material rpg_core:ley_crystal 2800 7800 3400 8200 5500 9800
+blocks rpg_core:ley_crystal rpg_core:ley_crystal_ore rpg_core:deepslate_ley_crystal_ore
+secondary rpg_core:ley_crystal rpg_core:quartz 6000 50 600
+secondary rpg_core:ley_crystal rpg_core:silver 3500 50 400
+material rpg_core:null_crystal 3300 8000 6000 9600 0 1400
+blocks rpg_core:null_crystal rpg_core:null_crystal_ore rpg_core:deepslate_null_crystal_ore
+secondary rpg_core:null_crystal rpg_core:graphite 6000 50 600
+secondary rpg_core:null_crystal rpg_core:mica 3500 50 400
+material rpg_core:corrupted_crystal 2200 7200 1800 6600 5000 9800
+blocks rpg_core:corrupted_crystal rpg_core:corrupted_crystal_ore rpg_core:deepslate_corrupted_crystal_ore
+secondary rpg_core:corrupted_crystal rpg_core:tainted_residue 6000 50 600
+secondary rpg_core:corrupted_crystal rpg_core:sulfur 3500 50 400
+material rpg_core:calcite 4500 8500 4500 9000 100 1900
+blocks rpg_core:calcite minecraft:calcite
+material rpg_core:obsidian 5000 8500 7000 9800 400 3800
+blocks rpg_core:obsidian minecraft:obsidian

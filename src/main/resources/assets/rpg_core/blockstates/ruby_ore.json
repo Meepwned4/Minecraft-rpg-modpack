@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "rpg_core:block/ruby_ore"
+    }
+  }
+}

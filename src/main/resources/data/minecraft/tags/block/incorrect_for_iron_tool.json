@@ -1,0 +1,19 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:aethral_ore",
+    "rpg_core:deepslate_aethral_ore",
+    "rpg_core:deepslate_hushmetal_ore",
+    "rpg_core:deepslate_null_crystal_ore",
+    "rpg_core:deepslate_platinum_ore",
+    "rpg_core:deepslate_tungsten_ore",
+    "rpg_core:hushmetal_ore",
+    "rpg_core:null_crystal_ore",
+    "rpg_core:platinum_ore",
+    "rpg_core:rich_aethral_ore",
+    "rpg_core:rich_hushmetal_ore",
+    "rpg_core:rich_platinum_ore",
+    "rpg_core:rich_tungsten_ore",
+    "rpg_core:tungsten_ore"
+  ]
+}

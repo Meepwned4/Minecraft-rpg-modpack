@@ -9,9 +9,7 @@ public final class SecondaryRecovery {
     // A trace represents 5% of one conservative deposit unit. Never change this
     // without migrating persistent carries. Rich deposits still contribute one unit.
     public static final int TRACE_MASS = 500;
-    public static final Set<String> MATERIALS = Set.of(
-            "rpg_core:sulfur", "rpg_core:pyrite", "rpg_core:nickel",
-            "rpg_core:zinc", "rpg_core:silver", "rpg_core:tainted_residue");
+    public static final Set<String> MATERIALS = MaterialCatalog.TRACES;
     private record Curve(int novice, int mastered, int practice) {
         Curve {
             fraction(novice); fraction(mastered); fraction(practice);

@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:rich_aethral_ore",
+    "rpg_core:rich_bismuth_ore",
+    "rpg_core:rich_chromium_ore",
+    "rpg_core:rich_cobalt_ore",
+    "rpg_core:rich_emberite_ore",
+    "rpg_core:rich_hushmetal_ore",
+    "rpg_core:rich_lead_ore",
+    "rpg_core:rich_manganese_ore",
+    "rpg_core:rich_nickel_ore",
+    "rpg_core:rich_platinum_ore",
+    "rpg_core:rich_silver_ore",
+    "rpg_core:rich_tin_ore",
+    "rpg_core:rich_titanium_ore",
+    "rpg_core:rich_tungsten_ore",
+    "rpg_core:rich_veyral_ore",
+    "rpg_core:rich_zinc_ore"
+  ]
+}

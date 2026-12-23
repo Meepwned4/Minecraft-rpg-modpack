@@ -138,7 +138,141 @@ public final class CoreTests {
         test("hazards warn only above thresholds and cap exposure", CoreTests::hazardThresholds);
         test("hazards are deterministic, mastery and Precise mitigate", CoreTests::hazardMitigation);
         test("disabled and invalid hazard rules", CoreTests::hazardRules);
-        System.out.println("PASS: " + passed + "/93 RPG Core tests");
+        test("catalog roster, registration IDs and asset coverage", () -> catalogCoverage(defaultRules.getParent()));
+        test("catalog additive geology and item mappings preserve original profiles", () -> catalogMigration(defaultRules.getParent()));
+        test("catalog migration preserves custom and deliberately disabled mappings", () -> catalogCustom(defaultRules.getParent()));
+        test("catalog every ore has bounded deterministic geology and quality", () -> catalogGeology(defaultRules.getParent()));
+        test("environmental material traits distinguish alteration and retain bands", CoreTests::materialTraits);
+        test("material trait validation and deterministic immutable records", CoreTests::materialTraitValidation);
+        test("all 62 materials have identity stats with role tradeoffs", CoreTests::materialIdentity);
+        System.out.println("PASS: " + passed + "/100 RPG Core tests");
+    }
+
+    private static void materialIdentity() {
+        equal(62,MaterialProperties.BY_MATERIAL.size());
+        for (var ore:MaterialCatalog.ORES) {
+            equal(true,MaterialProperties.forItem("rpg_core:"+ore.raw()).isPresent());
+            for (var block:ore.blocks())
+                equal(MaterialProperties.forItem("rpg_core:"+ore.raw()), MaterialProperties.forItem("rpg_core:"+block));
+            if (ore.metal()) equal(MaterialProperties.forItem("rpg_core:"+ore.raw()),MaterialProperties.forItem("rpg_core:"+ore.id()+"_ingot"));
+        }
+        for(String id:MaterialCatalog.ITEMS) equal(true,MaterialProperties.forItem("rpg_core:"+id).isPresent());
+        equal(true,MaterialProperties.forItem("rpg_core:veyral_ingot").orElseThrow().conduction()
+                > MaterialProperties.forItem("rpg_core:hushmetal_ingot").orElseThrow().conduction());
+        equal(true,MaterialProperties.forItem("rpg_core:hushmetal_ingot").orElseThrow().suppression()
+                > MaterialProperties.forItem("rpg_core:veyral_ingot").orElseThrow().suppression());
+        equal(Optional.empty(),MaterialProperties.forItem("minecraft:stick"));
+    }
+    private static void catalogCoverage(Path resources) throws Exception {
+        equal(62, MaterialCatalog.TOTAL_MATERIALS);
+        equal(34, MaterialCatalog.ORES.size());
+        equal(84, MaterialCatalog.BLOCKS.size());
+        equal(65, MaterialCatalog.ITEMS.size());
+        equal(15, MaterialCatalog.TRACES.size());
+        var ids = new HashSet<String>();
+        var assets = resources.resolve("assets/rpg_core");
+        var data = resources.resolve("data/rpg_core");
+        for (var o : MaterialCatalog.ORES) {
+            for (String block : o.blocks()) {
+                equal(true, ids.add(block));
+                equal(true, Files.exists(assets.resolve("textures/block/" + block + ".png")));
+                equal(true, Files.exists(assets.resolve("blockstates/" + block + ".json")));
+                equal(true, Files.exists(data.resolve("loot_table/blocks/" + block + ".json")));
+                equal(true, Files.exists(assets.resolve("models/block/" + block + ".json")));
+            }
+            equal(true, Files.exists(data.resolve("worldgen/configured_feature/ore_" + o.id() + ".json")));
+            equal(true, Files.exists(data.resolve("worldgen/placed_feature/ore_" + o.id() + ".json")));
+            equal(true, Files.exists(data.resolve("neoforge/biome_modifier/ore_" + o.id() + ".json")));
+            if (o.metal()) {
+                equal(true, Files.exists(data.resolve("recipe/smelt_" + o.id() + ".json")));
+                equal(true, Files.exists(data.resolve("recipe/blast_" + o.id() + ".json")));
+                equal(true, Files.exists(data.resolve("worldgen/placed_feature/ore_" + o.id() + "_rich.json")));
+            }
+        }
+        for (String item : MaterialCatalog.ITEMS) {
+            equal(true, ids.add(item));
+            equal(true, Files.exists(assets.resolve("textures/item/" + item + ".png")));
+            equal(true, Files.exists(assets.resolve("models/item/" + item + ".json")));
+        }
+        for (String trace : MaterialCatalog.TRACES)
+            equal(true, Files.exists(assets.resolve("textures/item/" + trace.substring(9) + "_trace.png")));
+    }
+    private static void catalogMigration(Path resources) throws Exception {
+        var dir = Files.createTempDirectory("catalog-migration");
+        try {
+            Path geo=dir.resolve("geology.rules"), q=dir.resolve("material-quality.rules");
+            Files.writeString(geo,geologyDefaults); Files.writeString(q,qualityDefaults);
+            String ge=Files.readString(resources.resolve("rpg_catalog_geology.rules")), qe=Files.readString(resources.resolve("rpg_catalog_quality.rules"));
+            equal(true, ContentRulesUpgrade.geology(geo,ge)); equal(true, ContentRulesUpgrade.quality(q,qe));
+            equal(geologyDefaults,Files.readString(dir.resolve("geology.rules.pre-material-catalog.bak")));
+            equal(qualityDefaults,Files.readString(dir.resolve("material-quality.rules.pre-material-catalog.bak")));
+            equal(false, ContentRulesUpgrade.geology(geo,ge)); equal(false, ContentRulesUpgrade.quality(q,qe));
+            var expanded=Geology.parse(Files.newBufferedReader(geo));var graded=MaterialQuality.parse(Files.newBufferedReader(q));
+            equal(111,expanded.mappedBlocks().size()); equal(52,graded.mappedItems().size());
+            equal(baseIron(),deposit(expanded,8675309L,OVERWORLD,-24,-32,7,IRON_ORE,MiningCategory.ORE));
+        } finally { try(var paths=Files.list(dir)) { for(var path:paths.toList()) Files.deleteIfExists(path); }Files.delete(dir); }
+    }
+    private static void catalogCustom(Path resources) throws Exception {
+        var dir=Files.createTempDirectory("catalog-custom");
+        try {
+            Path geo=dir.resolve("geology.rules"), q=dir.resolve("material-quality.rules");
+            String custom=geologyDefaults+"\nmaterial rpg_core:tin 3000 3000 5000 5000 0 0\nblocks rpg_core:tin rpg_core:tin_ore\n";
+            Files.writeString(geo,custom);
+            Files.writeString(q,qualityDefaults.replace("enabled true","enabled false")+"\ndrops rpg_core:tin rpg_core:raw_tin\n");
+            String ge=Files.readString(resources.resolve("rpg_catalog_geology.rules")), qe=Files.readString(resources.resolve("rpg_catalog_quality.rules"));
+            ContentRulesUpgrade.geology(geo,ge); ContentRulesUpgrade.quality(q,qe);
+            var g=Geology.parse(Files.newBufferedReader(geo)); var grade=MaterialQuality.parse(Files.newBufferedReader(q));
+            equal(3000, deposit(g,42,OVERWORLD,1,5,1,"rpg_core:tin_ore",MiningCategory.ORE).purity());
+            equal(false,g.mappedBlocks().contains("rpg_core:deepslate_tin_ore"));
+            equal(true,g.mappedBlocks().contains("rpg_core:zinc_ore"));
+            equal(false,grade.enabled()); equal(true,grade.recognizes("rpg_core:tin","rpg_core:raw_tin"));
+            Files.writeString(geo,Files.readString(geo).replace("rpg_core:zinc_ore ",""));
+            equal(false,ContentRulesUpgrade.geology(geo,ge));
+            Files.writeString(geo,"version 1\n");
+            equal(false,ContentRulesUpgrade.geology(geo,ge));
+            equal("version 1\n",Files.readString(geo));
+        } finally { try(var paths=Files.list(dir)) { for(var path:paths.toList()) Files.deleteIfExists(path); }Files.delete(dir); }
+    }
+    private static void catalogGeology(Path resources) throws Exception {
+        var g=Geology.parse(new StringReader(geologyDefaults+"\n"+Files.readString(resources.resolve("rpg_catalog_geology.rules"))));
+        var q=MaterialQuality.parse(new StringReader(qualityDefaults+"\n"+Files.readString(resources.resolve("rpg_catalog_quality.rules"))));
+        var novice=rules.track(MINING).progress(0);
+        for (var o:MaterialCatalog.ORES) {
+            var p=deposit(g,100,OVERWORLD,5,-24,9,"rpg_core:"+o.stone(),MiningCategory.ORE);
+            equal(o.primary(),p.key().material());
+            for (String block:o.blocks()) {
+                String id="rpg_core:"+block;
+                equal(p,deposit(g,100,OVERWORLD,5,-24,9,id,MiningCategory.ORE));
+                equal(Optional.empty(),g.resolve(100,OVERWORLD,5,-24,9,id,MiningCategory.ORE,true));
+            }
+            var assessed=environment.assess(g,100,p,STONE_SAMPLE);
+            equal(true,assessed.deposit().purity()+assessed.deposit().secondary().values().stream().mapToInt(Integer::intValue).sum()<=10000);
+            equal(true,q.recognizes(o.primary(),"rpg_core:"+o.raw()));
+            equal(true,q.evaluate(assessed.deposit(),novice,MiningTechniques.Mode.PRECISE,10000,0).orElseThrow().value().quality()<=assessed.deposit().purity());
+            equal(true,assessed.deposit().secondary().keySet().stream().allMatch(MaterialCatalog.TRACES::contains));
+        }
+    }
+    private static GeologicalEnvironment.Assessment traitFixture(String material,int affinity,int heat,int pressure,int ley,boolean corruption) {
+        return new GeologicalEnvironment.Assessment(new Geology.Profile(new Geology.DepositKey(OVERWORLD,material,0,0,0),0,0,0,6000,8000,affinity,Map.of()),
+                new GeologicalEnvironment.Conditions("rpg_core:stone","minecraft:stone","minecraft:plains",heat,pressure,ley,corruption?9000:0,corruption));
+    }
+    private static void materialTraits() {
+        var ley=MaterialTraits.assess(traitFixture("rpg_core:silver",7890,0,0,7000,false));
+        equal(7000,ley.affinity()); equal(List.of(MaterialTraits.Trait.LEY_CHARGED),ley.traits());
+        equal(List.of(MaterialTraits.Trait.CORRUPTED),MaterialTraits.assess(traitFixture("rpg_core:iron",2000,0,0,0,true)).traits());
+        equal(List.of(MaterialTraits.Trait.HEAT_ENRICHED),MaterialTraits.assess(traitFixture("rpg_core:nickel",500,7000,0,0,false)).traits());
+        equal(List.of(MaterialTraits.Trait.PRESSURE_HARDENED),MaterialTraits.assess(traitFixture("rpg_core:diamond",5000,0,7500,0,false)).traits());
+        equal(List.of(MaterialTraits.Trait.RESONANT),MaterialTraits.assess(traitFixture("rpg_core:quartz",6600,0,0,0,false)).traits());
+        equal(List.of(MaterialTraits.Trait.MANA_SATURATED),MaterialTraits.assess(traitFixture("rpg_core:amethyst",7600,0,0,0,false)).traits());
+        equal(List.of(MaterialTraits.Trait.CORRUPTED),MaterialTraits.assess(traitFixture("rpg_core:corrupted_crystal",8500,0,0,0,false)).traits());
+    }
+    private static void materialTraitValidation() throws Exception {
+        var a=traitFixture("rpg_core:copper",5234,0,0,7100,true);
+        equal(MaterialTraits.assess(a),MaterialTraits.assess(a));
+        equal(5000,MaterialTraits.assess(a).affinity());
+        equal(List.of(MaterialTraits.Trait.LEY_CHARGED,MaterialTraits.Trait.CORRUPTED),MaterialTraits.assess(a).traits());
+        expect(IllegalArgumentException.class, () -> new MaterialTraits(1234,0));
+        expect(IllegalArgumentException.class, () -> new MaterialTraits(1000,64));
     }
 
     private static Geology.Profile traceDeposit(int stability) {
@@ -148,15 +282,15 @@ public final class CoreTests {
     private static void secondaryRecovery() {
         var novice = rules.track(MINING).progress(0);
         var deposit = traceDeposit(10000);
-        equal(Map.of("rpg_core:nickel", 150, "rpg_core:sulfur", 75),
+        equal(Map.of("rpg_core:nickel", 150, "rpg_core:sulfur", 75, "rpg_core:mica", 50),
                 recovery.recover(deposit, novice, MiningTechniques.Mode.RAPID, 10000, 0));
-        equal(Map.of("rpg_core:nickel", 270, "rpg_core:sulfur", 135),
+        equal(Map.of("rpg_core:nickel", 270, "rpg_core:sulfur", 135, "rpg_core:mica", 90),
                 recovery.recover(deposit, novice, MiningTechniques.Mode.NORMAL, 10000, 0));
-        equal(Map.of("rpg_core:nickel", 390, "rpg_core:sulfur", 195),
+        equal(Map.of("rpg_core:nickel", 390, "rpg_core:sulfur", 195, "rpg_core:mica", 130),
                 recovery.recover(deposit, novice, MiningTechniques.Mode.PRECISE, 10000, 0));
         var master = rules.track(MINING).progress(rules.track(MINING).capXp());
         var fullyRecovered = recovery.recover(deposit, master, MiningTechniques.Mode.PRECISE, 10000, 10000);
-        equal(Map.of("rpg_core:nickel", 600, "rpg_core:sulfur", 300), fullyRecovered);
+        equal(Map.of("rpg_core:nickel", 600, "rpg_core:sulfur", 300, "rpg_core:mica", 200), fullyRecovered);
         equal(Map.of(), recovery.recover(qualityDeposit(8000), novice, MiningTechniques.Mode.NORMAL, 10000, 0));
         equal(Map.of(), recovery.recover(deposit, null, MiningTechniques.Mode.NORMAL, 10000, 0));
     }

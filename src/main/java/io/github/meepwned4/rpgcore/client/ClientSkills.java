@@ -5,6 +5,7 @@ import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
+import io.github.meepwned4.rpgcore.core.MaterialProperties;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -83,6 +84,21 @@ public final class ClientSkills {
                     case EXCEPTIONAL -> ChatFormatting.LIGHT_PURPLE;
                     case PRISTINE -> ChatFormatting.GOLD;
                 })));
+        MaterialQualityItems.readTraits(event.getItemStack()).ifPresent(properties -> {
+            event.getToolTip().add(Component.literal("Magical affinity: " + MiningProficiency.speedLabel(properties.affinity()))
+                    .withStyle(ChatFormatting.DARK_AQUA));
+            for (var trait : properties.traits()) event.getToolTip().add(Component.literal(trait.label())
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
+        });
+        MaterialProperties.forItem(BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString())
+                .ifPresent(properties -> {
+                    event.getToolTip().add(Component.literal("Material: hardness " + properties.hardness()
+                            + " | toughness " + properties.toughness() + " | density " + properties.density()
+                            + " | heat " + properties.heatResistance()).withStyle(ChatFormatting.GRAY));
+                    event.getToolTip().add(Component.literal("Arcane: conduction " + properties.conduction()
+                            + " | capacity " + properties.capacity() + " | suppression " + properties.suppression())
+                            .withStyle(ChatFormatting.GRAY));
+                });
         var player = minecraft.player;
         // Creative inventory/search tooltips may not provide the local player.
         if (player == null || (event.getEntity() != null && event.getEntity() != player)

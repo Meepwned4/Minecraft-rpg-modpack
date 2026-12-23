@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#minecraft:is_overworld",
+  "features": "rpg_core:ore_graphite",
+  "step": "underground_ores"
+}

@@ -1,0 +1,1526 @@
+{
+  "version": 1,
+  "vanilla": {
+    "natural_metals": [
+      "copper",
+      "iron",
+      "gold"
+    ],
+    "minerals": [
+      "coal",
+      "calcite",
+      "quartz",
+      "redstone",
+      "obsidian"
+    ],
+    "gems": [
+      "diamond",
+      "emerald",
+      "lapis",
+      "amethyst"
+    ],
+    "alloys": [
+      "netherite"
+    ]
+  },
+  "ores": [
+    {
+      "kind": "metal",
+      "id": "tin",
+      "color": "bcc8c2",
+      "min_y": 0,
+      "max_y": 96,
+      "frequency": 4,
+      "vein_size": 8,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        3500,
+        8200,
+        4500,
+        9000,
+        100,
+        2300
+      ],
+      "secondary": [
+        "zinc",
+        "pyrite"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "zinc",
+      "color": "8ab3ab",
+      "min_y": -24,
+      "max_y": 72,
+      "frequency": 3,
+      "vein_size": 7,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        3200,
+        7800,
+        4200,
+        8500,
+        100,
+        1700
+      ],
+      "secondary": [
+        "sulfur",
+        "silver"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "lead",
+      "color": "646b92",
+      "min_y": -48,
+      "max_y": 32,
+      "frequency": 2,
+      "vein_size": 6,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3000,
+        7900,
+        4500,
+        8500,
+        0,
+        1300
+      ],
+      "secondary": [
+        "silver",
+        "sulfur"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "nickel",
+      "color": "94ac70",
+      "min_y": -48,
+      "max_y": 24,
+      "frequency": 2,
+      "vein_size": 6,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3000,
+        8000,
+        4500,
+        8900,
+        100,
+        1800
+      ],
+      "secondary": [
+        "iron",
+        "pyrite"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "silver",
+      "color": "d5e5ed",
+      "min_y": -48,
+      "max_y": 48,
+      "frequency": 2,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        2500,
+        7800,
+        4200,
+        8200,
+        1900,
+        5800
+      ],
+      "secondary": [
+        "zinc",
+        "gold"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "cobalt",
+      "color": "537cda",
+      "min_y": -56,
+      "max_y": -4,
+      "frequency": 1,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3000,
+        7900,
+        4600,
+        8600,
+        700,
+        3600
+      ],
+      "secondary": [
+        "nickel",
+        "iron"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "manganese",
+      "color": "986982",
+      "min_y": -48,
+      "max_y": 32,
+      "frequency": 2,
+      "vein_size": 6,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3200,
+        8200,
+        4700,
+        8600,
+        100,
+        1600
+      ],
+      "secondary": [
+        "iron",
+        "pyrite"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "chromium",
+      "color": "779cae",
+      "min_y": -56,
+      "max_y": -8,
+      "frequency": 1,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3800,
+        8300,
+        5300,
+        9000,
+        100,
+        1800
+      ],
+      "secondary": [
+        "iron",
+        "nickel"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "tungsten",
+      "color": "6c7480",
+      "min_y": -60,
+      "max_y": -20,
+      "frequency": -2,
+      "vein_size": 4,
+      "tool": "diamond",
+      "biomes": "all",
+      "profile": [
+        3500,
+        8200,
+        5700,
+        9500,
+        200,
+        1700
+      ],
+      "secondary": [
+        "mica",
+        "pyrite"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "platinum",
+      "color": "c5b7da",
+      "min_y": -60,
+      "max_y": -16,
+      "frequency": -4,
+      "vein_size": 4,
+      "tool": "diamond",
+      "biomes": "all",
+      "profile": [
+        2700,
+        7700,
+        5000,
+        8800,
+        2300,
+        6100
+      ],
+      "secondary": [
+        "gold",
+        "nickel"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "titanium",
+      "color": "9db5c9",
+      "min_y": -52,
+      "max_y": 12,
+      "frequency": -2,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3600,
+        8400,
+        5100,
+        9200,
+        300,
+        1900
+      ],
+      "secondary": [
+        "iron",
+        "mica"
+      ]
+    },
+    {
+      "kind": "metal",
+      "id": "bismuth",
+      "color": "a789c9",
+      "min_y": -40,
+      "max_y": 32,
+      "frequency": -2,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        2500,
+        7600,
+        4000,
+        7800,
+        1100,
+        3900
+      ],
+      "secondary": [
+        "silver",
+        "zinc"
+      ]
+    },
+    {
+      "kind": "fantasy_metal",
+      "id": "veyral",
+      "color": "56c7e9",
+      "min_y": -48,
+      "max_y": 16,
+      "frequency": -5,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "caves",
+      "profile": [
+        2500,
+        7500,
+        4400,
+        8500,
+        5500,
+        9500
+      ],
+      "secondary": [
+        "quartz",
+        "silver"
+      ]
+    },
+    {
+      "kind": "fantasy_metal",
+      "id": "hushmetal",
+      "color": "45586d",
+      "min_y": -60,
+      "max_y": -20,
+      "frequency": -6,
+      "vein_size": 4,
+      "tool": "diamond",
+      "biomes": "deep",
+      "profile": [
+        3000,
+        8000,
+        6200,
+        9600,
+        0,
+        1700
+      ],
+      "secondary": [
+        "nickel",
+        "graphite"
+      ]
+    },
+    {
+      "kind": "fantasy_metal",
+      "id": "aethral",
+      "color": "c78cf5",
+      "min_y": -56,
+      "max_y": 0,
+      "frequency": -6,
+      "vein_size": 4,
+      "tool": "diamond",
+      "biomes": "caves",
+      "profile": [
+        2600,
+        7600,
+        4000,
+        8200,
+        6500,
+        9800
+      ],
+      "secondary": [
+        "silver",
+        "quartz"
+      ]
+    },
+    {
+      "kind": "fantasy_metal",
+      "id": "emberite",
+      "color": "ed673f",
+      "min_y": -56,
+      "max_y": 24,
+      "frequency": -5,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "hot",
+      "profile": [
+        2600,
+        7600,
+        3000,
+        7800,
+        3800,
+        8500
+      ],
+      "secondary": [
+        "sulfur",
+        "copper"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "sulfur",
+      "color": "e8cb4e",
+      "min_y": 8,
+      "max_y": 96,
+      "frequency": 3,
+      "vein_size": 7,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        3300,
+        8400,
+        3200,
+        7800,
+        100,
+        1800
+      ],
+      "secondary": [
+        "pyrite",
+        "mica"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "pyrite",
+      "color": "b29945",
+      "min_y": -24,
+      "max_y": 72,
+      "frequency": 3,
+      "vein_size": 7,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        4200,
+        8500,
+        4500,
+        8500,
+        100,
+        2200
+      ],
+      "secondary": [
+        "sulfur",
+        "iron"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "graphite",
+      "color": "555b68",
+      "min_y": -56,
+      "max_y": 24,
+      "frequency": 2,
+      "vein_size": 7,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        4300,
+        8500,
+        4500,
+        8500,
+        50,
+        1200
+      ],
+      "secondary": [
+        "mica",
+        "iron"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "mica",
+      "color": "c89e78",
+      "min_y": 0,
+      "max_y": 96,
+      "frequency": 2,
+      "vein_size": 7,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        4200,
+        8500,
+        3400,
+        7800,
+        400,
+        2400
+      ],
+      "secondary": [
+        "quartz",
+        "calcite"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "saltpeter",
+      "color": "dcd3ac",
+      "min_y": 8,
+      "max_y": 96,
+      "frequency": 2,
+      "vein_size": 6,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        3300,
+        8200,
+        3300,
+        7800,
+        100,
+        1900
+      ],
+      "secondary": [
+        "sulfur",
+        "calcite"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "rock_salt",
+      "color": "eaccc0",
+      "min_y": 0,
+      "max_y": 112,
+      "frequency": 3,
+      "vein_size": 8,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        4500,
+        8500,
+        3800,
+        8200,
+        100,
+        1200
+      ],
+      "secondary": [
+        "calcite",
+        "mica"
+      ]
+    },
+    {
+      "kind": "mineral",
+      "id": "fluorite",
+      "color": "6bd3ac",
+      "min_y": -32,
+      "max_y": 48,
+      "frequency": 2,
+      "vein_size": 5,
+      "tool": "stone",
+      "biomes": "all",
+      "profile": [
+        3800,
+        8200,
+        4400,
+        8400,
+        1200,
+        4700
+      ],
+      "secondary": [
+        "calcite",
+        "quartz"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "ruby",
+      "color": "e54b59",
+      "min_y": -56,
+      "max_y": -12,
+      "frequency": -2,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3600,
+        8600,
+        5500,
+        9300,
+        2200,
+        5200
+      ],
+      "secondary": [
+        "mica",
+        "iron"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "sapphire",
+      "color": "4f85eb",
+      "min_y": -56,
+      "max_y": -8,
+      "frequency": -2,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3700,
+        8600,
+        5600,
+        9200,
+        2100,
+        5300
+      ],
+      "secondary": [
+        "mica",
+        "iron"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "topaz",
+      "color": "f2b73e",
+      "min_y": -40,
+      "max_y": 32,
+      "frequency": -2,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3500,
+        8500,
+        4500,
+        9000,
+        1800,
+        5200
+      ],
+      "secondary": [
+        "quartz",
+        "mica"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "garnet",
+      "color": "a93b58",
+      "min_y": -36,
+      "max_y": 40,
+      "frequency": 1,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3800,
+        8600,
+        5300,
+        9200,
+        1000,
+        4100
+      ],
+      "secondary": [
+        "iron",
+        "mica"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "opal",
+      "color": "99dacf",
+      "min_y": -24,
+      "max_y": 48,
+      "frequency": -3,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        2800,
+        7500,
+        2800,
+        7500,
+        2500,
+        6800
+      ],
+      "secondary": [
+        "quartz",
+        "calcite"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "onyx",
+      "color": "41434f",
+      "min_y": -48,
+      "max_y": 24,
+      "frequency": 1,
+      "vein_size": 5,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3900,
+        8500,
+        5200,
+        9100,
+        1600,
+        4800
+      ],
+      "secondary": [
+        "quartz",
+        "graphite"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "moonstone",
+      "color": "c2d0f0",
+      "min_y": -32,
+      "max_y": 48,
+      "frequency": -3,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3600,
+        8200,
+        4400,
+        8500,
+        2800,
+        6900
+      ],
+      "secondary": [
+        "mica",
+        "quartz"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "aquamarine",
+      "color": "4dc9bd",
+      "min_y": -40,
+      "max_y": 48,
+      "frequency": -2,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "all",
+      "profile": [
+        3600,
+        8500,
+        4900,
+        8800,
+        2000,
+        5600
+      ],
+      "secondary": [
+        "quartz",
+        "mica"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "ley_crystal",
+      "color": "57dfdb",
+      "min_y": -40,
+      "max_y": 24,
+      "frequency": -5,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "caves",
+      "profile": [
+        2800,
+        7800,
+        3400,
+        8200,
+        5500,
+        9800
+      ],
+      "secondary": [
+        "quartz",
+        "silver"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "null_crystal",
+      "color": "87929e",
+      "min_y": -60,
+      "max_y": -20,
+      "frequency": -6,
+      "vein_size": 3,
+      "tool": "diamond",
+      "biomes": "deep",
+      "profile": [
+        3300,
+        8000,
+        6000,
+        9600,
+        0,
+        1400
+      ],
+      "secondary": [
+        "graphite",
+        "mica"
+      ]
+    },
+    {
+      "kind": "gem",
+      "id": "corrupted_crystal",
+      "color": "b44bdf",
+      "min_y": -60,
+      "max_y": -12,
+      "frequency": -5,
+      "vein_size": 4,
+      "tool": "iron",
+      "biomes": "deep",
+      "profile": [
+        2200,
+        7200,
+        1800,
+        6600,
+        5000,
+        9800
+      ],
+      "secondary": [
+        "tainted_residue",
+        "sulfur"
+      ]
+    }
+  ],
+  "alloys": [
+    {
+      "id": "bronze",
+      "color": "c89150",
+      "ingredients": [
+        "minecraft:copper_ingot",
+        "minecraft:copper_ingot",
+        "rpg_core:tin_ingot"
+      ],
+      "count": 3
+    },
+    {
+      "id": "brass",
+      "color": "d9bc5e",
+      "ingredients": [
+        "minecraft:copper_ingot",
+        "rpg_core:zinc_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "steel",
+      "color": "9aa4b0",
+      "ingredients": [
+        "minecraft:iron_ingot",
+        "rpg_core:graphite"
+      ],
+      "count": 1
+    },
+    {
+      "id": "high_carbon_steel",
+      "color": "758291",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:graphite"
+      ],
+      "count": 1
+    },
+    {
+      "id": "nickel_steel",
+      "color": "9facaa",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:nickel_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "chromium_steel",
+      "color": "b3c6d7",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:chromium_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "manganese_steel",
+      "color": "a990aa",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:manganese_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "tungsten_steel",
+      "color": "5d7289",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:tungsten_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "titanium_alloy",
+      "color": "c9d6de",
+      "ingredients": [
+        "rpg_core:titanium_ingot",
+        "rpg_core:nickel_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "electrum",
+      "color": "e0d18a",
+      "ingredients": [
+        "minecraft:gold_ingot",
+        "rpg_core:silver_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "nickel_silver",
+      "color": "c1c8ba",
+      "ingredients": [
+        "minecraft:copper_ingot",
+        "rpg_core:nickel_ingot",
+        "rpg_core:zinc_ingot"
+      ],
+      "count": 3
+    },
+    {
+      "id": "spellsteel",
+      "color": "62adc8",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:veyral_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "wardsteel",
+      "color": "626d83",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:hushmetal_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "aethral_bronze",
+      "color": "cb97d7",
+      "ingredients": [
+        "rpg_core:bronze_ingot",
+        "rpg_core:aethral_ingot"
+      ],
+      "count": 2
+    },
+    {
+      "id": "embersteel",
+      "color": "c65e48",
+      "ingredients": [
+        "rpg_core:steel_ingot",
+        "rpg_core:emberite_ingot"
+      ],
+      "count": 2
+    }
+  ],
+  "traces": {
+    "sulfur": "e8cb4e",
+    "pyrite": "b29945",
+    "nickel": "94ac70",
+    "zinc": "8ab3ab",
+    "silver": "d5e5ed",
+    "tainted_residue": "ad4ed0",
+    "manganese": "986982",
+    "copper": "db8754",
+    "quartz": "e6dacf",
+    "iron": "a8a49e",
+    "calcite": "d7d1b9",
+    "graphite": "555b68",
+    "mica": "c89e78",
+    "gold": "e7c258",
+    "tin": "bcc8c2"
+  },
+  "properties": {
+    "copper": [
+      3,
+      5,
+      6,
+      5,
+      8,
+      3,
+      1
+    ],
+    "iron": [
+      5,
+      7,
+      6,
+      7,
+      3,
+      2,
+      2
+    ],
+    "tin": [
+      2,
+      3,
+      5,
+      3,
+      4,
+      2,
+      1
+    ],
+    "zinc": [
+      3,
+      3,
+      5,
+      4,
+      5,
+      2,
+      1
+    ],
+    "lead": [
+      2,
+      4,
+      10,
+      3,
+      1,
+      2,
+      7
+    ],
+    "nickel": [
+      5,
+      8,
+      6,
+      8,
+      5,
+      3,
+      2
+    ],
+    "silver": [
+      3,
+      5,
+      7,
+      5,
+      9,
+      6,
+      2
+    ],
+    "gold": [
+      2,
+      4,
+      10,
+      5,
+      10,
+      7,
+      1
+    ],
+    "cobalt": [
+      6,
+      7,
+      7,
+      8,
+      6,
+      4,
+      2
+    ],
+    "manganese": [
+      5,
+      5,
+      5,
+      7,
+      3,
+      3,
+      3
+    ],
+    "chromium": [
+      7,
+      5,
+      5,
+      8,
+      4,
+      2,
+      4
+    ],
+    "tungsten": [
+      9,
+      6,
+      10,
+      10,
+      2,
+      2,
+      4
+    ],
+    "platinum": [
+      5,
+      8,
+      10,
+      9,
+      8,
+      8,
+      2
+    ],
+    "titanium": [
+      7,
+      8,
+      3,
+      8,
+      3,
+      3,
+      4
+    ],
+    "bismuth": [
+      3,
+      2,
+      7,
+      3,
+      6,
+      6,
+      5
+    ],
+    "veyral": [
+      4,
+      4,
+      4,
+      6,
+      10,
+      4,
+      0
+    ],
+    "hushmetal": [
+      6,
+      7,
+      7,
+      8,
+      0,
+      1,
+      10
+    ],
+    "aethral": [
+      4,
+      4,
+      4,
+      5,
+      7,
+      10,
+      1
+    ],
+    "emberite": [
+      6,
+      5,
+      6,
+      10,
+      5,
+      7,
+      1
+    ],
+    "coal": [
+      2,
+      2,
+      2,
+      2,
+      1,
+      1,
+      1
+    ],
+    "sulfur": [
+      1,
+      1,
+      1,
+      1,
+      4,
+      2,
+      0
+    ],
+    "pyrite": [
+      4,
+      3,
+      4,
+      5,
+      3,
+      2,
+      1
+    ],
+    "graphite": [
+      1,
+      2,
+      2,
+      10,
+      4,
+      1,
+      3
+    ],
+    "calcite": [
+      3,
+      2,
+      3,
+      4,
+      2,
+      2,
+      3
+    ],
+    "mica": [
+      2,
+      3,
+      2,
+      8,
+      1,
+      2,
+      5
+    ],
+    "quartz": [
+      7,
+      3,
+      3,
+      8,
+      7,
+      4,
+      1
+    ],
+    "saltpeter": [
+      1,
+      1,
+      2,
+      2,
+      2,
+      3,
+      0
+    ],
+    "rock_salt": [
+      2,
+      2,
+      2,
+      3,
+      1,
+      3,
+      4
+    ],
+    "redstone": [
+      2,
+      2,
+      2,
+      4,
+      9,
+      4,
+      0
+    ],
+    "fluorite": [
+      4,
+      2,
+      3,
+      4,
+      6,
+      4,
+      2
+    ],
+    "obsidian": [
+      8,
+      3,
+      4,
+      9,
+      2,
+      5,
+      6
+    ],
+    "diamond": [
+      10,
+      4,
+      3,
+      8,
+      4,
+      5,
+      4
+    ],
+    "emerald": [
+      8,
+      3,
+      3,
+      6,
+      6,
+      7,
+      1
+    ],
+    "lapis": [
+      5,
+      2,
+      3,
+      4,
+      7,
+      5,
+      1
+    ],
+    "amethyst": [
+      7,
+      3,
+      3,
+      7,
+      7,
+      8,
+      1
+    ],
+    "ruby": [
+      9,
+      4,
+      4,
+      8,
+      6,
+      6,
+      1
+    ],
+    "sapphire": [
+      9,
+      4,
+      4,
+      7,
+      7,
+      6,
+      1
+    ],
+    "topaz": [
+      8,
+      3,
+      4,
+      7,
+      8,
+      4,
+      1
+    ],
+    "garnet": [
+      7,
+      4,
+      4,
+      6,
+      4,
+      6,
+      3
+    ],
+    "opal": [
+      5,
+      2,
+      2,
+      3,
+      7,
+      7,
+      1
+    ],
+    "onyx": [
+      7,
+      3,
+      3,
+      6,
+      3,
+      5,
+      6
+    ],
+    "moonstone": [
+      6,
+      2,
+      3,
+      5,
+      6,
+      8,
+      1
+    ],
+    "aquamarine": [
+      8,
+      3,
+      3,
+      6,
+      7,
+      6,
+      2
+    ],
+    "ley_crystal": [
+      5,
+      2,
+      2,
+      5,
+      10,
+      8,
+      0
+    ],
+    "null_crystal": [
+      7,
+      3,
+      4,
+      7,
+      0,
+      0,
+      10
+    ],
+    "corrupted_crystal": [
+      4,
+      2,
+      3,
+      4,
+      8,
+      9,
+      1
+    ],
+    "bronze": [
+      5,
+      6,
+      6,
+      6,
+      5,
+      3,
+      1
+    ],
+    "brass": [
+      4,
+      5,
+      5,
+      5,
+      7,
+      4,
+      1
+    ],
+    "steel": [
+      7,
+      8,
+      6,
+      8,
+      3,
+      2,
+      3
+    ],
+    "high_carbon_steel": [
+      8,
+      6,
+      6,
+      8,
+      3,
+      2,
+      3
+    ],
+    "nickel_steel": [
+      7,
+      9,
+      6,
+      8,
+      4,
+      3,
+      3
+    ],
+    "chromium_steel": [
+      8,
+      7,
+      6,
+      8,
+      4,
+      2,
+      4
+    ],
+    "manganese_steel": [
+      7,
+      10,
+      6,
+      8,
+      3,
+      2,
+      3
+    ],
+    "tungsten_steel": [
+      9,
+      7,
+      8,
+      10,
+      2,
+      2,
+      4
+    ],
+    "titanium_alloy": [
+      7,
+      9,
+      3,
+      8,
+      4,
+      3,
+      3
+    ],
+    "electrum": [
+      3,
+      5,
+      8,
+      5,
+      10,
+      8,
+      1
+    ],
+    "nickel_silver": [
+      5,
+      7,
+      6,
+      6,
+      7,
+      4,
+      2
+    ],
+    "netherite": [
+      9,
+      9,
+      8,
+      10,
+      5,
+      5,
+      4
+    ],
+    "spellsteel": [
+      7,
+      8,
+      5,
+      8,
+      8,
+      4,
+      1
+    ],
+    "wardsteel": [
+      7,
+      8,
+      7,
+      8,
+      1,
+      2,
+      9
+    ],
+    "aethral_bronze": [
+      5,
+      6,
+      5,
+      6,
+      7,
+      9,
+      1
+    ],
+    "embersteel": [
+      7,
+      7,
+      6,
+      10,
+      5,
+      6,
+      2
+    ]
+  }
+}

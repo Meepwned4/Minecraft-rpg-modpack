@@ -121,7 +121,9 @@ public final class RpgCoreApi {
     }
 
     /** Trusted completed-drop adapter only. Evaluate the original state, not the removed block. */
-    static Optional<MaterialQuality.Value> recoveredMaterialQuality(ServerLevel level, BlockPos pos,
+    record RecoveredMaterial(MaterialQuality.Value quality, MaterialTraits traits) {}
+
+    static Optional<RecoveredMaterial> recoveredMaterialQuality(ServerLevel level, BlockPos pos,
             BlockState original, UUID actor, String toolId, MiningTechniques.Mode technique) {
         Session s = session(level.getServer());
         var progress = miningProgress(s, actor);
@@ -131,8 +133,8 @@ public final class RpgCoreApi {
                 ? s.techniques().active(s.rules(), technique) : MiningTechniques.Mode.NORMAL;
         return assessmentForState(s, level, pos, original).flatMap(assessment -> s.quality().evaluate(
                 assessment.deposit(), progress, used, s.miningProficiency().speedBasisPoints(progress, toolId),
-                s.techniques().familiarityBasisPoints(s.store(), s.rules(), actor, used)))
-                .map(MaterialQuality.Result::value);
+                s.techniques().familiarityBasisPoints(s.store(), s.rules(), actor, used))
+                .map(result -> new RecoveredMaterial(result.value(), MaterialTraits.assess(assessment))));
     }
 
     /** Completed, deduplicated server harvest. One conservative deposit unit regardless of Fortune. */
@@ -329,6 +331,11 @@ public final class RpgCoreApi {
                     Files.copy(defaults, geologyConfig);
                 }
             }
+            try (InputStream extension = RpgCoreApi.class.getResourceAsStream("/rpg_catalog_geology.rules")) {
+                if (extension == null) throw new IOException("Missing material catalog geology");
+                if (ContentRulesUpgrade.geology(geologyConfig, new String(extension.readAllBytes(), StandardCharsets.UTF_8)))
+                    System.out.println("RPG_CORE_MATERIAL_CATALOG geological profiles installed");
+            }
             Geology geology;
             try (Reader reader = Files.newBufferedReader(geologyConfig, StandardCharsets.UTF_8)) {
                 geology = Geology.parse(reader);
@@ -348,6 +355,11 @@ public final class RpgCoreApi {
                     if (defaults == null) throw new IOException("Missing bundled material quality rules");
                     Files.copy(defaults, qualityConfig);
                 }
+            }
+            try (InputStream extension = RpgCoreApi.class.getResourceAsStream("/rpg_catalog_quality.rules")) {
+                if (extension == null) throw new IOException("Missing material catalog quality");
+                if (ContentRulesUpgrade.quality(qualityConfig, new String(extension.readAllBytes(), StandardCharsets.UTF_8)))
+                    System.out.println("RPG_CORE_MATERIAL_CATALOG quality mappings installed");
             }
             MaterialQuality quality;
             try (Reader reader = Files.newBufferedReader(qualityConfig, StandardCharsets.UTF_8)) {

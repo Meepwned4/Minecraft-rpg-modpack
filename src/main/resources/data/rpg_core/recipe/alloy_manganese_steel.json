@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "rpg_core:steel_ingot"
+    },
+    {
+      "item": "rpg_core:manganese_ingot"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:manganese_steel_ingot",
+    "count": 2
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:badlands",
+    "minecraft:wooded_badlands",
+    "minecraft:eroded_badlands",
+    "minecraft:dripstone_caves"
+  ],
+  "features": "rpg_core:ore_emberite",
+  "step": "underground_ores"
+}

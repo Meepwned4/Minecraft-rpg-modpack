@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "minecraft:copper_ingot"
+    },
+    {
+      "item": "rpg_core:nickel_ingot"
+    },
+    {
+      "item": "rpg_core:zinc_ingot"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:nickel_silver_ingot",
+    "count": 3
+  }
+}

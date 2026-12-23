@@ -18,6 +18,7 @@
     "minecraft:emerald_ore",
     "minecraft:deepslate_emerald_ore",
     "minecraft:nether_gold_ore",
-    "minecraft:nether_quartz_ore"
+    "minecraft:nether_quartz_ore",
+    "#rpg_core:catalog_ores"
   ]
 }

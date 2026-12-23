@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import io.github.meepwned4.rpgcore.item.FieldItems;
+import io.github.meepwned4.rpgcore.item.MaterialContent;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -15,6 +16,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 public final class RpgCoreMod {
     public RpgCoreMod(IEventBus modBus) {
         FieldItems.register(modBus);
+        MaterialContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();
         NeoForge.EVENT_BUS.addListener(this::onStart);

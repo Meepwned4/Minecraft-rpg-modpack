@@ -21,9 +21,10 @@ Phase 2.4.5 adds deterministic, server-side geological deposit profiles. Phase 2
 Phase 2.4.6 adds retained material quality on recovered primary resources and a material-quality tooltip.
 Phase 2.4.7 adds real secondary trace recovery with persistent claims and fractional carry.
 Phase 2.4.8 adds bounded environmental extraction hazards. Phase 2.5 adds playable Prospecting with a Survey Lens and a persistent observation journal.
-The standalone engine suite passes 93/93. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.6 adds the complete 62-material catalog, new ore generation, original art, starter smelting/alloy recipes, and material identity/environmental traits.
+The standalone engine suite passes 100/100. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. Geology, material quality, recovery, hazards and Prospecting await a single combined Minecraft acceptance pass.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. Geology, material quality, recovery, hazards, Prospecting and the expanded catalog await a single combined Minecraft acceptance pass.
 
 ## Approved design baseline (v0.1)
 
@@ -1389,9 +1390,126 @@ UUIDs and shared advancement rules; an actual NPC adapter remains future work.
    multiplayer synchronization remain pending on a machine with Gradle
    dependencies. Do not label these features fully runtime-verified yet.
 
-**Next:** one combined Mining/Salvaging/Prospecting runtime pass and real
-progression balancing, then Woodcutting. Magical affinity transfer,
-advanced refining and other professions are separate milestones.
+### Phase 2.6 — Full ore and material catalog
+
+The approved 62-material roster is now represented in the content catalog.
+13 existing vanilla materials retain their native blocks, items, world generation
+and art. The 49 custom conceptual materials comprise 34 new primary geological
+families and 15 manufactured alloys. The original art is entirely new for
+custom content; do not replace or redistribute Minecraft's existing textures.
+
+| Group | Material identities |
+|---|---|
+| Natural metals (15) | Copper, Iron, Tin, Zinc, Lead, Nickel, Silver, Gold, Cobalt, Manganese, Chromium, Tungsten, Platinum, Titanium, Bismuth |
+| Fantasy metals (4) | Veyral, Hushmetal, Aethral, Emberite |
+| Nonmetal minerals (12) | Coal, Sulfur, Pyrite, Graphite, Calcite, Mica, Quartz, Saltpeter, Rock Salt, Redstone, Fluorite, Obsidian |
+| Gems and crystals (15) | Diamond, Emerald, Lapis, Amethyst, Ruby, Sapphire, Topaz, Garnet, Opal, Onyx, Moonstone, Aquamarine, Ley Crystal, Null Crystal, Corrupted Crystal |
+| Alloys (16) | Bronze, Brass, Steel, High-carbon Steel, Nickel Steel, Chromium Steel, Manganese Steel, Tungsten Steel, Titanium Alloy, Electrum, Nickel Silver, Netherite, Spellsteel, Wardsteel, Aethral Bronze, Embersteel |
+
+**Content totals:** 84 custom mineable ore blocks (34 normal, 34 deepslate,
+16 rare rich metal variants); 65 primary/raw/refined/alloy item IDs;
+15 trace materials (six existing plus nine newly supported); one Survey Lens;
+165 original 16×16 textures for the complete custom field-material catalog.
+The native metal resources and Netherite retain their existing recipes.
+See [the artwork atlas](docs/material-artwork-atlas.png).
+
+#### World generation and extraction
+
+Each custom family has a real ore configured/placed feature and NeoForge
+biome modifier. Ore specs are authored in `scripts/material_catalog.json`.
+Normal deposits replace stone and deepslate according to their host tags;
+rich metal pockets replace deepslate, are rarer and drop two primary raw
+units before Fortune. Ore-specific height ranges, spawn frequencies, cluster
+sizes, tool requirements and biome restrictions are separate. The arcane
+ores favour cave, deep-dark, or hot/badlands environments; actual placement
+is biome/depth based, while the existing deterministic ley/heat/corruption
+fields govern assessed properties. Custom generation affects **newly
+generated chunks only**; it does not retroactively replace existing terrain.
+No per-tick world scan or distant forced chunk generation was added.
+Density and rarity values are provisional and need real exploration balance.
+
+All new ores use natural Mining categories, validated receipt XP, tool
+proficiency, wear, quality, existing provenance, geological surveys and
+hazards. Rich variants require actual converted primary drops, so Silk Touch
+does not train or produce extra trace resources. Fortune affects primary
+quantity only; every valid harvest still contributes at most one secondary
+deposit unit. Mixed composition is represented by deposit profiles and
+physical trace drops; multi-family physical connected-vein simulation is
+not implemented. Calcite and Obsidian receive profiles on existing natural
+blocks. The original 25 geological mappings remain stable, with 111 total
+mapped blocks and 52 primary item mappings after the additive upgrade.
+Custom ore generation may be tuned/disabled by datapack overrides.
+
+#### Processing and material identity
+
+All 16 custom metal ore families yield a dedicated raw material and have
+furnace and blast-furnace recipes to ingots. Fifteen new alloys have
+conservative **starter shapeless** blending recipes, including consumed
+nonmetal additives for steel. Metal outputs do not exceed the number of
+metal inputs. This is an intentionally simple placeholder for actual
+heat-aware Smithing/refining; no Smithing skill awards are added. Vanilla
+recipes and the starter blending recipes produce ungraded results. Full
+quality-aware processing, weighted quality/affinity conservation, specialized
+equipment, spell functions and alloying facilities remain future phases.
+
+Each of the 62 materials has its own 0–10 identity attributes: hardness,
+toughness, density, heat resistance, arcane conduction, capacity and
+suppression. These are game design attributes, not scientific measurements,
+and are displayed as material information in tooltips. They provide data
+for equipment and magic systems, not yet actual equipment-stat bonuses.
+
+Newly harvested mapped primary resources now retain banded magical affinity
+(10-point bands) and deterministic deposit traits in a separate versioned
+custom-data record. High-ley copper/silver are Ley-charged; altered deposits
+(including iron/gold) are Corrupted; hot nickel is Heat-enriched; deep
+high-pressure diamond is Pressure-hardened; high-affinity quartz is
+Resonant; high-affinity amethyst is Mana-saturated. Corrupted crystals are
+inherently corrupted. Tainted residue remains a real recoverable trace.
+These are environmental properties, not duplicative ore types. Legacy graded
+stacks stay untouched; different trait or affinity bands do not merge,
+including legacy stacks without properties. Current basic recipes do
+not transfer these records, so valuable graded/altered raw stock should be
+held for the processing integration.
+
+#### Data, art and regression checks
+
+- `scripts/material_catalog.json` is the single content manifest; generated
+  Java registry descriptors and datapack assets are committed. Normal builds
+  need no generator or Python dependency.
+- Run `python3 scripts/generate-material-content.py` to regenerate with
+  Python and Pillow (13.0.0 used for the reviewed atlas). `--check` verifies
+  reproducibility. `python3 scripts/validate-material-content.py` checks the
+  resource graph, original sprite dimensions/uniqueness, loot references,
+  alloy input/output budgets, worldgen references, recipe IDs, and tool
+  tags. Static validation is not a Minecraft datapack codec/runtime check.
+- A world-local additive migration appends the new geology/quality families
+  and backs up original files as `.pre-material-catalog.bak`. Existing
+  vanilla and custom definitions are not overwritten, and a version-only
+  disabled geology config stays disabled. Conflicting custom family or block
+  mappings are skipped; the marker protects deliberate removal after upgrade.
+  Secondary receipts, actor XP, surveys and old item data are untouched.
+- Full content is registered under the Natural Blocks and Ingredients
+  creative inventory categories. The six old trace IDs and Survey Lens are
+  unchanged and have replacement original artwork; nine new trace IDs cover
+  other mapped secondary descriptors.
+
+#### Expanded combined acceptance gate
+
+After a full NeoForge build: load a backed-up existing world and create a
+fresh seeded test world. Check startup logs for catalog migration, newly
+registered blocks/items, worldgen and recipe errors. Confirm ore features
+appear in new terrain at their expected depths and biomes; use several
+representative ores and rare rich deposits to check drops, Fortune, Silk
+Touch, incorrect tools, provenance, XP, quality, trait tooltips and stack
+merging. Craft a sample ingot and each early alloy. Review ore density and
+visuals in-world and verify survey/recovery/hazard behavior with the same
+combined test pass. Automated 100/100 pure Java tests and static asset
+validation passed; full runtime compile, data loader and worldgen acceptance
+remain pending.
+
+**Next:** combined Mining/Salvaging/Prospecting/catalog runtime pass and
+progression balancing, then Woodcutting. Quality-aware metallurgy,
+magical devices and other professions remain separate later systems.
 
 ## Build and test
 
@@ -1503,7 +1621,8 @@ worlds or ledgers.
 | Phase 2.4.6 material quality | Historical 81/81 standalone tests passed; exact retention, mastery, hidden practice, quality bands, eligible receipts, item mappings, parity, configuration, deterministic geology and bounded sample cache. Gradle distribution download blocked; full NeoForge build, runtime drop annotation, tooltips, stack merging and item persistence pending. |
 | Phase 2.4.7 secondaries | Pure recovery, receipt conservation, persisted carry and initial item/recipe resources; runtime drops and inventory pending. |
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
-| Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; 93/93 cumulative standalone tests passed. Full build/runtime pending. |
+| Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
+| Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1514,7 +1633,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting implemented and 93/93 core tests passing; combined runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |
