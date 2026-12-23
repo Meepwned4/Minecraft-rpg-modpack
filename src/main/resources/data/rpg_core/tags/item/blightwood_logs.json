@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:blightwood_log",
+    "rpg_core:blightwood_wood",
+    "rpg_core:stripped_blightwood_log",
+    "rpg_core:stripped_blightwood_wood"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:moonwillow_log",
+    "rpg_core:moonwillow_wood",
+    "rpg_core:stripped_moonwillow_log",
+    "rpg_core:stripped_moonwillow_wood"
+  ]
+}

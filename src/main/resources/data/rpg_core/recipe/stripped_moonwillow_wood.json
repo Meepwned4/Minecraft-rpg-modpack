@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": {
+      "item": "rpg_core:stripped_moonwillow_log"
+    }
+  },
+  "result": {
+    "id": "rpg_core:stripped_moonwillow_wood",
+    "count": 3
+  }
+}

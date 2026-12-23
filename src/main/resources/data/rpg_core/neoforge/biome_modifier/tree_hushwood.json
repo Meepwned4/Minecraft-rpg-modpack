@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#rpg_core:has_hushwood",
+  "features": "rpg_core:hushwood_tree",
+  "step": "vegetal_decoration"
+}

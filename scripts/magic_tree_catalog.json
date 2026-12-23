@@ -1,0 +1,281 @@
+[
+  {
+    "id": "leywood",
+    "name": "Leywood",
+    "role": "Arcane conduction",
+    "stats": [
+      6,
+      7,
+      5,
+      4,
+      10,
+      5,
+      0
+    ],
+    "affinity": 9000,
+    "flags": 17,
+    "forestry": [
+      8900,
+      6,
+      7,
+      5,
+      3200,
+      2200
+    ],
+    "biomes": [
+      "forest",
+      "flower_forest",
+      "birch_forest",
+      "old_growth_birch_forest"
+    ],
+    "chance": 13,
+    "height": 6,
+    "radius": 2,
+    "crown": 4,
+    "light": 4,
+    "colors": [
+      "#253c38",
+      "#3c5b4b",
+      "#648d67",
+      "#9cc99a",
+      "#63e6df",
+      "#c8fff0",
+      "#254b49",
+      "#3c8170",
+      "#75bd92"
+    ],
+    "shape": "round"
+  },
+  {
+    "id": "aetherbloom",
+    "name": "Aetherbloom",
+    "role": "Mana capacity",
+    "stats": [
+      4,
+      5,
+      3,
+      3,
+      7,
+      10,
+      1
+    ],
+    "affinity": 10000,
+    "flags": 32,
+    "forestry": [
+      9000,
+      4,
+      8,
+      3,
+      2800,
+      2600
+    ],
+    "biomes": [
+      "flower_forest",
+      "cherry_grove",
+      "meadow"
+    ],
+    "chance": 18,
+    "height": 5,
+    "radius": 3,
+    "crown": 3,
+    "light": 5,
+    "colors": [
+      "#433557",
+      "#625479",
+      "#9281a8",
+      "#c9add1",
+      "#d9aaff",
+      "#fbddff",
+      "#503869",
+      "#956db9",
+      "#dcb3e6"
+    ],
+    "shape": "fancy"
+  },
+  {
+    "id": "hushwood",
+    "name": "Hushwood",
+    "role": "Arcane suppression",
+    "stats": [
+      8,
+      8,
+      8,
+      6,
+      0,
+      1,
+      10
+    ],
+    "affinity": 0,
+    "flags": 0,
+    "forestry": [
+      9200,
+      8,
+      3,
+      8,
+      3800,
+      1600
+    ],
+    "biomes": [
+      "dark_forest",
+      "old_growth_pine_taiga",
+      "old_growth_spruce_taiga"
+    ],
+    "chance": 18,
+    "height": 7,
+    "radius": 2,
+    "crown": 4,
+    "light": 0,
+    "colors": [
+      "#23262e",
+      "#424852",
+      "#626675",
+      "#89909a",
+      "#a4a8c2",
+      "#d9d9ea",
+      "#202830",
+      "#3c464e",
+      "#78828a"
+    ],
+    "shape": "conifer"
+  },
+  {
+    "id": "emberbark",
+    "name": "Emberbark",
+    "role": "Heat-resistant timber",
+    "stats": [
+      7,
+      7,
+      6,
+      10,
+      4,
+      6,
+      1
+    ],
+    "affinity": 7000,
+    "flags": 4,
+    "forestry": [
+      9000,
+      7,
+      4,
+      6,
+      3700,
+      2000
+    ],
+    "biomes": [
+      "savanna",
+      "savanna_plateau",
+      "windswept_savanna",
+      "wooded_badlands"
+    ],
+    "chance": 12,
+    "height": 5,
+    "radius": 2,
+    "crown": 3,
+    "light": 4,
+    "colors": [
+      "#412b2c",
+      "#713b34",
+      "#af6440",
+      "#df9a56",
+      "#ff982f",
+      "#ffe7a0",
+      "#692c2c",
+      "#b7502b",
+      "#e6a040"
+    ],
+    "shape": "flat"
+  },
+  {
+    "id": "moonwillow",
+    "name": "Moonwillow",
+    "role": "Resonance and flexibility",
+    "stats": [
+      3,
+      6,
+      2,
+      3,
+      9,
+      6,
+      1
+    ],
+    "affinity": 8000,
+    "flags": 16,
+    "forestry": [
+      8700,
+      3,
+      10,
+      2,
+      3000,
+      1800
+    ],
+    "biomes": [
+      "swamp",
+      "river",
+      "grove",
+      "snowy_taiga"
+    ],
+    "chance": 13,
+    "height": 6,
+    "radius": 3,
+    "crown": 4,
+    "light": 3,
+    "colors": [
+      "#344555",
+      "#597287",
+      "#8ea6ba",
+      "#c3d6dc",
+      "#9cd4ff",
+      "#edfaff",
+      "#273f60",
+      "#507c9e",
+      "#9ec7d6"
+    ],
+    "shape": "willow"
+  },
+  {
+    "id": "blightwood",
+    "name": "Blightwood",
+    "role": "Corrupted arcane stock",
+    "stats": [
+      6,
+      7,
+      5,
+      5,
+      8,
+      8,
+      2
+    ],
+    "affinity": 9000,
+    "flags": 2,
+    "forestry": [
+      8500,
+      6,
+      5,
+      5,
+      3400,
+      2400
+    ],
+    "biomes": [
+      "dark_forest",
+      "swamp",
+      "mangrove_swamp"
+    ],
+    "chance": 26,
+    "height": 8,
+    "radius": 2,
+    "crown": 3,
+    "light": 2,
+    "colors": [
+      "#33283b",
+      "#583a58",
+      "#866479",
+      "#ba8e9f",
+      "#cb6f9b",
+      "#ffa7ce",
+      "#36203d",
+      "#743b70",
+      "#b76c91"
+    ],
+    "shape": "forked"
+  }
+]

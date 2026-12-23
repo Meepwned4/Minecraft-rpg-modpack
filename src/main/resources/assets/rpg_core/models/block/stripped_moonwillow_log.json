@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "rpg_core:block/stripped_moonwillow_log",
+    "end": "rpg_core:block/stripped_moonwillow_log_top"
+  }
+}

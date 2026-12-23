@@ -100,7 +100,7 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("8");
+        var registrar = event.registrar("9");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
@@ -192,7 +192,7 @@ public final class SkillsNetwork {
     public record WoodcuttingProfile(MiningProficiency.Profile profile, int speciesMask) implements CustomPacketPayload {
         public WoodcuttingProfile {
             java.util.Objects.requireNonNull(profile);
-            if (speciesMask < 0 || (speciesMask >>> Forestry.VANILLA_SPECIES.size()) != 0)
+            if (speciesMask < 0 || (speciesMask >>> Forestry.ALL_SPECIES.size()) != 0)
                 throw new IllegalArgumentException("Invalid forestry mask");
         }
         public static final Type<WoodcuttingProfile> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "woodcutting_profile"));

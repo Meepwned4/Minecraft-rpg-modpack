@@ -174,6 +174,10 @@ public final class CoreTests {
         test("forestry carry survives reload, saves deterministically and isolates worlds", CoreTests::forestrySave);
         test("malformed forestry carry data is rejected rather than reset", CoreTests::forestryCorruption);
         test("forestry artwork, item models and starter recipes", () -> forestryAssets(defaultRules.getParent()));
+        test("magical forestry catalog extends stable masks and material property search", CoreTests::magicCatalog);
+        test("magical forestry migration preserves customized and disabled world rules", CoreTests::magicMigration);
+        test("species-specific resin is conserved without converting vanilla carry or crossing species", CoreTests::magicResin);
+        test("magic tree resources include renewable growth, world generation, assets and recipes", () -> magicAssets(defaultRules.getParent()));
         String prospectingDefaults = Files.readString(defaultRules.resolveSibling("rpg_prospecting.rules"));
         var search = ProspectingSearch.Settings.parse(new StringReader(prospectingDefaults));
         test("rock survey settings scale range and precision", () -> rockSurveySettings(search, prospectingDefaults));
@@ -195,7 +199,7 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/134 RPG Core tests");
+        System.out.println("PASS: " + passed + "/138 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -2562,12 +2566,110 @@ public final class CoreTests {
         Path file = Files.createTempFile("rpg-bad-forest", ".dat");
         try {
             String id = "00000000-0000-0000-0000-000000000001";
-            for (String text : List.of("version 2\n", "version 1\n" + id + " 10000 0\n",
+            for (String text : List.of("version 3\n", "version 1\n" + id + " 10000 0\n",
                     "version 1\n" + id + " 0 0\n", "version 1\n" + id + " 3 4\n" + id + " 1 2\n",
                     "version 1\ninvalid 2 3\n")) {
                 Files.writeString(file, text); expect(IOException.class, () -> ForestryRecords.load(file));
             }
         } finally { Files.deleteIfExists(file); }
+    }
+    private static void magicCatalog() throws Exception {
+        String extension = String.join("\n", MagicTreeCatalog.TREES.stream().map(MagicTreeCatalog.Tree::rule).toList());
+        var full = Forestry.parse(new StringReader(forestryDefaults + "\n" + extension));
+        equal(16, full.species().size());
+        equal(64, full.blocks().size());
+        equal(1023, forestry.speciesMask());
+        equal(65535, full.speciesMask());
+        var master = rules.track(Forestry.TRACK).progress(Long.MAX_VALUE);
+        for (var tree : MagicTreeCatalog.TREES) {
+            for (String form : tree.timberForms()) {
+                String id = "rpg_core:" + form;
+                equal(true, Forestry.isTimber(id));
+                equal(false, Forestry.isVanillaTimber(id));
+                equal(true, Forestry.supports(full.speciesMask(), id));
+                equal(false, Forestry.supports(forestry.speciesMask(), id));
+                var timber = full.timber(id);
+                equal(tree.timber(), timber.species().id());
+                equal(form.startsWith("stripped_"), timber.stripped());
+                equal(timber.stripped() ? Forestry.Mass.NONE :
+                      new Forestry.Mass(timber.species().bark(), timber.species().resin()), full.mass(timber, master, 10000));
+                equal(Optional.of(tree.properties()), MaterialProperties.forItem(id));
+                equal(true, full.grade(timber, master, 10000, 99, "minecraft:overworld", 10, 10).isPresent());
+            }
+            equal(Optional.of(tree.properties()), MaterialProperties.forItem(tree.resin()));
+            equal(Optional.of(tree.properties()), MaterialProperties.forItem("rpg_core:" + tree.id() + "_planks"));
+            equal(false, Forestry.isTimber("rpg_core:" + tree.id() + "_planks"));
+            equal(false, Forestry.isTimber("rpg_core:" + tree.id() + "_leaves"));
+        }
+        equal(10, MagicTreeCatalog.forTimber("rpg_core:leywood_timber").orElseThrow().properties().conduction());
+        equal(10, MagicTreeCatalog.forTimber("rpg_core:hushwood_timber").orElseThrow().properties().suppression());
+    }
+    private static void magicMigration() throws Exception {
+        Path dir = Files.createTempDirectory("rpg-magic-forest");
+        try {
+            Path file = dir.resolve("forestry.rules");
+            String old = "version 1\nquality false\nrecovery true\nspecies oak 8000 5 5 5 4000 1000\nspecies leywood 7000 5 5 5 1000 1000\n";
+            Files.writeString(file, old);
+            equal(true, ContentRulesUpgrade.forestry(file));
+            equal(old, Files.readString(dir.resolve("forestry.rules.pre-magic-trees.bak")));
+            String next = Files.readString(file);
+            var full = Forestry.parse(new StringReader(next));
+            equal(false, full.qualityEnabled());
+            equal(7, full.species().size());
+            equal(7000, full.timber("rpg_core:leywood_log").species().quality());
+            equal(false, ContentRulesUpgrade.forestry(file));
+            Files.writeString(file, next.lines().filter(line -> !line.startsWith("species moonwillow")).collect(java.util.stream.Collectors.joining("\n")));
+            equal(false, ContentRulesUpgrade.forestry(file));
+            equal(null, Forestry.parse(Files.newBufferedReader(file)).timber("rpg_core:moonwillow_log"));
+            Files.writeString(file, "version 1\nquality true\nrecovery true\n");
+            equal(false, ContentRulesUpgrade.forestry(file));
+        } finally {
+            try (var files = Files.list(dir)) { for (var f : files.toList()) Files.deleteIfExists(f); }
+            Files.deleteIfExists(dir);
+        }
+    }
+    private static void magicResin() throws Exception {
+        Path file = Files.createTempFile("rpg-magic-carry", ".dat");
+        UUID actor = UUID.fromString("00000000-0000-0000-0000-000000000001"), other = UUID.randomUUID();
+        String ley = "rpg_core:leywood_resin", hush = "rpg_core:hushwood_resin";
+        try {
+            Files.writeString(file, "version 1\n" + actor + " 6000 8000\n");
+            var records = ForestryRecords.load(file);
+            equal(new ForestryRecords.Yield(1,0), records.recover(actor,new Forestry.Mass(4000,5000),ley));
+            equal(new ForestryRecords.Yield(0,0), records.recover(actor,new Forestry.Mass(1000,5000),hush));
+            equal(5000, records.magicCarry(actor,ley));
+            equal(5000, records.magicCarry(actor,hush));
+            equal(0, records.magicCarry(other,ley));
+            equal(8000, records.carry(actor).resin());
+            records.save(file); records = ForestryRecords.load(file);
+            equal(new ForestryRecords.Yield(0,1), records.recover(actor,new Forestry.Mass(0,5000),ley));
+            equal(0, records.magicCarry(actor,ley)); equal(5000, records.magicCarry(actor,hush));
+            equal(new ForestryRecords.Yield(0,1), records.recover(actor,new Forestry.Mass(0,2000)));
+            equal(0, records.carry(actor).resin());
+            for (String bad : List.of("rpg_core:fake_resin 3", ley + " 10000", ley + " 0")) {
+                Files.writeString(file, "version 2\nresin " + actor + " " + bad + "\n");
+                expect(IOException.class, () -> ForestryRecords.load(file));
+            }
+        } finally { Files.deleteIfExists(file); }
+    }
+    private static void magicAssets(Path resources) throws Exception {
+        Path asset = resources.resolve("assets/rpg_core"), data = resources.resolve("data/rpg_core");
+        for (var tree : MagicTreeCatalog.TREES) {
+            String id = tree.id();
+            var blocks = new ArrayList<>(tree.timberForms());
+            blocks.addAll(List.of(id + "_planks", id + "_leaves", id + "_sapling"));
+            for (String block : blocks) {
+                for (Path file : List.of(asset.resolve("blockstates/" + block + ".json"), asset.resolve("models/block/" + block + ".json"),
+                        asset.resolve("models/item/" + block + ".json"), data.resolve("loot_table/blocks/" + block + ".json")))
+                    equal(true, Files.size(file) > 0);
+            }
+            for (String png : List.of(id+"_log",id+"_log_top","stripped_"+id+"_log","stripped_"+id+"_log_top",id+"_planks",id+"_leaves",id+"_sapling"))
+                equal(true, Files.size(asset.resolve("textures/block/" + png + ".png")) > 100);
+            equal(true, Files.size(asset.resolve("textures/item/" + id + "_resin.png")) > 100);
+            for (String path : List.of("worldgen/configured_feature/"+id+"_tree.json","worldgen/placed_feature/"+id+"_tree.json",
+                    "neoforge/biome_modifier/tree_"+id+".json","tags/worldgen/biome/has_"+id+".json","recipe/"+id+"_planks.json"))
+                equal(true, Files.size(data.resolve(path)) > 0);
+        }
     }
     private static void forestryAssets(Path resources) throws Exception {
         for (String id : List.of("tree_bark", "tree_resin")) {

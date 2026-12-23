@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": {
+      "item": "rpg_core:blightwood_log"
+    }
+  },
+  "result": {
+    "id": "rpg_core:blightwood_wood",
+    "count": 3
+  }
+}

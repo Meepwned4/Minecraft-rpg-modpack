@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:emberbark_log",
+    "rpg_core:emberbark_wood",
+    "rpg_core:stripped_emberbark_log",
+    "rpg_core:stripped_emberbark_wood"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "#rpg_core:has_leywood",
+  "features": "rpg_core:leywood_tree",
+  "step": "vegetal_decoration"
+}

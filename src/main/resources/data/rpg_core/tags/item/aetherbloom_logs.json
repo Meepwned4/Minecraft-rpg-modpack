@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:aetherbloom_log",
+    "rpg_core:aetherbloom_wood",
+    "rpg_core:stripped_aetherbloom_log",
+    "rpg_core:stripped_aetherbloom_wood"
+  ]
+}

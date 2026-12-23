@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.*;
 import io.github.meepwned4.rpgcore.item.ForestryItems;
+import io.github.meepwned4.rpgcore.item.MagicTreeContent;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
@@ -51,7 +52,7 @@ final class WoodcuttingActions {
     }
     private static String blockId(BlockState state) { return BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(); }
     private static String itemId(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
-    private static boolean timber(BlockState state) { return Forestry.isVanillaTimber(blockId(state)); }
+    private static boolean timber(BlockState state) { return Forestry.isTimber(blockId(state)); }
     private static boolean axe(ItemStack stack, BlockState state) {
         return stack.is(ItemTags.AXES) && stack.isCorrectToolForDrops(state);
     }
@@ -138,12 +139,13 @@ final class WoodcuttingActions {
             for (var drop : event.getDrops()) {
                 if (drop.getItem().isEmpty() || !drop.getItem().is(log)) continue;
                 ItemStack copy = drop.getItem().copy();
-                if (MaterialQualityItems.writeIfAbsent(copy, quality)) drop.setItem(copy);
+                if (MaterialQualityItems.writeIfAbsent(copy, quality, MagicTreeCatalog.forTimber(species.species().id())
+                        .map(MagicTreeCatalog.Tree::traits).orElse(null))) drop.setItem(copy);
             }
         });
         var yield = RpgCoreApi.timberRecovery(level.getServer(), player.getUUID(), tool, species);
         if (yield.bark() > 0) append(event, new ItemStack(ForestryItems.BARK.get(), yield.bark()));
-        if (yield.resin() > 0) append(event, new ItemStack(ForestryItems.RESIN.get(), yield.resin()));
+        if (yield.resin() > 0) append(event, new ItemStack(MagicTreeContent.resin(species.species().id()), yield.resin()));
     }
     private static void append(BlockDropsEvent event, ItemStack stack) {
         var pos = event.getPos();

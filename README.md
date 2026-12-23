@@ -28,7 +28,8 @@ The user reported the preceding combined Mining/catalog update was good (individ
 Phase 2.5a (after 2.7) revises Prospecting following user feedback: sample natural rock
 for live nearby trace, distance and directional clues rather than requiring exposed ore.
 Phase 2.5b removes directional clues from novice field surveys so beginners must compare samples.
-The standalone engine suite passes 134/134. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
+The standalone engine suite passes 138/138. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -1752,6 +1753,82 @@ Next major profession: Smithing, using the extensive ore and alloy catalog.
 Woodworking and quality propagation through material processing are also
 needed for the broader crafting/knowledge phase.
 
+## Phase 2.7a — Magical forestry
+
+Six original magical species supplement the ten vanilla species, with 24 additional
+recognized timber forms (64 total). Each species has a complete set of log, all-bark
+wood, stripped log, stripped wood, planks, leaves, sapling and its own resin.
+The blocks are real registered blocks, not renamed vanilla items; saplings use the
+same tree feature as natural generation and can be grown from bonemeal or natural
+growth. Leaves decay normally, can drop their own saplings, and are collectible
+with shears or Silk Touch. Axe stripping retains the original log axis. Four
+timber forms craft into species-specific planks; four logs craft three wood blocks.
+
+| Species | Habitat | Primary intended crafting niche | Crown |
+| --- | --- | --- | --- |
+| Leywood | Forest, flower forest, birch forests | Maximum arcane conduction; ley-charged and resonant | Rounded |
+| Aetherbloom | Flower forest, cherry grove, meadow | Maximum mana capacity; mana-saturated | Large branched |
+| Hushwood | Dark forest, old-growth taiga | Maximum suppression; negligible affinity | Conifer |
+| Emberbark | Savanna, wooded badlands | Maximum heat resistance; heat-enriched | Flat branching |
+| Moonwillow | Swamp, river, grove, snowy taiga | Flexible resonance stock | Broad, deep canopy |
+| Blightwood | Dark forest, swamp, mangrove swamp | Corrupted high-affinity stock | Forked |
+
+Each species uses distinct physical and arcane material ratings shared with the
+existing material property query. Those values are exposed in tooltips now;
+future woodworking, enchanting, alchemy and magic will consume these properties.
+No automatic spellcasting, ward, or mana-storage behavior is implemented yet.
+Most leaves emit faint light; Hushwood is dark. Emberbark wood does not spread or
+catch ordinary fire from the configured block fire behavior (leaves remain
+flammable). This does not grant fire immunity to item entities.
+
+The existing Woodcutting skill grants the same completed-action XP, proficiency,
+wear, site quality, natural/placed-log provenance and bark rules for magical trees.
+Harvested timber includes the species' intrinsic magical affinity and relevant
+traits when quality is enabled. Fractions of magical resin are tracked separately
+by actor UUID and species, so generic resin and different magical resins cannot
+be converted into one another or multiplied by Fortune. Old fraction records
+remain readable; the next dirty save writes forestry data version 2.
+
+Existing worlds automatically get the six new default forestry rules on first
+server startup, backed up to `forestry.rules.pre-magic-trees.bak`. Custom rules
+and disabled quality/recovery settings are preserved; an empty catalog stays
+disabled and a later removal is respected. Trees generate only in newly
+generated chunks of the listed biomes. Existing worlds can also acquire saplings
+through the Creative Natural Blocks tab. Both client and server must be updated
+together (network protocol 9).
+
+Artwork: [original texture atlas](docs/magic-tree-artwork-atlas.png). The 48 original
+16×16 textures, models, state variants, loot tables, worldgen, species registry,
+and language entries are generated from `scripts/magic_tree_catalog.json`.
+Numerical stats and rarity are provisional pending real gameplay balancing.
+
+### Acceptance
+
+138/138 standalone Java regression cases pass, including the magical forestry
+catalog, migration, species-specific fraction save/load, and resource completeness.
+Asset generation checks also pass. Full NeoForge build, natural generation,
+tree growth and in-game art/loot/lighting/stripping are pending runtime validation.
+
+```bash
+python3 scripts/generate-magic-tree-content.py --check
+python3 scripts/validate-magic-tree-content.py
+python3 scripts/generate-material-content.py --check
+python3 scripts/generate-forestry-content.py --check
+python3 scripts/validate-material-content.py
+bash scripts/test-core.sh
+./gradlew --console=plain build
+./gradlew --console=plain runClient
+```
+
+In a disposable test world, obtain all six saplings from Creative or with
+`/give @s rpg_core:leywood_sapling` (substitute the species ID). Grow each with
+bonemeal on open dirt, inspect rendered models and light, harvest in Survival
+using an axe, compare material traits, collect and regrow saplings, strip a
+horizontal log, craft planks and all-bark wood, and check species-specific resin
+drops and the Forestry skill panel. Verify player-placed log recycling does not
+train or produce magical resin. Explore fresh chunks of each habitat and confirm
+generation. Test an existing backed-up world for migration and XP retention.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -1864,6 +1941,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.7a Magical forestry | 138/138 cumulative standalone tests, 6 magic species, 42 blocks, 6 resins, 48 original textures, natural generation and regrowth resources. Full client acceptance pending. |
 | Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |
 | Phase 2.5a–b live rock Prospecting | 134/134 cumulative tests; novice bearings and elevation hidden; field discovery, distance/direction/trace reports, live mapped ore detection, focused query and persistent field journal; user-side full build and runtime acceptance pending. |
 | Dedicated server and performance | Pending |

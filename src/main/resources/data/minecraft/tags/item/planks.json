@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:leywood_planks",
+    "rpg_core:aetherbloom_planks",
+    "rpg_core:hushwood_planks",
+    "rpg_core:emberbark_planks",
+    "rpg_core:moonwillow_planks",
+    "rpg_core:blightwood_planks"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:leywood_sapling",
+    "rpg_core:aetherbloom_sapling",
+    "rpg_core:hushwood_sapling",
+    "rpg_core:emberbark_sapling",
+    "rpg_core:moonwillow_sapling",
+    "rpg_core:blightwood_sapling"
+  ]
+}

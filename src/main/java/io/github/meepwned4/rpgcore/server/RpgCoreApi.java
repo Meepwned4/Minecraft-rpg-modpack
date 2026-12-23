@@ -117,7 +117,8 @@ public final class RpgCoreApi {
         Session s = session(server);
         var progress = woodcuttingProgress(s, actor);
         return s.forestryRecords().recover(actor, s.forestry().mass(timber, progress,
-                s.axeProficiency().speedBasisPoints(progress, axe)));
+                s.axeProficiency().speedBasisPoints(progress, axe)),
+                MagicTreeCatalog.forTimber(timber.species().id()).map(MagicTreeCatalog.Tree::resin).orElse(null));
     }
 
     /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
@@ -502,6 +503,7 @@ public final class RpgCoreApi {
                 hazards = MiningHazards.parse(reader);
             }
             installDefault(forestryConfig, "/rpg_forestry.rules");
+            ContentRulesUpgrade.forestry(forestryConfig);
             installDefault(axeConfig, "/rpg_woodcutting_proficiency.rules");
             Forestry forestry;
             MiningProficiency axeProficiency;

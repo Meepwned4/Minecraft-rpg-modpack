@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "rpg_core:block/hushwood_log",
+    "end": "rpg_core:block/hushwood_log_top"
+  }
+}

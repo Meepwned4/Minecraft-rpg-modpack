@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:leywood_log",
+    "rpg_core:leywood_wood",
+    "rpg_core:stripped_leywood_log",
+    "rpg_core:stripped_leywood_wood"
+  ]
+}

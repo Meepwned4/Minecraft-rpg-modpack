@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:hushwood_log",
+    "rpg_core:hushwood_wood",
+    "rpg_core:stripped_hushwood_log",
+    "rpg_core:stripped_hushwood_wood"
+  ]
+}

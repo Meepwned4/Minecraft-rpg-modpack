@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "tag": "rpg_core:blightwood_logs"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:blightwood_planks",
+    "count": 4
+  }
+}

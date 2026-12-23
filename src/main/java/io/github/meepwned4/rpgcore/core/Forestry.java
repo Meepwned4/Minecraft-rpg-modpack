@@ -9,6 +9,8 @@ public final class Forestry {
     public static final int UNIT = 10000;
     public static final List<String> VANILLA_SPECIES = List.of("oak", "spruce", "birch", "jungle", "acacia",
             "dark_oak", "mangrove", "cherry", "crimson", "warped");
+    public static final List<String> ALL_SPECIES = java.util.stream.Stream.concat(VANILLA_SPECIES.stream(),
+            MagicTreeCatalog.TREES.stream().map(MagicTreeCatalog.Tree::id)).toList();
     private static final Map<String, Integer> BLOCK_SPECIES = blockSpecies();
     private static Map<String, Integer> blockSpecies() {
         var result = new TreeMap<String, Integer>();
@@ -19,9 +21,12 @@ public final class Forestry {
                 for (boolean stripped : List.of(false, true))
                     result.put("minecraft:" + (stripped ? "stripped_" : "") + name + suffix, i);
         }
+        for (var tree : MagicTreeCatalog.TREES) for (String form : tree.timberForms())
+            result.put("rpg_core:" + form, ALL_SPECIES.indexOf(tree.id()));
         return Map.copyOf(result);
     }
-    public static boolean isVanillaTimber(String block) { return BLOCK_SPECIES.containsKey(block); }
+    public static boolean isVanillaTimber(String block) { return block != null && block.startsWith("minecraft:") && isTimber(block); }
+    public static boolean isTimber(String block) { return block != null && BLOCK_SPECIES.containsKey(block); }
     public static boolean supports(int mask, String block) {
         Integer index = BLOCK_SPECIES.get(block);
         return index != null && (mask & (1 << index)) != 0;
@@ -57,8 +62,8 @@ public final class Forestry {
         this.quality = quality; this.recovery = recovery; this.species = Map.copyOf(species);
         var mapped = new TreeMap<String, Timber>();
         BLOCK_SPECIES.forEach((block, index) -> {
-            Species definition = species.get("rpg_core:" + VANILLA_SPECIES.get(index) + "_timber");
-            if (definition != null) mapped.put(block, new Timber(definition, block.startsWith("minecraft:stripped_")));
+            Species definition = species.get("rpg_core:" + ALL_SPECIES.get(index) + "_timber");
+            if (definition != null) mapped.put(block, new Timber(definition, block.substring(block.indexOf(':') + 1).startsWith("stripped_")));
         });
         this.blocks = Map.copyOf(mapped);
     }
@@ -94,7 +99,7 @@ public final class Forestry {
                         recovery = flag(f[1]);
                     }
                     case "species" -> {
-                        if (f.length != 8 || !VANILLA_SPECIES.contains(f[1])) throw new IllegalArgumentException("Invalid species");
+                        if (f.length != 8 || !ALL_SPECIES.contains(f[1])) throw new IllegalArgumentException("Invalid species");
                         String id = "rpg_core:" + f[1] + "_timber";
                         var value = new Species(id, Integer.parseInt(f[2]), Integer.parseInt(f[3]), Integer.parseInt(f[4]),
                                 Integer.parseInt(f[5]), Integer.parseInt(f[6]), Integer.parseInt(f[7]));

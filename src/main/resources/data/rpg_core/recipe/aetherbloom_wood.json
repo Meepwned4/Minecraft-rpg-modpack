@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "##",
+    "##"
+  ],
+  "key": {
+    "#": {
+      "item": "rpg_core:aetherbloom_log"
+    }
+  },
+  "result": {
+    "id": "rpg_core:aetherbloom_wood",
+    "count": 3
+  }
+}

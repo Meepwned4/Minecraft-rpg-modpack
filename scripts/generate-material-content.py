@@ -274,7 +274,8 @@ public final class MaterialProperties {
 """+",\n".join('        Map.entry("'+key+'", "rpg_core:'+value+'")' for key,value in sorted(aliases.items()))+"""
     );
     public static Optional<Properties> forItem(String id) {
-        return Optional.ofNullable(BY_ITEM.get(id)).map(BY_MATERIAL::get);
+        return Optional.ofNullable(BY_ITEM.get(id)).map(BY_MATERIAL::get)
+                .or(() -> MagicTreeCatalog.forItem(id).map(MagicTreeCatalog.Tree::properties));
     }
 }
 """

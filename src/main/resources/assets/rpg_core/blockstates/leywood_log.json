@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "axis=y": {
+      "model": "rpg_core:block/leywood_log"
+    },
+    "axis=x": {
+      "model": "rpg_core:block/leywood_log_horizontal",
+      "x": 90,
+      "y": 90
+    },
+    "axis=z": {
+      "model": "rpg_core:block/leywood_log_horizontal",
+      "x": 90
+    }
+  }
+}

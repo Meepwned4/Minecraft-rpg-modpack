@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:leywood_leaves",
+    "rpg_core:aetherbloom_leaves",
+    "rpg_core:hushwood_leaves",
+    "rpg_core:emberbark_leaves",
+    "rpg_core:moonwillow_leaves",
+    "rpg_core:blightwood_leaves"
+  ]
+}

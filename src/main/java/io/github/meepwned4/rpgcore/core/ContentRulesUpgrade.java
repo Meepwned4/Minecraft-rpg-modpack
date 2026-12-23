@@ -58,6 +58,20 @@ public final class ContentRulesUpgrade {
         replace(path, next);
         return true;
     }
+    public static final String FORESTRY_MARKER = "# Magical forestry catalog additions";
+    public static boolean forestry(Path path) throws IOException {
+        String old = Files.readString(path, StandardCharsets.UTF_8);
+        if (old.lines().anyMatch(l -> l.strip().equals(FORESTRY_MARKER))) return false;
+        Forestry existing = Forestry.parse(new StringReader(old));
+        // An explicitly empty forestry catalog is a disable switch.
+        if (existing.species().isEmpty()) return false;
+        var added = MagicTreeCatalog.TREES.stream().filter(t -> !existing.species().containsKey(t.timber()))
+                .map(MagicTreeCatalog.Tree::rule).toList();
+        String next = old.stripTrailing() + "\n\n" + FORESTRY_MARKER + "\n" + String.join("\n", added) + "\n";
+        Forestry.parse(new StringReader(next));
+        replace(path, next, ".pre-magic-trees.bak");
+        return true;
+    }
     private static String join(String prior, List<String> additions) {
         return prior.stripTrailing() + "\n\n" + MARKER + "\n" + String.join("\n", additions) + "\n";
     }
@@ -81,8 +95,11 @@ public final class ContentRulesUpgrade {
     }
     private static String strip(String line) { return line.split("#",2)[0].strip(); }
     private static void replace(Path config, String next) throws IOException {
+        replace(config, next, ".pre-material-catalog.bak");
+    }
+    private static void replace(Path config, String next, String backupSuffix) throws IOException {
         Path target = config.toAbsolutePath();
-        Path backup = target.resolveSibling(target.getFileName() + ".pre-material-catalog.bak");
+        Path backup = target.resolveSibling(target.getFileName() + backupSuffix);
         try { Files.copy(target, backup); } catch (FileAlreadyExistsException ignored) {}
         Path tmp = Files.createTempFile(target.getParent(), "rpg-catalog-", ".tmp");
         try {
