@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.client;
 
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
+import io.github.meepwned4.rpgcore.core.Forestry;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.core.Track;
@@ -21,14 +22,15 @@ final class SkillsScreen extends Screen {
     private static final int ROW_HEIGHT = 47, MINING_ROW_HEIGHT = 56;
     private SkillSnapshot snapshot;
     private MiningProficiency.Profile miningProfile;
-    private boolean miningView;
+    private boolean miningView, woodcuttingView;
+    private MiningProficiency.Profile woodcuttingProfile;
     private MiningTechniques.Profile techniqueProfile;
     private final Map<MiningTechniques.Mode, Button> modeButtons = new java.util.EnumMap<>(MiningTechniques.Mode.class);
     private List<Map.Entry<String, MiningProficiency.ToolStatus>> visibleTools = List.of();
     private Track.Kind category = Track.Kind.SKILL;
     private List<SkillSnapshot.Entry> visible = List.of();
     private int page, columns, perPage, left, panelWidth, top, bottom, listTop, cardWidth, ticks;
-    private Button skills, attributes, mining, previous, next;
+    private Button skills, attributes, mining, woodcutting, previous, next;
 
     SkillsScreen() { super(Component.translatable("screen.rpg_core.skills")); }
 
@@ -40,18 +42,21 @@ final class SkillsScreen extends Screen {
         bottom = height - 6;
         listTop = top + 48;
         miningProfile = SkillsNetwork.hasClientMiningProfile() ? SkillsNetwork.clientMiningProfile() : null;
+        woodcuttingProfile = SkillsNetwork.hasClientWoodcuttingProfile() ? SkillsNetwork.clientWoodcuttingProfile() : null;
         techniqueProfile = SkillsNetwork.hasClientTechniqueProfile() ? SkillsNetwork.clientTechniqueProfile() : null;
         columns = panelWidth >= 460 ? 2 : 1;
         cardWidth = (panelWidth - 20 - (columns - 1) * 6) / columns;
         perPage = columns * Math.max(1, (bottom - 32 - listTop) / ROW_HEIGHT);
 
-        int tabWidth = Math.min(116, (panelWidth - 28) / 3);
+        int tabWidth = Math.min(116, (panelWidth - 32) / 4);
         skills = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.skills.tab"),
                 b -> select(Track.Kind.SKILL)).bounds(left + 10, top + 23, tabWidth, 20).build());
         attributes = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.attributes.tab"),
                 b -> select(Track.Kind.ATTRIBUTE)).bounds(left + 14 + tabWidth, top + 23, tabWidth, 20).build());
         mining = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.mining.tab"),
                 b -> selectMining()).bounds(left + 18 + 2 * tabWidth, top + 23, tabWidth, 20).build());
+        woodcutting = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.woodcutting.tab"),
+                b -> selectWoodcutting()).bounds(left + 22 + 3 * tabWidth, top + 23, tabWidth, 20).build());
         modeButtons.clear();
         for (var mode : MiningTechniques.Mode.values()) {
             var button = addRenderableWidget(Button.builder(Component.literal(mode.label()),
@@ -75,6 +80,7 @@ final class SkillsScreen extends Screen {
 
     private void select(Track.Kind kind) {
         miningView = false;
+        woodcuttingView = false;
         category = kind;
         page = 0;
         updateView();
@@ -82,10 +88,22 @@ final class SkillsScreen extends Screen {
 
     private void selectMining() {
         miningView = true;
+        woodcuttingView = false;
         page = 0;
         updateView();
         request();
     }
+
+    private void selectWoodcutting() {
+        miningView = false;
+        woodcuttingView = true;
+        page = 0;
+        updateView();
+        request();
+    }
+    private boolean toolView() { return miningView || woodcuttingView; }
+    private MiningProficiency.Profile activeProfile() { return woodcuttingView ? woodcuttingProfile : miningProfile; }
+    private String activeSkillName() { return woodcuttingView ? "Woodcutting" : "Mining"; }
 
     private void choose(MiningTechniques.Mode mode) {
         if (minecraft != null && minecraft.getConnection() != null) {
@@ -94,11 +112,11 @@ final class SkillsScreen extends Screen {
     }
 
     private MiningTechniques.Effect selectedEffect() {
-        return techniqueProfile == null ? MiningTechniques.Effect.NEUTRAL : techniqueProfile.selectedEffect();
+        return woodcuttingView || techniqueProfile == null ? MiningTechniques.Effect.NEUTRAL : techniqueProfile.selectedEffect();
     }
 
     private int pageCount() {
-        int count = miningView ? visibleTools.size() : visible.size();
+        int count = toolView() ? visibleTools.size() : visible.size();
         return Math.max(1, (count + perPage - 1) / perPage);
     }
 
@@ -110,13 +128,14 @@ final class SkillsScreen extends Screen {
     private void updateView() {
         visible = snapshot == null ? List.of() : snapshot.entries().stream()
                 .filter(entry -> entry.kind() == category).toList();
-        visibleTools = miningProfile == null ? List.of() : miningProfile.orderedTools();
-        listTop = top + (miningView ? 84 : 48);
-        perPage = columns * Math.max(1, (bottom - 32 - listTop) / (miningView ? MINING_ROW_HEIGHT : ROW_HEIGHT));
+        visibleTools = activeProfile() == null ? List.of() : activeProfile().orderedTools();
+        listTop = top + (miningView ? 84 : woodcuttingView ? 62 : 48);
+        perPage = columns * Math.max(1, (bottom - 32 - listTop) / (toolView() ? MINING_ROW_HEIGHT : ROW_HEIGHT));
         page = Math.max(0, Math.min(page, pageCount() - 1));
-        skills.active = miningView || category != Track.Kind.SKILL;
-        attributes.active = miningView || category != Track.Kind.ATTRIBUTE;
+        skills.active = toolView() || category != Track.Kind.SKILL;
+        attributes.active = toolView() || category != Track.Kind.ATTRIBUTE;
         mining.active = !miningView;
+        woodcutting.active = !woodcuttingView;
         modeButtons.forEach((mode, button) -> {
             button.visible = miningView;
             button.active = miningView && techniqueProfile != null && mode != techniqueProfile.selected()
@@ -135,6 +154,11 @@ final class SkillsScreen extends Screen {
 
     void acceptMining(MiningProficiency.Profile profile) {
         miningProfile = profile;
+        updateView();
+    }
+
+    void acceptWoodcutting(MiningProficiency.Profile profile) {
+        woodcuttingProfile = profile;
         updateView();
     }
 
@@ -171,20 +195,21 @@ final class SkillsScreen extends Screen {
 
         SkillSnapshot.Entry hovered = null;
         Map.Entry<String, MiningProficiency.ToolStatus> hoveredTool = null;
-        if (miningView) {
-            if (miningProfile == null) {
-                g.drawString(font, "Waiting for Mining data...", left + 10, listTop + 8, MUTED, false);
-            } else if (miningProfile.level() == 0) {
-                g.drawString(font, "Mining skill not configured.", left + 10, listTop + 8, MUTED, false);
+        if (toolView()) {
+            var profile = activeProfile();
+            if (profile == null) {
+                g.drawString(font, "Waiting for " + activeSkillName() + " data...", left + 10, listTop + 8, MUTED, false);
+            } else if (profile.level() == 0) {
+                g.drawString(font, activeSkillName() + " skill not configured.", left + 10, listTop + 8, MUTED, false);
             } else {
-                String heading = "Mining Lv. " + miningProfile.level();
+                String heading = activeSkillName() + " Lv. " + profile.level();
                 if (snapshot != null) {
                     var progress = snapshot.entries().stream()
-                            .filter(e -> e.id().equals(MiningProficiency.TRACK) && e.level() == miningProfile.level())
+                            .filter(e -> e.id().equals(woodcuttingView ? Forestry.TRACK : MiningProficiency.TRACK) && e.level() == profile.level())
                             .findFirst().orElse(null);
                     if (progress != null) heading += progress.mastered() ? " | Mastered" : " | " + progress.xpToNext() + " XP to next";
                 }
-                if (techniqueProfile != null) heading += " | Extraction: " + techniqueProfile.selected().label();
+                if (miningView && techniqueProfile != null) heading += " | Extraction: " + techniqueProfile.selected().label();
                 g.drawString(font, font.plainSubstrByWidth(heading, panelWidth - 20), left + 10, top + 49, GOLD, false);
                 if (visibleTools.isEmpty()) {
                     g.drawString(font, "No configured tool penalties.", left + 10, listTop + 8, MUTED, false);
@@ -223,9 +248,9 @@ final class SkillsScreen extends Screen {
         if (hoveredTool != null) {
             var status = hoveredTool.getValue();
             g.renderComponentTooltip(font, List.of(Component.literal(toolName(hoveredTool.getKey())),
-                    Component.literal("Natural mining speed: " + MiningProficiency.speedLabel(selectedEffect().speed(status.speedBasisPoints()))),
+                    Component.literal((woodcuttingView ? "Timber speed: " : "Natural mining speed: ") + MiningProficiency.speedLabel(selectedEffect().speed(status.speedBasisPoints()))),
                     Component.literal("Extra wear: +" + MiningProficiency.speedLabel(selectedEffect().wear(status.extraWearBasisPoints()))),
-                    Component.literal("Full familiarity at Mining Lv. " + status.familiarLevel()),
+                    Component.literal("Full familiarity at " + activeSkillName() + " Lv. " + status.familiarLevel()),
                     Component.literal("Base familiarity: " + status.nextLabel()),
                     Component.literal("Relative to normal tool speed; no skill lock")), mouseX, mouseY);
         } else if (hovered != null) {

@@ -20,6 +20,10 @@ public final class MaterialQualityItems {
         return stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().contains(KEY);
     }
 
+    public static boolean writeIfAbsent(ItemStack stack, MaterialQuality.Value value) {
+        return writeIfAbsent(stack, value, null);
+    }
+
     public static boolean writeIfAbsent(ItemStack stack, MaterialQuality.Value value, MaterialTraits traits) {
         if (stack.isEmpty() || hasRecord(stack)) return false;
         CustomData.update(DataComponents.CUSTOM_DATA, stack, root -> {
@@ -28,7 +32,7 @@ public final class MaterialQualityItems {
             record.putString("material", value.material());
             record.putInt("quality", value.quality());
             root.put(KEY, record);
-            if (!root.contains(TRAITS)) {
+            if (traits != null && !root.contains(TRAITS)) {
                 var properties = new CompoundTag();
                 properties.putInt("version", MaterialTraits.DATA_VERSION);
                 properties.putInt("affinity", traits.affinity());

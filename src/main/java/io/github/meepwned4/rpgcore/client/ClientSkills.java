@@ -40,6 +40,7 @@ public final class ClientSkills {
         SkillsNetwork.setClientReceiver(ClientSkills::receiveSnapshot);
         SkillsNetwork.setAwardReceiver(AwardHud::receive);
         SkillsNetwork.setMiningReceiver(ClientSkills::receiveMiningProfile);
+        SkillsNetwork.setWoodcuttingReceiver(ClientSkills::receiveWoodcuttingProfile);
         SkillsNetwork.setTechniqueReceiver(ClientSkills::receiveTechniques);
     }
 
@@ -47,7 +48,7 @@ public final class ClientSkills {
     public static void onTick(ClientTickEvent.Post event) {
         var minecraft = Minecraft.getInstance();
         if (minecraft.player != null && minecraft.getConnection() != null
-                && (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile())) {
+                && (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile() || !SkillsNetwork.hasClientWoodcuttingProfile())) {
             if (++profileRetryTicks >= 20) {
                 profileRetryTicks = 0;
                 // Existing rate-limited, read-only request; stop as soon as the profile arrives.
@@ -101,8 +102,32 @@ public final class ClientSkills {
                 });
         var player = minecraft.player;
         // Creative inventory/search tooltips may not provide the local player.
-        if (player == null || (event.getEntity() != null && event.getEntity() != player)
-                || !event.getItemStack().is(ItemTags.PICKAXES)) return;
+        if (player == null || (event.getEntity() != null && event.getEntity() != player)) return;
+        if (event.getItemStack().is(ItemTags.AXES)) {
+            if (!SkillsNetwork.hasClientWoodcuttingProfile()) {
+                event.getToolTip().add(Component.literal("Woodcutting proficiency: waiting for server").withStyle(ChatFormatting.GRAY));
+                return;
+            }
+            var profile = SkillsNetwork.clientWoodcuttingProfile();
+            String id = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
+            var status = profile.tools().get(id);
+            if (status == null) {
+                event.getToolTip().add(Component.literal("Woodcutting: no configured axe penalty").withStyle(ChatFormatting.GRAY));
+                return;
+            }
+            event.getToolTip().add(Component.literal("Woodcutting Lv. " + profile.level() + ": "
+                    + MiningProficiency.speedLabel(status.speedBasisPoints()) + " timber speed")
+                    .withStyle(status.fullSpeed() ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+            event.getToolTip().add(Component.literal(status.wearLabel())
+                    .withStyle(status.extraWearBasisPoints() == 0 ? ChatFormatting.GREEN : ChatFormatting.GOLD));
+            if (!status.fullSpeed() || status.extraWearBasisPoints() > 0)
+                event.getToolTip().add(Component.literal("Fully familiar at Woodcutting Lv. " + status.familiarLevel()).withStyle(ChatFormatting.GRAY));
+            if (!status.fullSpeed()) event.getToolTip().add(Component.literal(status.nextLabel()).withStyle(ChatFormatting.GRAY));
+            if (player.isCreative() || player.isSpectator())
+                event.getToolTip().add(Component.literal("Applies in Survival/Adventure only").withStyle(ChatFormatting.GRAY));
+            return;
+        }
+        if (!event.getItemStack().is(ItemTags.PICKAXES)) return;
         if (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile()) {
             event.getToolTip().add(Component.literal("Mining proficiency: waiting for server")
                     .withStyle(ChatFormatting.GRAY));
@@ -138,6 +163,10 @@ public final class ClientSkills {
 
     private static void receiveMiningProfile(MiningProficiency.Profile profile) {
         if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptMining(profile);
+    }
+
+    private static void receiveWoodcuttingProfile(MiningProficiency.Profile profile) {
+        if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptWoodcutting(profile);
     }
 
     private static void receiveTechniques(MiningTechniques.Profile profile) {

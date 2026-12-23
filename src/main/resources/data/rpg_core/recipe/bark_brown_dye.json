@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "rpg_core:tree_bark"
+    },
+    {
+      "item": "rpg_core:tree_bark"
+    },
+    {
+      "item": "rpg_core:tree_bark"
+    }
+  ],
+  "result": {
+    "id": "minecraft:brown_dye",
+    "count": 1
+  }
+}

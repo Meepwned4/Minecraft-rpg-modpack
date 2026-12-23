@@ -86,6 +86,8 @@ final class MiningActions {
         if (event.getEntity() instanceof ServerPlayer player && !(player instanceof FakePlayer)
                 && player.getServer() != null && RpgCoreApi.isReady(player.getServer())) {
             SkillsNetwork.sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
+            SkillsNetwork.sendWoodcuttingProfile(player, RpgCoreApi.woodcuttingProfile(player.getServer(), player.getUUID()),
+                    RpgCoreApi.forestry(player.getServer()).speciesMask());
         }
     }
 

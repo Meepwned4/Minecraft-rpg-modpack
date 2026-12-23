@@ -81,6 +81,43 @@ public final class RpgCoreApi {
         return session.miningProficiency().profile(miningProgress(session, actor));
     }
 
+    private static Track.Progress woodcuttingProgress(Session s, UUID actor) {
+        Track track = s.rules().tracks().get(Forestry.TRACK);
+        return track == null || track.kind() != Track.Kind.SKILL || !s.rules().hasAction(Forestry.ACTION)
+                || !s.rules().awardsFor(Forestry.ACTION).containsKey(Forestry.TRACK) ? null
+                : s.store().progress(actor, s.rules(), Forestry.TRACK);
+    }
+
+    public static MiningProficiency.Profile woodcuttingProfile(MinecraftServer server, UUID actor) {
+        Session s = session(server);
+        return s.axeProficiency().profile(woodcuttingProgress(s, actor));
+    }
+    public static int woodcuttingSpeedBasisPoints(MinecraftServer server, UUID actor, String axe) {
+        Session s = session(server);
+        return s.axeProficiency().speedBasisPoints(woodcuttingProgress(s, actor), axe);
+    }
+    public static int woodcuttingExtraWearBasisPoints(MinecraftServer server, UUID actor, String axe) {
+        Session s = session(server);
+        return s.axeProficiency().extraWearBasisPoints(woodcuttingProgress(s, actor), axe);
+    }
+    public static Forestry forestry(MinecraftServer server) { return session(server).forestry(); }
+    static boolean woodcuttingEnabled(MinecraftServer server, UUID actor) {
+        return woodcuttingProgress(session(server), actor) != null;
+    }
+    static Optional<MaterialQuality.Value> timberQuality(ServerLevel level, BlockPos pos,
+            UUID actor, String axe, Forestry.Timber timber) {
+        Session s = session(level.getServer());
+        var progress = woodcuttingProgress(s, actor);
+        return s.forestry().grade(timber, progress, s.axeProficiency().speedBasisPoints(progress, axe),
+                level.getSeed(), level.dimension().location().toString(), pos.getX(), pos.getZ());
+    }
+    static ForestryRecords.Yield timberRecovery(MinecraftServer server, UUID actor, String axe, Forestry.Timber timber) {
+        Session s = session(server);
+        var progress = woodcuttingProgress(s, actor);
+        return s.forestryRecords().recover(actor, s.forestry().mass(timber, progress,
+                s.axeProficiency().speedBasisPoints(progress, axe)));
+    }
+
     /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
     public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
         return depositAssessment(level, pos).map(GeologicalEnvironment.Assessment::deposit);
@@ -233,6 +270,7 @@ public final class RpgCoreApi {
     private static Map<String, Long> awardActions(MinecraftServer server, UUID actor, List<String> actions) {
         Session session = session(server);
         Track.Progress beforeMining = miningProgress(session, actor);
+        Track.Progress beforeWoodcutting = woodcuttingProgress(session, actor);
         var applied = session.store().awardTogether(actor, session.rules(), actions);
         // This is only post-commit presentation feedback, never an XP authority.
         var player = server.getPlayerList().getPlayer(actor);
@@ -247,6 +285,10 @@ public final class RpgCoreApi {
                     && session.rules().track(e.getKey()).kind() == Track.Kind.TECHNIQUE)) {
                 SkillsNetwork.sendMiningProfile(player, miningProfile(server, actor));
             }
+            if (beforeWoodcutting != null && applied.getOrDefault(Forestry.TRACK, 0L) > 0
+                    && woodcuttingProgress(session, actor).level() != beforeWoodcutting.level())
+                SkillsNetwork.sendWoodcuttingProfile(player, woodcuttingProfile(server, actor),
+                        session.forestry().speciesMask());
         }
         return applied;
     }
@@ -266,6 +308,9 @@ public final class RpgCoreApi {
         Path recoveryConfig = directory.resolve("secondary-recovery.rules");
         Path fieldData = directory.resolve("mining-field.dat");
         Path hazardsConfig = directory.resolve("mining-hazards.rules");
+        Path forestryConfig = directory.resolve("forestry.rules");
+        Path axeConfig = directory.resolve("woodcutting-proficiency.rules");
+        Path forestryData = directory.resolve("forestry.dat");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -385,8 +430,19 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(hazardsConfig, StandardCharsets.UTF_8)) {
                 hazards = MiningHazards.parse(reader);
             }
+            installDefault(forestryConfig, "/rpg_forestry.rules");
+            installDefault(axeConfig, "/rpg_woodcutting_proficiency.rules");
+            Forestry forestry;
+            MiningProficiency axeProficiency;
+            try (Reader reader = Files.newBufferedReader(forestryConfig, StandardCharsets.UTF_8)) {
+                forestry = Forestry.parse(reader);
+            }
+            try (Reader reader = Files.newBufferedReader(axeConfig, StandardCharsets.UTF_8)) {
+                axeProficiency = MiningProficiency.parse(reader, Forestry.TRACK);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData));
+            System.out.println("RPG_CORE_FORESTRY species=" + forestry.species().size() + " mappedBlocks=" + forestry.blocks().size());
             System.out.println("RPG_CORE_MINING_HAZARDS enabled=" + hazards.enabled());
             System.out.println("RPG_CORE_SECONDARY_RECOVERY enabled=" + recovery.enabled()
                     + " materials=" + SecondaryRecovery.MATERIALS.size());
@@ -423,6 +479,15 @@ public final class RpgCoreApi {
         }
     }
 
+    private static void installDefault(Path destination, String resource) throws IOException {
+        if (Files.notExists(destination)) {
+            try (InputStream defaults = RpgCoreApi.class.getResourceAsStream(resource)) {
+                if (defaults == null) throw new IOException("Missing bundled rules " + resource);
+                Files.copy(defaults, destination);
+            }
+        }
+    }
+
     static void save(MinecraftServer server) {
         Session session = find(server);
         if (session == null) return;
@@ -431,6 +496,7 @@ public final class RpgCoreApi {
             ProgressionFile.save(session.path(), session.store());
             session.selections().save(session.selectionFile());
             session.fieldRecords().save(session.fieldData());
+            session.forestryRecords().save(session.forestryData());
         }
         catch (IOException e) { throw new UncheckedIOException("Cannot save RPG progression", e); }
     }
@@ -452,5 +518,6 @@ public final class RpgCoreApi {
     private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
                            MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment,
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
-                           MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards) {}
+                           MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
+                           MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData) {}
 }

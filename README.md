@@ -22,9 +22,12 @@ Phase 2.4.6 adds retained material quality on recovered primary resources and a 
 Phase 2.4.7 adds real secondary trace recovery with persistent claims and fractional carry.
 Phase 2.4.8 adds bounded environmental extraction hazards. Phase 2.5 adds playable Prospecting with a Survey Lens and a persistent observation journal.
 Phase 2.6 adds the complete 62-material catalog, new ore generation, original art, starter smelting/alloy recipes, and material identity/environmental traits.
-The standalone engine suite passes 100/100. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.7 adds playable Woodcutting/Forestry: renewable timber harvesting, 10 species, axe proficiency,
+wear, timber quality, bark and resin, recipes and a Forestry tab.
+The user reported the preceding combined Mining/catalog update was good (individual acceptance cases were not logged).
+The standalone engine suite passes 115/115. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. Geology, material quality, recovery, hazards, Prospecting and the expanded catalog await a single combined Minecraft acceptance pass.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material and Prospecting update was reported good by the user; granular case logs remain uncollected. Phase 2.7 runtime acceptance is pending.
 
 ## Approved design baseline (v0.1)
 
@@ -63,8 +66,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes seven skills and six attributes. Extraction styles are choices, not additional skills. Mining and
-Salvaging have actual harvest adapters; Prospecting has a visible-deposit survey adapter. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
+The current alpha exposes seven skills and six attributes. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has a visible-deposit survey adapter. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -1507,9 +1510,136 @@ combined test pass. Automated 100/100 pure Java tests and static asset
 validation passed; full runtime compile, data loader and worldgen acceptance
 remain pending.
 
-**Next:** combined Mining/Salvaging/Prospecting/catalog runtime pass and
-progression balancing, then Woodcutting. Quality-aware metallurgy,
-magical devices and other professions remain separate later systems.
+**Mining gate:** the user reported the combined update was good and requested
+the next major milestone. Record this as user-reported acceptance, not as
+individually observed worldgen, migration or multiplayer test results.
+
+## Phase 2.7 — Woodcutting and renewable forestry
+
+Woodcutting is now a playable profession rather than a reserved action. It
+uses the existing actor-independent XP ledger, HUD, skill curve, and
+`rpg_core:harvest_log` rule (8 Woodcutting and 2 Strength XP by default).
+Existing worlds already have this definition, so no progression rewrite is
+needed. Custom award settings and disabled actions remain respected.
+
+### Timber and harvesting
+
+- 10 vanilla timber species: oak, spruce, birch, jungle, acacia, dark oak,
+  mangrove, cherry, crimson, and warped. All 40 corresponding log/wood,
+  stem/hyphae and stripped variants are recognized with their original
+  vanilla block/item artwork, behavior and recipes.
+- A completed axe harvest in Survival/Adventure by a real actor must produce
+  the matching original log/stem item. There is one receipt per position per
+  level tick, regardless of drop count, Fortune or duplicate events. Breaking
+  with a bare hand, wrong tool, creative/fake player, or no matching drop
+  does not train. Stripping wood alone does not train.
+- Unlike ore, sapling/fungus regrowth at the same position can legitimately
+  train again. Survival-placed logs (including crafted six-sided wood) and
+  piston-moved timber are excluded from XP, grade and byproducts. A creative
+  placement explicitly permits later normal harvest, consistent with Mining.
+  After a confirmed removal of a placed block its exclusion is cleared;
+  placing a sapling or fungus at an excluded position also clears it.
+  A captured bonemeal-style multi-placement batch that actually replaces a
+  growth starter with at least two newly generated timber blocks is treated
+  as growth, not recycled log placement. This batch heuristic is intended
+  for vanilla tree generation, not arbitrary multi-block placement mods.
+- Separate dimension-local `rpg_core_wood_provenance` SavedData tracks only
+  sparse exclusions, with the existing mineral provenance key untouched.
+  No whole-tree scan, per-block tick, forced chunk load, tree auto-felling,
+  or altered sapling growth rules. Logs placed before the mod was installed,
+  direct command/world-editor changes, or event-bypassing mods cannot be
+  authenticated. Stale exclusions after fire/piston/direct removal may
+  conservatively suppress a later harvest until removal or sapling placement.
+
+### Axe proficiency and tangible progression
+
+A separate world-local `woodcutting-proficiency.rules` file uses the same
+tested fixed-point policy as Mining, scoped to Woodcutting rather than Mining
+XP. Default familiarity thresholds:
+
+| Axe | Full familiarity |
+| --- | --- |
+| Wooden | Level 1 |
+| Stone | Level 5 |
+| Golden | Level 10 |
+| Iron | Level 15 |
+| Diamond | Level 30 |
+| Netherite | Level 50 |
+
+No equipment lock: unfamiliar axes work with up to 35% lower timber
+harvesting speed and up to 25% additional normal durability attempts.
+Extra wear accumulates fractionally on the same physical axe with a separate
+custom-data key. It uses normal server durability damage, respecting
+Unbreaking and tool break behavior. Wear applies to completed axe harvests
+of placed timber too; placement exclusions only control material recovery
+and XP. Profile and enabled-species mask synchronize at login, level-up and
+read-only sheet requests. The Forestry tab of the K skill sheet displays
+speed, wear, familiarity and the next improvement; axe tooltips and
+`/rpgwoodcutting` show the same values. Mining extraction styles do not
+affect Woodcutting. Network protocol 8 requires matching client/server mod versions.
+
+### Timber quality and byproducts
+
+World-local `forestry.rules` defines enabled species, base site quality,
+hardness, flexibility, density and max bark/resin recovery rates. Each
+16x16 horizontal site derives a stable quality adjustment from world seed,
+dimension and species, not from random rerolls or the player. Base timber
+quality is retained by 60% at novice and 100% at mastery, with an additional
+soft unfamiliar-axe penalty; results round down to 5% bands and never exceed
+site quality. Matching original timber drops get the same existing material
+quality metadata and visual tooltip as ores, but no unrelated magical traits.
+Hardness, flexibility and density are species descriptors, currently shown
+by `/rpgwoodcutting` while holding a log; equipment uses are future
+Woodworking/Crafting systems. Vanilla plank and stripping recipes do not
+transfer timber quality yet; metadata is lost when placing the log.
+
+Two new ingredients, **Tree Bark** and **Tree Resin**, have original
+transparent 16x16 sprites, item models, creative Ingredients entries and
+starter shapeless recipes: three bark -> one brown dye; one resin and one
+stick -> two torches. These are basic uses ahead of leatherworking,
+woodworking, adhesives and alchemy. Spruce is particularly resin-rich;
+birch and oak give more bark. Stripped timber and Nether fungus species
+yield no byproducts. Recovery grows with mastery and tool familiarity and
+uses fractional mass carry rather than a probability roll. At most one
+combined material unit of mass is earned per block. An actor's independent
+bark/resin remainders persist in world-local `forestry.dat`; renewable
+timber does not use permanent geological claims. Actual whole-unit yields
+can make use of carry from multiple prior legitimate harvests. The two
+benefits, grading and recovery, can be tuned or independently disabled.
+
+The new pure rules and saves apply to player/NPC UUIDs alike. Actual NPC
+entity adapters, tree tending objectives and settlement wood supply are
+reserved for their own roadmap milestones.
+
+### Acceptance
+
+115/115 standalone Java tests pass (15 new forestry cases). Run:
+
+```bash
+python3 scripts/generate-forestry-content.py --check
+python3 scripts/validate-material-content.py
+bash scripts/test-core.sh
+./gradlew --console=plain build
+./gradlew --console=plain runClient
+```
+
+Use a new or backed-up world. In Survival, harvest five natural logs with
+a wooden axe (+40 Woodcutting, +10 Strength XP; level 2 from zero), inspect
+the K Forestry tab and axe/timber tooltips, and compare to a higher-tier
+axe. Then harvest planted/grown trees, spruce and birch, stripped logs and
+Nether stems. Check bark/resin yields and starter recipes, confirm
+Survival-placed and piston-moved blocks do not yield XP or byproducts,
+creative-placed blocks still train when harvested in Survival, and verify
+the same site can train after regrowth. Verify wrong tool, creative breaking,
+duplicate drops, exact wear, and save/load of XP and fractional carry.
+Check Mining and Prospecting coexist unchanged. A full NeoForge build could
+not run in this agent environment because the Gradle distribution download
+is blocked; runtime/UI/multiplayer and actual tree growth checks still require
+the combined playtest.
+
+Next major profession: Smithing, using the extensive ore and alloy catalog.
+Woodworking and quality propagation through material processing are also
+needed for the broader crafting/knowledge phase.
 
 ## Build and test
 
@@ -1623,6 +1753,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1633,7 +1764,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Woodcutting is the latest major skill, followed by Smithing, Blades and Farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.network;
 
 import io.github.meepwned4.rpgcore.core.AwardNotice;
+import io.github.meepwned4.rpgcore.core.Forestry;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
@@ -31,7 +32,25 @@ public final class SkillsNetwork {
     private static final Map<ServerPlayer, Long> LAST_SELECTION = Collections.synchronizedMap(new WeakHashMap<>());
     private static volatile MiningTechniques.Profile clientTechniqueProfile;
     private static volatile Consumer<MiningTechniques.Profile> techniqueReceiver = ignored -> {};
+    private static volatile WoodcuttingProfile clientWoodcutting;
+    private static volatile Consumer<MiningProficiency.Profile> woodcuttingReceiver = ignored -> {};
     private SkillsNetwork() {}
+
+    public static boolean hasClientWoodcuttingProfile() { return clientWoodcutting != null; }
+    public static MiningProficiency.Profile clientWoodcuttingProfile() {
+        var p = clientWoodcutting;
+        return p == null ? MiningProficiency.Profile.EMPTY : p.profile();
+    }
+    public static boolean clientWoodcuttingSupports(String block) {
+        var p = clientWoodcutting;
+        return p != null && Forestry.supports(p.speciesMask(), block);
+    }
+    public static void setWoodcuttingReceiver(Consumer<MiningProficiency.Profile> receiver) {
+        woodcuttingReceiver = java.util.Objects.requireNonNull(receiver);
+    }
+    public static void sendWoodcuttingProfile(ServerPlayer player, MiningProficiency.Profile profile, int mask) {
+        PacketDistributor.sendToPlayer(player, new WoodcuttingProfile(profile, mask));
+    }
 
     public static MiningTechniques.Profile clientTechniqueProfile() {
         var profile = clientTechniqueProfile;
@@ -58,6 +77,7 @@ public final class SkillsNetwork {
     public static void clearClientMiningProfile() {
         clientMiningProfile = null;
         clientTechniqueProfile = null;
+        clientWoodcutting = null;
     }
 
     public static void sendMiningProfile(ServerPlayer player, MiningProficiency.Profile profile) {
@@ -80,10 +100,11 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("7");
+        var registrar = event.registrar("8");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
+        registrar.playToClient(WoodcuttingProfile.TYPE, WoodcuttingProfile.CODEC, SkillsNetwork::handleWoodcuttingProfile);
         registrar.playToClient(MiningProfile.TYPE, MiningProfile.CODEC, SkillsNetwork::handleMiningProfile);
         registrar.playToClient(TechniqueProfile.TYPE, TechniqueProfile.CODEC, SkillsNetwork::handleTechniqueProfile);
         registrar.playToServer(SelectTechnique.TYPE, SelectTechnique.CODEC, SkillsNetwork::handleSelection);
@@ -103,6 +124,8 @@ public final class SkillsNetwork {
             // Refresh the independent tool profile on every accepted sheet request,
             // even if login/level-up delivery was missed or the profile is unchanged.
             sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
+            sendWoodcuttingProfile(player, RpgCoreApi.woodcuttingProfile(player.getServer(), player.getUUID()),
+                    RpgCoreApi.forestry(player.getServer()).speciesMask());
         });
     }
 
@@ -157,6 +180,32 @@ public final class SkillsNetwork {
             }
         };
         @Override public Type<MiningProfile> type() { return TYPE; }
+    }
+
+    private static void handleWoodcuttingProfile(WoodcuttingProfile payload, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            clientWoodcutting = payload;
+            woodcuttingReceiver.accept(payload.profile());
+        });
+    }
+    /** Independent axe prediction and enabled-species mask; no write authority. */
+    public record WoodcuttingProfile(MiningProficiency.Profile profile, int speciesMask) implements CustomPacketPayload {
+        public WoodcuttingProfile {
+            java.util.Objects.requireNonNull(profile);
+            if (speciesMask < 0 || (speciesMask >>> Forestry.VANILLA_SPECIES.size()) != 0)
+                throw new IllegalArgumentException("Invalid forestry mask");
+        }
+        public static final Type<WoodcuttingProfile> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core", "woodcutting_profile"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, WoodcuttingProfile> CODEC = new StreamCodec<>() {
+            @Override public WoodcuttingProfile decode(RegistryFriendlyByteBuf buf) {
+                return new WoodcuttingProfile(MiningProfile.CODEC.decode(buf).profile(), buf.readVarInt());
+            }
+            @Override public void encode(RegistryFriendlyByteBuf buf, WoodcuttingProfile value) {
+                MiningProfile.CODEC.encode(buf, new MiningProfile(value.profile()));
+                buf.writeVarInt(value.speciesMask());
+            }
+        };
+        @Override public Type<WoodcuttingProfile> type() { return TYPE; }
     }
 
     private static void handleTechniqueProfile(TechniqueProfile payload, IPayloadContext context) {

@@ -1,0 +1,11 @@
+# Axe familiarity. Same soft proficiency math as pickaxes; independent skill and rules.
+version 1
+max_speed_penalty_percent 35
+max_extra_wear_percent 25
+full_penalty_level_gap 25
+tool minecraft:wooden_axe 1
+tool minecraft:stone_axe 5
+tool minecraft:golden_axe 10
+tool minecraft:iron_axe 15
+tool minecraft:diamond_axe 30
+tool minecraft:netherite_axe 50

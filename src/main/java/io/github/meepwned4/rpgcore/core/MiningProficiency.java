@@ -16,6 +16,7 @@ public final class MiningProficiency {
     public static final int FULL_SPEED = 10_000;
     public static final int MAX_TOOLS = 256;
     public static final int MAX_WEAR_PERCENT = 30;
+    private final String trackId;
     private final int maxPenaltyPercent;
     private final int maxExtraWearPercent;
     private final int fullPenaltyGap;
@@ -27,6 +28,12 @@ public final class MiningProficiency {
 
     public MiningProficiency(int maxPenaltyPercent, int maxExtraWearPercent, int fullPenaltyGap,
                              Map<String, Integer> toolLevels) {
+        this(TRACK, maxPenaltyPercent, maxExtraWearPercent, fullPenaltyGap, toolLevels);
+    }
+
+    private MiningProficiency(String trackId, int maxPenaltyPercent, int maxExtraWearPercent, int fullPenaltyGap,
+                              Map<String, Integer> toolLevels) {
+        this.trackId = Ids.require(trackId);
         if (maxPenaltyPercent < 0 || maxPenaltyPercent > 40
                 || maxExtraWearPercent < 0 || maxExtraWearPercent > MAX_WEAR_PERCENT
                 || fullPenaltyGap < 1 || fullPenaltyGap > 1000
@@ -44,6 +51,11 @@ public final class MiningProficiency {
     }
 
     public static MiningProficiency parse(Reader reader) throws IOException {
+        return parse(reader, TRACK);
+    }
+
+    /** Same bounded soft-proficiency calculation, scoped to a different skill. */
+    public static MiningProficiency parse(Reader reader, String trackId) throws IOException {
         var lines = new BufferedReader(reader);
         var tools = new LinkedHashMap<String, Integer>();
         Integer penalty = null, gap = null, wear = null;
@@ -90,7 +102,7 @@ public final class MiningProficiency {
         try {
             // Existing world files have no wear directive. Preserve their
             // original speed settings and use the approved default for wear.
-            return new MiningProficiency(penalty, wear == null ? MAX_WEAR_PERCENT : wear, gap, tools);
+            return new MiningProficiency(trackId, penalty, wear == null ? MAX_WEAR_PERCENT : wear, gap, tools);
         } catch (IllegalArgumentException e) {
             throw new IOException("Invalid mining proficiency settings", e);
         }
@@ -100,7 +112,7 @@ public final class MiningProficiency {
 
     private Integer familiarLevel(Track.Progress progress, String toolId) {
         Integer required = toolLevels.get(toolId);
-        if (required == null || progress == null || !TRACK.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) {
+        if (required == null || progress == null || !trackId.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) {
             return null;
         }
         return Math.min(required, progress.maxLevel());
@@ -150,7 +162,7 @@ public final class MiningProficiency {
 
     /** Small read-only prediction/tooltip payload; server recomputes from authoritative actor progression. */
     public Profile profile(Track.Progress progress) {
-        if (progress == null || !TRACK.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) return Profile.EMPTY;
+        if (progress == null || !trackId.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) return Profile.EMPTY;
         var statuses = new LinkedHashMap<String, ToolStatus>();
         for (String id : toolLevels.keySet()) statuses.put(id, status(progress, id));
         return new Profile(progress.level(), statuses);

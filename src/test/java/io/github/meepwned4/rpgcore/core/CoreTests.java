@@ -7,6 +7,9 @@ import java.util.*;
 /** Dependency-free executable tests, also called by Gradle check. */
 public final class CoreTests {
     private static int passed;
+    private static Forestry forestry;
+    private static MiningProficiency axes;
+    private static String forestryDefaults;
     private static Rules rules;
     private static MiningProficiency proficiency;
     private static MiningTechniques techniques;
@@ -145,7 +148,33 @@ public final class CoreTests {
         test("environmental material traits distinguish alteration and retain bands", CoreTests::materialTraits);
         test("material trait validation and deterministic immutable records", CoreTests::materialTraitValidation);
         test("all 62 materials have identity stats with role tradeoffs", CoreTests::materialIdentity);
-        System.out.println("PASS: " + passed + "/100 RPG Core tests");
+        forestryDefaults = Files.readString(defaultRules.resolveSibling("rpg_forestry.rules"));
+        forestry = Forestry.parse(new StringReader(forestryDefaults));
+        try (var reader = Files.newBufferedReader(defaultRules.resolveSibling("rpg_woodcutting_proficiency.rules"))) {
+            axes = MiningProficiency.parse(reader, Forestry.TRACK);
+        }
+        test("forestry catalog covers ten species and 40 natural timber variants", CoreTests::forestryCatalog);
+        test("forestry rules reject malformed or excessive resource rates", CoreTests::forestryInvalid);
+        test("forestry species mask preserves explicitly disabled species", CoreTests::forestryMask);
+        test("axe familiarity is scoped to Woodcutting and has no hard gate", CoreTests::axeFamiliarity);
+        test("axe speed/wear progress monotonically with custom caps", CoreTests::axeProgress);
+        test("timber quality is site-specific, stable, bounded and species-aware", CoreTests::timberSite);
+        test("timber grading improves with mastery and reduces tool damage to material", CoreTests::timberGrade);
+        test("bark and resin are deterministic, bounded and only from unstripped wood", CoreTests::timberRecovery);
+        test("renewable harvest receipts reject invalid cases and allow new growth", CoreTests::forestryReceipts);
+        test("growth batches recognize actual multi-log regrowth but never single placement", () -> {
+            equal(false, Forestry.growthBatch(false, 10));
+            equal(false, Forestry.growthBatch(true, 0));
+            equal(false, Forestry.growthBatch(true, 1));
+            equal(true, Forestry.growthBatch(true, 2));
+            equal(true, Forestry.growthBatch(true, 32));
+        });
+        test("forestry XP, axe familiarity and timber quality use shared UUID rules", CoreTests::forestryParity);
+        test("byproduct recovery conserves fractional units and isolates actors", CoreTests::forestryCarry);
+        test("forestry carry survives reload, saves deterministically and isolates worlds", CoreTests::forestrySave);
+        test("malformed forestry carry data is rejected rather than reset", CoreTests::forestryCorruption);
+        test("forestry artwork, item models and starter recipes", () -> forestryAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/115 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -2310,6 +2339,225 @@ public final class CoreTests {
         equal(3, loads[0]);
         cache.get(1, "minecraft:the_nether", anchor, loader);
         equal(4, loads[0]);
+    }
+
+    private static void forestryCatalog() {
+        equal(10, forestry.species().size());
+        equal(40, forestry.blocks().size());
+        for (String name : Forestry.VANILLA_SPECIES) {
+            boolean fungus = name.equals("crimson") || name.equals("warped");
+            var species = forestry.species().get("rpg_core:" + name + "_timber");
+            for (String suffix : fungus ? List.of("_stem", "_hyphae") : List.of("_log", "_wood")) {
+                String plain = "minecraft:" + name + suffix, stripped = "minecraft:stripped_" + name + suffix;
+                equal(new Forestry.Timber(species, false), forestry.timber(plain));
+                equal(new Forestry.Timber(species, true), forestry.timber(stripped));
+                equal(true, Forestry.isVanillaTimber(plain));
+                equal(true, Forestry.supports(forestry.speciesMask(), stripped));
+            }
+        }
+        for (String id : List.of("minecraft:oak_planks", "minecraft:bamboo_block", "minecraft:mangrove_roots", "minecraft:oak_leaves",
+                "minecraft:oak_sapling", "minecraft:stone", "minecraft:crimson_nylium"))
+            equal(false, Forestry.isVanillaTimber(id));
+        expectImmutableForestry();
+    }
+    private static void expectImmutableForestry() {
+        try { forestry.blocks().clear(); throw new AssertionError("Mutable forestry map"); }
+        catch (UnsupportedOperationException expected) {}
+    }
+    private static void forestryInvalid() throws Exception {
+        for (String bad : List.of("version 2", "version 1\nquality true", forestryDefaults + "\nquality false",
+                forestryDefaults + "\nspecies oak 8000 5 5 5 9000 2000",
+                forestryDefaults + "\nspecies maple 8000 5 5 5 100 200",
+                forestryDefaults.replace("quality true", "quality maybe"),
+                forestryDefaults.replace("4200  400", "9900  400"),
+                forestryDefaults.replace("8600 6 6 6", "8600 11 6 6")))
+            expect(IOException.class, () -> Forestry.parse(new StringReader(bad)));
+        expect(IllegalArgumentException.class, () -> new Forestry.Mass(7000, 4000));
+        expect(IllegalArgumentException.class, () -> new ForestryRecords.Carry(10000, 0));
+    }
+    private static void forestryMask() throws Exception {
+        var limited = Forestry.parse(new StringReader("version 1\nquality false\nrecovery false\nspecies oak 8000 5 5 5 4000 1000"));
+        equal(4, limited.blocks().size());
+        equal(true, Forestry.supports(limited.speciesMask(), "minecraft:oak_log"));
+        equal(false, Forestry.supports(limited.speciesMask(), "minecraft:spruce_log"));
+        equal(true, Forestry.isVanillaTimber("minecraft:spruce_log")); // provenance still tracks it
+        var novice = rules.track(Forestry.TRACK).progress(0);
+        equal(Optional.empty(), limited.grade(limited.timber("minecraft:oak_log"), novice, 10000, 1, "minecraft:overworld", 0, 0));
+        equal(Forestry.Mass.NONE, limited.mass(limited.timber("minecraft:oak_log"), novice, 10000));
+    }
+    private static void axeFamiliarity() {
+        var novice = rules.track(Forestry.TRACK).progress(0);
+        equal(10000, axes.speedBasisPoints(novice, "minecraft:wooden_axe"));
+        equal(6500, axes.speedBasisPoints(novice, "minecraft:diamond_axe"));
+        equal(2500, axes.extraWearBasisPoints(novice, "minecraft:diamond_axe"));
+        equal(10000, axes.speedBasisPoints(novice, "minecraft:diamond_pickaxe"));
+        equal(10000, axes.speedBasisPoints(rules.track(MINING).progress(0), "minecraft:diamond_axe"));
+        equal(MiningProficiency.Profile.EMPTY, axes.profile(rules.track(MINING).progress(0)));
+        equal(MiningProficiency.Profile.EMPTY, proficiency.profile(novice));
+        equal(6, axes.profile(novice).tools().size());
+    }
+    private static void axeProgress() {
+        var track = rules.track(Forestry.TRACK);
+        int lastSpeed = 0, lastWear = Integer.MAX_VALUE;
+        for (int level = 1; level <= track.maxLevel(); level++) {
+            var p = track.progress(track.xpForLevel(level));
+            int speed = axes.speedBasisPoints(p, "minecraft:netherite_axe"), wear = axes.extraWearBasisPoints(p, "minecraft:netherite_axe");
+            equal(true, speed >= lastSpeed && wear <= lastWear);
+            equal(speed, axes.profile(p).speedBasisPoints("minecraft:netherite_axe"));
+            lastSpeed = speed; lastWear = wear;
+        }
+        equal(10000, lastSpeed); equal(0, lastWear);
+        var capped = new Track(Forestry.TRACK, Track.Kind.SKILL, 10, 4000, 600, 28);
+        equal(10, axes.status(capped.progress(0), "minecraft:diamond_axe").familiarLevel());
+        equal(10000, axes.speedBasisPoints(capped.progress(capped.capXp()), "minecraft:diamond_axe"));
+    }
+    private static void timberSite() {
+        var oak = forestry.timber("minecraft:oak_log").species();
+        int a = Forestry.siteQuality(17, "minecraft:overworld", -16, 0, oak);
+        equal(a, Forestry.siteQuality(17, "minecraft:overworld", -1, 15, oak));
+        equal(a, Forestry.siteQuality(17, "minecraft:overworld", -16, 0, forestry.timber("minecraft:stripped_oak_wood").species()));
+        var samples = new HashSet<Integer>();
+        for (int x = -128; x <= 128; x += 16) {
+            int q = Forestry.siteQuality(17, "minecraft:overworld", x, 0, oak);
+            equal(true, q >= oak.quality() - 800 && q <= oak.quality() + 800);
+            samples.add(q);
+        }
+        equal(true, samples.size() > 10);
+        equal(true, a != Forestry.siteQuality(18, "minecraft:overworld", -16, 0, oak));
+        equal(true, a != Forestry.siteQuality(17, "minecraft:the_nether", -16, 0, oak));
+        for (var species : forestry.species().values())
+            equal(true, Forestry.siteQuality(Long.MIN_VALUE, "minecraft:the_end", Integer.MIN_VALUE, Integer.MAX_VALUE, species) <= 10000);
+    }
+    private static void timberGrade() {
+        var track = rules.track(Forestry.TRACK);
+        for (var timber : forestry.blocks().values()) {
+            int max = Forestry.siteQuality(17, "minecraft:overworld", 2, 3, timber.species());
+            int previous = 0;
+            for (int l = 1; l <= track.maxLevel(); l++) {
+                var p = track.progress(track.xpForLevel(l));
+                int speed = axes.speedBasisPoints(p, "minecraft:netherite_axe");
+                var value = forestry.grade(timber, p, speed, 17, "minecraft:overworld", 2, 3).orElseThrow();
+                equal(timber.species().id(), value.material());
+                equal(true, value.quality() >= previous && value.quality() <= max && value.quality() % 500 == 0);
+                previous = value.quality();
+            }
+            equal(max / 500 * 500, previous);
+        }
+        var oak = forestry.timber("minecraft:oak_log");
+        var novice = track.progress(0);
+        equal(true, forestry.grade(oak, novice, 10000, 17, "minecraft:overworld", 2, 3).orElseThrow().quality()
+                > forestry.grade(oak, novice, 6500, 17, "minecraft:overworld", 2, 3).orElseThrow().quality());
+        equal(Optional.empty(), forestry.grade(oak, rules.track(MINING).progress(0), 10000, 17, "minecraft:overworld", 2, 3));
+    }
+    private static void timberRecovery() {
+        var track = rules.track(Forestry.TRACK);
+        var novice = track.progress(0);
+        var master = track.progress(track.capXp());
+        for (var timber : forestry.blocks().values()) {
+            var a = forestry.mass(timber, novice, 6500);
+            var b = forestry.mass(timber, master, 10000);
+            equal(true, a.bark() <= b.bark() && a.resin() <= b.resin());
+            equal(true, b.bark() + b.resin() <= Forestry.UNIT);
+            if (timber.stripped()) equal(Forestry.Mass.NONE, b);
+            else equal(new Forestry.Mass(timber.species().bark(), timber.species().resin()), b);
+        }
+        equal(true, forestry.mass(forestry.timber("minecraft:spruce_log"), master, 10000).resin()
+                > forestry.mass(forestry.timber("minecraft:oak_log"), master, 10000).resin());
+        equal(Forestry.Mass.NONE, forestry.mass(forestry.timber("minecraft:crimson_stem"), master, 10000));
+    }
+    private static void forestryReceipts() {
+        for (int bits = 0; bits < 32; bits++)
+            equal(bits == 23, Forestry.eligible((bits & 1)!=0, (bits & 2)!=0, (bits & 4)!=0,
+                    (bits & 8)!=0, (bits & 16)!=0));
+        var actor = UUID.randomUUID();
+        var batch = new CompletedBlockActions();
+        var receipt = new CompletedBlockActions.Receipt(100, actor, Forestry.ACTION);
+        equal(true, batch.offer(receipt, true, true, true, false));
+        equal(false, batch.offer(receipt, true, true, true, false));
+        equal(false, batch.offer(new CompletedBlockActions.Receipt(100, UUID.randomUUID(), Forestry.ACTION), true,true,true,false));
+        equal(List.of(receipt), batch.finish(p -> true));
+        // Unlike ores, a genuinely regrown tree at the same position is harvestable.
+        equal(true, batch.offer(receipt, true, true, true, false));
+        equal(List.of(receipt), batch.finish(p -> true));
+        equal(false, batch.offer(receipt, true, true, true, true));
+    }
+    private static void forestryParity() {
+        var store = new ProgressionStore();
+        var player = UUID.randomUUID(); var npc = UUID.randomUUID();
+        for (int i = 0; i < 5; i++) {
+            equal(Map.of(Forestry.TRACK, 8L, "rpg_core:strength", 2L), store.award(player, rules, Forestry.ACTION));
+            store.award(npc, rules, Forestry.ACTION);
+        }
+        var p = store.progress(player, rules, Forestry.TRACK); var n = store.progress(npc, rules, Forestry.TRACK);
+        equal(p, n); equal(2, p.level()); equal(40L, p.totalXp());
+        equal(10L, store.progress(player, rules, "rpg_core:strength").totalXp());
+        equal(0L, store.progress(player, rules, MINING).totalXp());
+        equal(axes.profile(p), axes.profile(n));
+        var timber = forestry.timber("minecraft:spruce_log");
+        equal(forestry.grade(timber,p,10000,5,"minecraft:overworld",1,1),
+                forestry.grade(timber,n,10000,5,"minecraft:overworld",1,1));
+    }
+    private static void forestryCarry() {
+        var records = new ForestryRecords();
+        UUID actor = UUID.randomUUID(), other = UUID.randomUUID();
+        long bark = 0, resin = 0, inputBark = 0, inputResin = 0;
+        for (int i = 0; i < 321; i++) {
+            var mass = new Forestry.Mass(4000 + i, 2500 + i);
+            var result = records.recover(actor, mass);
+            bark += result.bark(); resin += result.resin(); inputBark += mass.bark(); inputResin += mass.resin();
+        }
+        equal(inputBark, bark * Forestry.UNIT + records.carry(actor).bark());
+        equal(inputResin, resin * Forestry.UNIT + records.carry(actor).resin());
+        equal(new ForestryRecords.Carry(0,0), records.carry(other));
+        equal(new ForestryRecords.Yield(0,0), records.recover(other, Forestry.Mass.NONE));
+        // Separate fractions may sum above one even though each harvest cannot.
+        records.recover(other, new Forestry.Mass(6000,4000));
+        records.recover(other, new Forestry.Mass(0,4000));
+        equal(new ForestryRecords.Carry(6000,8000), records.carry(other));
+    }
+    private static void forestrySave() throws Exception {
+        Path dir = Files.createTempDirectory("rpg-forest-test");
+        try {
+            Path file = dir.resolve("forestry.dat"), otherWorld = dir.resolve("other.dat");
+            var records = ForestryRecords.load(file);
+            var a = UUID.fromString("00000000-0000-0000-0000-000000000001");
+            var b = UUID.fromString("00000000-0000-0000-0000-000000000002");
+            records.recover(b, new Forestry.Mass(1000,0));
+            records.recover(a, new Forestry.Mass(6000,4000)); records.save(file);
+            String old = Files.readString(file);
+            equal(true, old.indexOf(a.toString()) < old.indexOf(b.toString()));
+            var restored = ForestryRecords.load(file);
+            equal(records.carry(a), restored.carry(a));
+            restored.save(file); equal(old, Files.readString(file));
+            equal(new ForestryRecords.Yield(1,0), restored.recover(a, new Forestry.Mass(4000,1000)));
+            equal(new ForestryRecords.Carry(0,5000), restored.carry(a));
+            equal(new ForestryRecords.Carry(0,0), ForestryRecords.load(otherWorld).carry(a));
+        } finally {
+            try (var files = Files.list(dir)) { for (var f : files.toList()) Files.deleteIfExists(f); }
+            Files.deleteIfExists(dir);
+        }
+    }
+    private static void forestryCorruption() throws Exception {
+        Path file = Files.createTempFile("rpg-bad-forest", ".dat");
+        try {
+            String id = "00000000-0000-0000-0000-000000000001";
+            for (String text : List.of("version 2\n", "version 1\n" + id + " 10000 0\n",
+                    "version 1\n" + id + " 0 0\n", "version 1\n" + id + " 3 4\n" + id + " 1 2\n",
+                    "version 1\ninvalid 2 3\n")) {
+                Files.writeString(file, text); expect(IOException.class, () -> ForestryRecords.load(file));
+            }
+        } finally { Files.deleteIfExists(file); }
+    }
+    private static void forestryAssets(Path resources) throws Exception {
+        for (String id : List.of("tree_bark", "tree_resin")) {
+            Path image = resources.resolve("assets/rpg_core/textures/item/" + id + ".png");
+            byte[] bytes = Files.readAllBytes(image);
+            var buf = java.nio.ByteBuffer.wrap(bytes);
+            equal(16, buf.getInt(16)); equal(16, buf.getInt(20));
+            equal(true, Files.readString(resources.resolve("assets/rpg_core/models/item/" + id + ".json")).contains("rpg_core:item/" + id));
+        }
+        equal(true, Files.readString(resources.resolve("data/rpg_core/recipe/resin_torches.json")).contains("minecraft:torch"));
+        equal(true, Files.readString(resources.resolve("data/rpg_core/recipe/bark_brown_dye.json")).contains("minecraft:brown_dye"));
     }
 
     private static void test(String name, Checked action) throws Exception {

@@ -13,6 +13,11 @@ final class OreProvenance extends SavedData {
     private static final String NAME = "rpg_core_ore_provenance";
     private final LongOpenHashSet excluded = new LongOpenHashSet();
 
+    static OreProvenance wood(ServerLevel level) {
+        return level.getDataStorage().computeIfAbsent(new Factory<>(OreProvenance::new, OreProvenance::load),
+                "rpg_core_wood_provenance");
+    }
+
     static OreProvenance get(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new Factory<>(OreProvenance::new, OreProvenance::load), NAME);
     }

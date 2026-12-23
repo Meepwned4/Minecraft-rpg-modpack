@@ -1,0 +1,15 @@
+# Timber species: base site quality (basis points), hardness, flexibility, density (0-10),
+# maximum bark and resin fractions (10000 = one unit). All numerical values are provisional.
+version 1
+quality true
+recovery true
+species oak      8600 6 6 6 4200  400
+species spruce   8700 4 7 4 3800 3000
+species birch    8300 5 7 5 5000  200
+species jungle   8700 6 5 6 3500 1600
+species acacia   9000 8 4 7 3800  400
+species dark_oak 9200 8 4 8 4800  500
+species mangrove 8500 7 5 7 4500  800
+species cherry   9000 6 7 5 3500  700
+species crimson  9100 7 4 7    0    0
+species warped   8900 5 8 5    0    0

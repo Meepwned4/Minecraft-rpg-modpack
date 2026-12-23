@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import io.github.meepwned4.rpgcore.item.FieldItems;
+import io.github.meepwned4.rpgcore.item.ForestryItems;
 import io.github.meepwned4.rpgcore.item.MaterialContent;
 import net.minecraft.server.level.ServerLevel;
 import net.neoforged.bus.api.IEventBus;
@@ -16,9 +17,11 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 public final class RpgCoreMod {
     public RpgCoreMod(IEventBus modBus) {
         FieldItems.register(modBus);
+        ForestryItems.register(modBus);
         MaterialContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();
+        new WoodcuttingActions().register();
         NeoForge.EVENT_BUS.addListener(this::onStart);
         NeoForge.EVENT_BUS.addListener(this::onLevelSave);
         NeoForge.EVENT_BUS.addListener(this::onStopping);
