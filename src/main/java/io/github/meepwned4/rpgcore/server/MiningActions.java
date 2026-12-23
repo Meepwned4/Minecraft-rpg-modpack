@@ -348,7 +348,8 @@ final class MiningActions {
         } else {
             for (var signal : report.signals()) {
                 actor.sendSystemMessage(Component.literal(materialName(signal.material()) + " | Trace " + signal.tracePpm().label()
-                        + " ppm | " + signal.distance().label() + " blocks | " + signal.direction()));
+                        + " ppm | " + signal.distance().label() + " blocks"
+                        + (signal.hasDirection() ? " | " + signal.direction() : "")));
             }
             if (report.omittedSignals() > 0) {
                 String others = String.join(", ", report.otherMaterials().stream().map(MiningActions::materialName).toList());
@@ -356,7 +357,10 @@ final class MiningActions {
                 actor.sendSystemMessage(Component.literal("Further traces: " + others
                         + (unlisted > 0 ? " and " + unlisted + " more" : "") + ". Use /prospect focus <material> for a specific signal."));
             }
-            actor.sendSystemMessage(Component.literal("Follow the direction from this rock face; compare trace strength at the next sample."));
+            boolean directional = report.signals().stream().anyMatch(ProspectingSearch.Signal::hasDirection);
+            actor.sendSystemMessage(Component.literal(directional
+                    ? "Follow the direction from this rock face; compare trace strength at the next sample."
+                    : "Sample several different rock faces. Compare trace strength and distance to locate the deposit."));
         }
         if (report.complete()) actor.sendSystemMessage(Component.literal(observation.newObservation()
                 ? "New field observation recorded." : "Field observation already recorded at this detail."));

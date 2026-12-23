@@ -181,6 +181,8 @@ public final class CoreTests {
         test("rock survey detects live mapped vanilla and custom deposit families", () -> rockSurveyMapping(defaultRules.getParent()));
         test("rock survey reveals closest direction and containing distance bands", () -> rockSurveyDirections(search));
         test("rock survey direction sectors improve with mastery", () -> rockSurveyCompass(search));
+        test("novice rock reports reveal no bearing or elevation, including focused surveys", () -> rockSurveyNoviceNoDirection(search));
+        test("novice prospectors locate a real deposit by comparing multiple samples", () -> rockSurveyNoviceTriangulation(search));
         test("rock survey range and precision improve without fake detections", () -> rockSurveyRanks(search));
         test("trace estimates strengthen nearer, denser and richer sources", () -> rockSurveyTrace(search));
         test("rock survey recomputes when real deposits are depleted or replaced", () -> rockSurveyLive(search));
@@ -193,7 +195,7 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/132 RPG Core tests");
+        System.out.println("PASS: " + passed + "/134 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -2638,27 +2640,63 @@ public final class CoreTests {
         }
     }
     private static void rockSurveyDirections(ProspectingSearch.Settings search) {
-        var a = only(liveScan(search,2, Map.of(new Offset(3,-2,-4),IRON_CELL,
+        var a = only(liveScan(search,3, Map.of(new Offset(3,-2,-4),IRON_CELL,
                 new Offset(-7,0,0),IRON_CELL)));
         equal("NE",a.horizontal()); equal("below",a.vertical());
         double distance = Math.sqrt(29);
         equal(true, a.distance().lower() <= distance && distance <= a.distance().upper());
         var above = only(liveScan(search,2,Map.of(new Offset(0,2,0),IRON_CELL)));
         equal("directly above",above.direction());
-        var below = only(liveScan(search,1,Map.of(new Offset(0,-3,0),IRON_CELL)));
+        var below = only(liveScan(search,2,Map.of(new Offset(0,-3,0),IRON_CELL)));
         equal("directly below",below.direction());
-        var north = only(liveScan(search,1,Map.of(new Offset(0,0,-5),IRON_CELL)));
+        var north = only(liveScan(search,2,Map.of(new Offset(0,0,-5),IRON_CELL)));
         equal("N, level",north.direction());
-        var east = only(liveScan(search,1,Map.of(new Offset(5,0,0),IRON_CELL)));
+        var east = only(liveScan(search,2,Map.of(new Offset(5,0,0),IRON_CELL)));
         equal("E, level",east.direction());
     }
     private static void rockSurveyCompass(ProspectingSearch.Settings search) {
         var world = Map.of(new Offset(2,1,-5),IRON_CELL);
-        equal("N", only(liveScan(search,1,world)).horizontal());
+        equal("", only(liveScan(search,1,world)).horizontal());
         equal("N", only(liveScan(search,2,world)).horizontal());
+        equal("N", only(liveScan(search,3,world)).horizontal());
+        var diagonal = Map.of(new Offset(3,0,-4),IRON_CELL);
+        equal("N", only(liveScan(search,2,diagonal)).horizontal());
+        equal("NE", only(liveScan(search,3,diagonal)).horizontal());
         equal("NNE", only(liveScan(search,4,world)).horizontal());
         equal("slightly above", only(liveScan(search,4,world)).vertical());
         equal("steeply below", only(liveScan(search,4,Map.of(new Offset(-1,-6,1),IRON_CELL))).vertical());
+    }
+    private static void rockSurveyNoviceNoDirection(ProspectingSearch.Settings search) {
+        // Identical distance and abundance, in any direction, must yield identical
+        // novice reports. Verify the data itself, not just a hidden UI column.
+        var reference = liveScan(search,1,Map.of(new Offset(5,0,0),IRON_CELL));
+        for (var offset : List.of(new Offset(5,0,0),new Offset(-5,0,0),new Offset(0,5,0),
+                new Offset(0,-5,0),new Offset(0,0,5),new Offset(0,0,-5),
+                new Offset(3,4,0),new Offset(3,0,-4),new Offset(-3,-4,0))) {
+            var report = liveScan(search,1,Map.of(offset,IRON_CELL));
+            equal(reference,report);
+            var signal = only(report);
+            equal("",signal.horizontal()); equal("",signal.vertical()); equal("",signal.direction());
+            equal(false,signal.hasDirection());
+            var focused = ProspectingSearch.scan(search,1,(x,y,z) ->
+                    offset.equals(new Offset(x,y,z)) ? IRON_CELL : EMPTY_CELL,"rpg_core:iron");
+            equal(report,focused);
+        }
+    }
+    private static void rockSurveyNoviceTriangulation(ProspectingSearch.Settings search) {
+        // One fixed ore at (7,0,0); compare observations from different rock
+        // faces without revealing the ore's heading even at one block away.
+        var far = only(ProspectingSearch.scan(search,1,(x,y,z) ->
+                x == 7 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL));
+        var mid = only(ProspectingSearch.scan(search,1,(x,y,z) ->
+                x + 3 == 7 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL));
+        var near = only(ProspectingSearch.scan(search,1,(x,y,z) ->
+                x + 6 == 7 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL));
+        for (var signal : List.of(far,mid,near)) equal(false,signal.hasDirection());
+        equal(true,far.distance().lower() > near.distance().lower());
+        equal(true,far.tracePpm().upper() < mid.tracePpm().lower());
+        equal(true,mid.tracePpm().upper() <= near.tracePpm().lower());
+        equal(true,mid.tracePpm().lower() < near.tracePpm().lower());
     }
     private static void rockSurveyRanks(ProspectingSearch.Settings search) {
         var world = Map.of(new Offset(7,0,0),IRON_CELL, new Offset(-9,0,0),ProspectingSearch.Cell.deposit("rpg_core:tin",false),
@@ -2707,7 +2745,8 @@ public final class CoreTests {
         var partial = ProspectingSearch.scan(search,1,(x,y,z) -> x > 0 ? ProspectingSearch.Cell.MISSING
                 : x == -1 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL);
         equal(false,partial.complete()); equal(true,partial.coveragePercent() > 0 && partial.coveragePercent() < 100);
-        equal("W",only(partial).horizontal());
+        equal("",only(partial).horizontal()); equal("",only(partial).vertical());
+        equal(false,only(partial).hasDirection());
         equal(2108,partial.readCells()+partial.missingCells());
         var missing = ProspectingSearch.scan(search,1,(x,y,z) -> ProspectingSearch.Cell.MISSING);
         equal(0, missing.totalSignals()); equal(0,missing.coveragePercent()); equal(false,missing.complete());

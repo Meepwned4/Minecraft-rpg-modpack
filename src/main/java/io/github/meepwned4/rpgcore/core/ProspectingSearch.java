@@ -105,6 +105,7 @@ public final class ProspectingSearch {
     public record Signal(String material, Band tracePpm, Band distance, String horizontal, String vertical) {
         public Signal { Ids.require(material); Objects.requireNonNull(tracePpm); Objects.requireNonNull(distance);
             Objects.requireNonNull(horizontal); Objects.requireNonNull(vertical); }
+        public boolean hasDirection() { return !horizontal.isEmpty() || !vertical.isEmpty(); }
         public String direction() { return horizontal.isEmpty() ? vertical : horizontal + ", " + vertical; }
     }
     public record Report(int radius, int readCells, int missingCells, int totalSignals,
@@ -157,7 +158,8 @@ public final class ProspectingSearch {
         for (var e : ordered.subList(0, Math.min(ordered.size(), policy.maxSignals()))) {
             Accum a = e.getValue();
             // We never reveal coordinates. Report intervals that contain the real
-            // Euclidean distance, and compass sectors for the nearest real source.
+            // Euclidean distance, and (only for experienced surveyors) compass
+            // sectors for the nearest real source.
             int ceiling = (int) Math.ceil(Math.sqrt(a.nearest));
             int start = (ceiling - 1) / policy.distanceBand() * policy.distanceBand();
             Band distance = new Band(Math.max(1, start), Math.min(r, start + policy.distanceBand()));
@@ -171,10 +173,10 @@ public final class ProspectingSearch {
         return new Report(r, read, missing, deposits.size(), signals, otherMaterials);
     }
     private static String horizontal(int x, int z, int tier) {
-        if (x == 0 && z == 0) return "";
+        if (tier == 1 || (x == 0 && z == 0)) return "";
         String[] rose = switch (tier) {
-            case 1 -> new String[]{"N","E","S","W"};
-            case 2, 3 -> new String[]{"N","NE","E","SE","S","SW","W","NW"};
+            case 2 -> new String[]{"N","E","S","W"};
+            case 3 -> new String[]{"N","NE","E","SE","S","SW","W","NW"};
             default -> new String[]{"N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"};
         };
         double angle = Math.atan2(x, -z);
@@ -182,6 +184,9 @@ public final class ProspectingSearch {
         return rose[Math.floorMod(sector, rose.length)];
     }
     private static String vertical(int x, int y, int z, int tier) {
+        // Do not leak even above/below/level or direct vertical direction at
+        // novice rank. The full report must be independent of source bearing.
+        if (tier == 1) return "";
         if (x == 0 && z == 0) return y > 0 ? "directly above" : "directly below";
         if (y == 0) return "level";
         String direction = y > 0 ? "above" : "below";
