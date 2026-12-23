@@ -192,6 +192,22 @@ public final class CoreTests {
         test("output capacity checks reject every incompatible or overflowing stack", CoreTests::woodCapacity);
         test("woodworking player and NPC skill parity, linked awards, and old rule migration", () -> woodUpgrade(workshop));
         test("workshop resource coverage includes every component, bow draw state, kit and bench", () -> woodAssets(defaultRules.getParent()));
+        String smithRules=Files.readString(defaultRules.resolveSibling("rpg_smithing.rules"));
+        var smith=Smithing.Settings.parse(new StringReader(smithRules));
+        test("smithing covers 35 metals, 16 alloys, 455 products and material properties", CoreTests::smithCatalog);
+        test("smithing rejects invalid balance and invalid heat", ()->smithInvalid(smithRules));
+        test("all raw metals refine with matching grade; ancient debris maps to scrap", ()->smithRefine(smith));
+        test("all sixteen alloys consume exact configured ratios", ()->smithAlloys(smith));
+        test("alloy grade and traits use consumed mass and never fabricate provenance", ()->smithBlend(smith));
+        test("batch heating and cooling conserve metal and never award or raise quality", ()->smithHeat(smith));
+        test("heat is bounded, deterministic, and expires across elapsed world ticks", ()->smithCooling(smith));
+        test("every shaping operation validates mass, temperature and hammer durability", ()->smithShape(smith));
+        test("all 175 tools assemble with material and actual haft-dependent attributes", ()->smithAssemble(smith));
+        test("novice smiths can craft and mastery improves workmanship", ()->smithMastery(smith));
+        test("repair consumes matching ingot and restores only actual damage", ()->smithRepair(smith));
+        test("forged pickaxes and axes inherit configured proficiency", CoreTests::smithProficiency);
+        test("smithing migration retains original curves, rates, disabled tracks and backups", CoreTests::smithUpgrade);
+        test("smithing model and station resource coverage", ()->smithAssets(defaultRules.getParent()));
         String prospectingDefaults = Files.readString(defaultRules.resolveSibling("rpg_prospecting.rules"));
         var search = ProspectingSearch.Settings.parse(new StringReader(prospectingDefaults));
         test("rock survey settings scale range and precision", () -> rockSurveySettings(search, prospectingDefaults));
@@ -213,7 +229,7 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/150 RPG Core tests");
+        System.out.println("PASS: " + passed + "/164 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -3164,6 +3180,146 @@ public final class CoreTests {
             equal(true,tag.contains("\"minecraft:"+id+"\""));
         for (String id : List.of("stone_bricks","cobblestone","polished_andesite","stone_slab","oak_log","iron_ore","bricks"))
             equal(false,tag.contains("\"minecraft:"+id+"\""));
+    }
+
+    private static Smithing.Input sm(String item,int n,String material,int q,int w,MaterialTraits t,Smithing.Heat heat,int damage,int max){
+        return new Smithing.Input(item,n,q<0?null:new MaterialQuality.Value(material,q),t,w,heat,damage,max);
+    }
+    private static Smithing.Input sm(String item,int n){return sm(item,n,"rpg_core:none",-1,-1,null,null,0,0);}
+    private static Smithing.Input hammer(int damage){return sm(Smithing.HAMMERS.getLast(),1,"rpg_core:none",-1,-1,null,null,damage,100);}
+    private static List<Smithing.Input> smSlots(Smithing.Input a,Smithing.Input b,Smithing.Input c,Smithing.Input fuel,Smithing.Input hammer){return Arrays.asList(a,b,c,fuel,hammer);}
+    private static Optional<Smithing.Plan> smPlan(Smithing.Settings s,Smithing.Operation op,int level,long time,Smithing.Input a,Smithing.Input b,Smithing.Input c,Smithing.Input fuel,Smithing.Input hammer){return Smithing.plan(s,op,smSlots(a,b,c,fuel,hammer),level,time);}
+    private static void smithCatalog(){
+        equal(35,SmithingCatalog.METALS.size());equal(16,SmithingCatalog.ALLOYS.size());
+        Set<String> ids=new HashSet<>();
+        for(var m:SmithingCatalog.METALS) for(var f:Smithing.Form.values()){
+            String id=m.product(f);equal(true,ids.add(id));equal(m.properties(),MaterialProperties.forItem(id).orElseThrow());
+            equal(new Smithing.Stock(m,f),Smithing.stock(id).orElseThrow());
+        }
+        equal(455,ids.size());equal(6,Smithing.operations(Smithing.Station.FORGE).size());equal(9,Smithing.operations(Smithing.Station.ANVIL).size());
+    }
+    private static void smithInvalid(String config)throws Exception{
+        for(String bad:List.of(config.replace("cooling 4","cooling 0"),config.replace("band 500","band 333"),
+                config.replace("fuel minecraft:coal 1450","fuel minecraft:coal 3000"),config.replace("operation BLADE 600 2","operation BLADE 600 0"),
+                config.replace("operation COOL 0 0",""),config+"\nnovice 6000"))
+            expect(IOException.class,()->Smithing.Settings.parse(new StringReader(bad)));
+        expect(IllegalArgumentException.class,()->new Smithing.Heat(2501,0));
+    }
+    private static void smithRefine(Smithing.Settings s){
+        for(var m:SmithingCatalog.METALS){
+            if(m.raw()==null&&!m.id().equals("netherite"))continue;
+            String raw=m.raw()==null?"minecraft:ancient_debris":m.raw();
+            var t=new MaterialTraits(6000,3);
+            var out=smPlan(s,Smithing.Operation.REFINE,100,0,sm(raw,2,m.raw()==null?"rpg_core:ancient_alloy":m.material(),8000,-1,t,null,0,0),null,null,sm("rpg_core:forge_coke",4),null).orElseThrow();
+            equal(m.raw()==null?"minecraft:netherite_scrap":m.ingot(),out.item());equal(1,out.costs().first());equal(1,out.costs().fuel());
+            equal(m.material(),out.grade().material());equal(8000,out.grade().quality());equal(t,out.traits());
+        }
+    }
+    private static void smithAlloys(Smithing.Settings s){
+        for(var recipe:SmithingCatalog.ALLOYS){
+            var in=new ArrayList<Smithing.Input>();
+            recipe.ingredients().forEach((id,n)->in.add(sm(id,n)));
+            while(in.size()<3)in.add(null);
+            var p=smPlan(s,Smithing.Operation.ALLOY,100,0,in.get(0),in.get(1),in.get(2),sm("rpg_core:forge_coke",8),null).orElseThrow();
+            equal(Smithing.metal(recipe.metal()).orElseThrow().ingot(),p.item());equal(recipe.count(),p.count());
+            for(int i=0;i<3;i++)equal(in.get(i)==null?0:in.get(i).count(),p.costs().slot(i));
+            equal(null,p.grade());
+        }
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.ALLOY,100,0,sm("minecraft:copper_ingot",1),sm("rpg_core:tin_ingot",1),null,sm("rpg_core:forge_coke",2),null));
+    }
+    private static void smithBlend(Smithing.Settings s){
+        var copper=sm("minecraft:copper_ingot",2,"rpg_core:copper",8500,8000,new MaterialTraits(9000,1),null,0,0);
+        var tin=sm("rpg_core:tin_ingot",1,"rpg_core:tin",5500,7000,new MaterialTraits(3000,2),null,0,0);
+        var fuel=sm("rpg_core:forge_coke",2);
+        var p=smPlan(s,Smithing.Operation.ALLOY,100,0,copper,tin,null,fuel,null).orElseThrow();
+        equal(7000,p.grade().quality());equal(7000,p.work());equal(new MaterialTraits(7000,3),p.traits());
+        var ungraded=smPlan(s,Smithing.Operation.ALLOY,100,0,copper,sm("rpg_core:tin_ingot",1),null,fuel,null).orElseThrow();
+        equal(null,ungraded.grade());equal(null,ungraded.traits());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.ALLOY,100,0,copper,tin,sm("minecraft:iron_ingot",1),fuel,null));
+    }
+    private static void smithHeat(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var t=new MaterialTraits(3000,4);
+        var ingot=sm(m.ingot(),3,m.material(),7500,7000,t,null,0,0);
+        var p=smPlan(s,Smithing.Operation.HEAT_THREE,1,100,ingot,null,null,sm("rpg_core:forge_coke",3),null).orElseThrow();
+        equal(3,p.count());equal(3,p.costs().first());equal(3,p.costs().fuel());equal(ingot.grade(),p.grade());equal(t,p.traits());equal(null,p.operation().action());
+        var hot=sm(p.item(),3,m.material(),7500,7000,t,p.heat(),0,0);
+        var cooled=smPlan(s,Smithing.Operation.COOL,100,20000,hot,null,null,null,null).orElseThrow();
+        equal(m.ingot(),cooled.item());equal(3,cooled.count());equal(ingot.grade(),cooled.grade());equal(7000,cooled.work());equal(null,cooled.operation().action());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_THREE,1,0,ingot,null,null,sm("minecraft:coal",2),null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_ONE,100,0,sm("minecraft:netherite_scrap",1),null,null,sm("rpg_core:forge_coke",2),null));
+    }
+    private static void smithCooling(Smithing.Settings s){
+        var heat=new Smithing.Heat(1400,500);
+        equal(1400,heat.current(519,s));equal(1396,heat.current(520,s));equal(0,heat.current(499,s));equal(0,heat.current(Long.MAX_VALUE,s));
+    }
+    private static void smithShape(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();
+        for(var op:Smithing.operations(Smithing.Station.ANVIL)){
+            if(op.form()==null)continue;
+            var good=sm(m.product(Smithing.Form.HOT),op.input(),m.material(),8000,8000,null,new Smithing.Heat(Smithing.workHeat(m)+100,100),0,0);
+            var out=smPlan(s,op,100,100,good,null,null,null,hammer(0)).orElseThrow();
+            equal(m.product(op.form()),out.item());equal(op.input(),out.costs().first());equal(op.count(),out.count());equal(good.grade(),out.grade());
+            equal(Optional.empty(),smPlan(s,op,100,10000,good,null,null,null,hammer(0)));
+            equal(Optional.empty(),smPlan(s,op,100,100,good,null,null,null,hammer(100)));
+            equal(Optional.empty(),smPlan(s,op,100,100,sm(m.ingot(),3),null,null,null,hammer(0)));
+        }
+    }
+    private static void smithAssemble(Smithing.Settings s){
+        var oak=Woodworking.SPECIES.getFirst();var handle=sm(oak.product(Woodworking.Form.HAFT),1,oak.material(),9000,9000,new MaterialTraits(5000,16),null,0,0);
+        Set<Integer> lifetimes=new HashSet<>();
+        for(var m:SmithingCatalog.METALS)for(var form:Smithing.Form.values()){
+            if(form.assembled()==null)continue;
+            var head=sm(m.product(form),1,m.material(),9000,9000,null,null,0,0);
+            var p=smPlan(s,Smithing.Operation.ASSEMBLE,100,0,head,handle,null,null,hammer(0)).orElseThrow();
+            equal(m.product(form.assembled()),p.item());equal(oak.id(),p.handle().species());equal(new MaterialTraits(5000,16),p.handle().traits());
+            equal(1,p.costs().first());equal(1,p.costs().second());equal(true,p.stats().durability()>0);lifetimes.add(p.stats().durability());
+            var low=smPlan(s,Smithing.Operation.ASSEMBLE,1,0,head,sm(oak.product(Woodworking.Form.HAFT),1),null,null,hammer(0)).orElseThrow();
+            equal(true,p.stats().durability()>low.stats().durability());
+        }
+        equal(true,lifetimes.size()>20);
+    }
+    private static void smithMastery(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();
+        var stock=sm(m.product(Smithing.Form.HOT),3,m.material(),9500,-1,null,new Smithing.Heat(1800,0),0,0);
+        var novice=smPlan(s,Smithing.Operation.PICKAXE_HEAD,1,0,stock,null,null,null,hammer(0)).orElseThrow();
+        var master=smPlan(s,Smithing.Operation.PICKAXE_HEAD,100,0,stock,null,null,null,hammer(0)).orElseThrow();
+        equal(true,master.work()>novice.work());equal(true,master.costs().wear()<novice.costs().wear());
+    }
+    private static void smithRepair(Smithing.Settings s){
+        var m=Smithing.metal("steel").orElseThrow();
+        var damaged=sm(m.product(Smithing.Form.AXE),1,m.material(),7500,7000,new MaterialTraits(2000,4),null,500,1000);
+        var out=smPlan(s,Smithing.Operation.REPAIR,100,0,damaged,sm(m.ingot(),1),null,null,hammer(0)).orElseThrow();
+        equal(250,out.repairDamage());equal(damaged.grade(),out.grade());equal(damaged.work(),out.work());equal(damaged.traits(),out.traits());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REPAIR,100,0,damaged,sm("minecraft:iron_ingot",1),null,null,hammer(0)));
+    }
+    private static void smithProficiency(){
+        for(var metal:SmithingCatalog.METALS){
+            String pick=metal.product(Smithing.Form.PICKAXE),axe=metal.product(Smithing.Form.AXE);
+            var p=rules.track(MINING).progress(0);var w=rules.track(Forestry.TRACK).progress(0);
+            equal(true,proficiency.configures(pick));equal(true,axes.configures(axe));
+            equal(proficiency.speedBasisPoints(p,Smithing.proficiencyItem(pick)),proficiency.speedBasisPoints(p,pick));
+            equal(proficiency.speedBasisPoints(p,pick),proficiency.profile(p).speedBasisPoints(pick));
+            equal(axes.speedBasisPoints(w,axe),axes.profile(w).speedBasisPoints(axe));
+        }
+    }
+    private static void smithUpgrade()throws Exception{
+        var dir=Files.createTempDirectory("smith-upgrade");var f=dir.resolve("progression.rules");
+        try{
+            String old="version 1\ntrack skill rpg_core:smithing 20 4000 600 28\naction rpg_core:forge_item rpg_core:smithing=3\n";
+            Files.writeString(f,old);equal(true,RulesFileUpgrade.enableSmithing(f,currentDefaults));
+            equal(old,Files.readString(dir.resolve("progression.rules.pre-smithing.bak")));
+            var r=Rules.parse(Files.newBufferedReader(f));equal(20,r.track(Smithing.TRACK).maxLevel());equal(3L,r.awardsFor("rpg_core:forge_item").get(Smithing.TRACK));
+            for(String action:Smithing.ACTIONS)equal(true,r.hasAction(action));
+            equal(false,RulesFileUpgrade.enableSmithing(f,currentDefaults));
+            Files.writeString(f,"version 1\ntrack skill rpg_core:mining 20 4000 600 28\n");equal(false,RulesFileUpgrade.enableSmithing(f,currentDefaults));
+        }finally{try(var stream=Files.walk(dir)){for(var file:stream.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(file);}}
+    }
+    private static void smithAssets(Path resources)throws Exception{
+        var assets=resources.resolve("assets/rpg_core");var recipes=resources.resolve("data/rpg_core/recipe");
+        for(var m:SmithingCatalog.METALS)for(var form:Smithing.Form.values())
+            equal(true,Files.size(assets.resolve("models/item/"+m.product(form).substring(9)+".json"))>0);
+        for(String id:List.of("smithing_forge","smithing_anvil","forge_coke","stone_smithing_hammer","bronze_smithing_hammer","iron_smithing_hammer","steel_smithing_hammer"))
+            equal(true,Files.size(recipes.resolve(id+".json"))>0);
     }
 
     private static void test(String name, Checked action) throws Exception {

@@ -50,3 +50,9 @@ action rpg_core:square_timber rpg_core:woodworking=8 rpg_core:strength=2
 action rpg_core:shape_wood rpg_core:woodworking=8 rpg_core:dexterity=2
 action rpg_core:carve_wood rpg_core:woodworking=10 rpg_core:dexterity=2
 action rpg_core:assemble_wooden_bow rpg_core:woodworking=14 rpg_core:dexterity=3
+
+# Phase 2.9 smithing; retain marker to intentionally disable actions.
+action rpg_core:refine_metal rpg_core:smithing=6
+action rpg_core:alloy_metal rpg_core:smithing=12
+action rpg_core:assemble_metal_tool rpg_core:smithing=10 rpg_core:dexterity=2
+action rpg_core:repair_metal_tool rpg_core:smithing=5

@@ -22,6 +22,7 @@ public final class RpgCoreMod {
         ForestryItems.register(modBus);
         MagicTreeContent.register(modBus);
         WoodworkingContent.register(modBus);
+        io.github.meepwned4.rpgcore.item.SmithingContent.register(modBus);
         MaterialContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();

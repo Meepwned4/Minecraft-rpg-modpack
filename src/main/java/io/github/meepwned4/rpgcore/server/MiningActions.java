@@ -113,7 +113,7 @@ final class MiningActions {
             // Client prediction only. The server never reads this client cache.
             var profile = SkillsNetwork.clientMiningProfile();
             speed = profile.speedBasisPoints(id);
-            if (profile.tools().containsKey(id)) speed = SkillsNetwork.clientTechniqueProfile().selectedEffect().speed(speed);
+            if (profile.statusFor(id) != null) speed = SkillsNetwork.clientTechniqueProfile().selectedEffect().speed(speed);
         }
         if (speed != MiningProficiency.FULL_SPEED) {
             event.setNewSpeed(event.getNewSpeed() * speed / MiningProficiency.FULL_SPEED);

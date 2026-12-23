@@ -1,0 +1,115 @@
+package io.github.meepwned4.rpgcore.client;
+
+import io.github.meepwned4.rpgcore.core.*;
+import io.github.meepwned4.rpgcore.menu.SmithingMenu;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import java.util.*;
+
+final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
+    private static final int TEXT=0xfff4ead8,MUTED=0xffc8bdaf,ACCENT=0xffe7a85d;
+    private final List<Button> buttons=new ArrayList<>();
+    private Button recipeGuide;
+    private int recipeIndex;
+
+    SmithingScreen(SmithingMenu menu,Inventory inv,Component title){
+        super(menu,inv,title);imageWidth=SmithingMenu.WIDTH;imageHeight=SmithingMenu.HEIGHT;
+    }
+    @Override protected void init(){
+        super.init();buttons.clear();
+        for(int i=0;i<menu.operations().size();i++){
+            int index=i;var op=menu.operations().get(i);
+            buttons.add(addRenderableWidget(Button.builder(Component.literal(op.label()),b->{
+                if(minecraft!=null&&minecraft.gameMode!=null&&menu.active(index))minecraft.gameMode.handleInventoryButtonClick(menu.containerId,index);
+            }).bounds(leftPos+8+i%3*72,topPos+54+i/3*20,70,18).build()));
+        }
+        if(menu.station()==Smithing.Station.FORGE){
+            addRenderableWidget(Button.builder(Component.literal("< Alloy"),b->{recipeIndex=Math.floorMod(recipeIndex-1,SmithingCatalog.ALLOYS.size());updateGuide();})
+                    .bounds(leftPos+8,topPos+94,70,18).build());
+            recipeGuide=addRenderableWidget(Button.builder(Component.literal("Recipe"),b->{recipeIndex=(recipeIndex+1)%SmithingCatalog.ALLOYS.size();updateGuide();})
+                    .bounds(leftPos+80,topPos+94,70,18).build());
+            addRenderableWidget(Button.builder(Component.literal("Alloy >"),b->{recipeIndex=(recipeIndex+1)%SmithingCatalog.ALLOYS.size();updateGuide();})
+                    .bounds(leftPos+152,topPos+94,70,18).build());
+            updateGuide();
+        }
+        update();
+    }
+    private void updateGuide(){
+        if(recipeGuide==null)return;
+        var recipe=SmithingCatalog.ALLOYS.get(recipeIndex);
+        recipeGuide.setMessage(Component.literal("Recipe "+(recipeIndex+1)+"/"+SmithingCatalog.ALLOYS.size()));
+        var out=Smithing.metal(recipe.metal()).orElseThrow();
+        var text=new StringBuilder(recipe.count()+" x "+out.id().replace('_',' ')+" ingot");
+        int required=Smithing.refineHeat(out),count=0;
+        for(var e:new TreeMap<>(recipe.ingredients()).entrySet()){
+            text.append("\n").append(e.getValue()).append(" x ").append(e.getKey().split(":",2)[1].replace('_',' '));
+            required=Math.max(required,Smithing.inputMetal(e.getKey()).map(Smithing::refineHeat).orElse(0));
+            count+=e.getValue();
+        }
+        text.append("\nFuel: ").append((count+2)/3).append(" at ").append(required).append("+ heat");
+        recipeGuide.setTooltip(Tooltip.create(Component.literal(text.toString())));
+    }
+    @Override protected void containerTick(){super.containerTick();update();}
+    private String needs(Smithing.Operation op){
+        return switch(op){
+            case REFINE->"Raw metal or ancient debris + sufficient fuel.";
+            case ALLOY->"Required ingot/additive ratio in A/B/C + fuel.";
+            case HEAT_ONE,HEAT_TWO,HEAT_THREE->"Ingots or billets + one fuel per billet.";
+            case COOL->"Up to three billets, other slots empty. No XP.";
+            case ASSEMBLE->"One shaped blade/head + one shaped wooden haft + hammer.";
+            case REPAIR->"Damaged forged equipment + matching ingot + hammer.";
+            default->op.input()+" sufficiently hot billets + hammer.";
+        };
+    }
+    private void update(){
+        for(int i=0;i<buttons.size();i++){
+            var op=menu.operations().get(i);var b=buttons.get(i);b.active=menu.active(i);
+            String s=op.label()+"\n"+needs(op);
+            if(menu.resultCount(i)>0){
+                s+="\nOutput: "+menu.resultCount(i)+" × "+menu.resultMetal(i);
+                if(menu.quality(i)>=0)s+="\nMaterial grade: "+new MaterialQuality.Value("rpg_core:preview",menu.quality(i)).grade().label();
+                else s+="\nUngraded source";
+                if(menu.workmanship(i)>=0)s+="\nWorkmanship: "+MiningProficiency.speedLabel(menu.workmanship(i));
+                if(menu.wear(i)>0)s+="\nHammer wear: "+menu.wear(i);
+                if(menu.durability(i)>0)s+="\nDurability: "+menu.durability(i);
+                if(!b.active)s+="\nCollect incompatible/full output first.";
+            }
+            b.setTooltip(Tooltip.create(Component.literal(s)));
+        }
+    }
+    @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
+        int x=leftPos,y=topPos;
+        g.fill(x,y,x+imageWidth,y+imageHeight,0xff25201f);
+        g.fill(x+1,y+1,x+imageWidth-1,y+imageHeight-1,0xff8d7770);
+        g.fill(x+3,y+3,x+imageWidth-3,y+imageHeight-3,0xff383235);
+        g.fill(x+5,y+5,x+imageWidth-5,y+18,0xff282428);
+        g.fill(x+5,y+20,x+imageWidth-5,y+51,0xff494143);
+        g.fill(x+5,y+115,x+imageWidth-5,y+132,0xff2b2528);
+        g.fill(x+5,y+133,x+imageWidth-5,y+imageHeight-5,0xff494143);
+        for(var slot:menu.slots)if(slot.isActive()){
+            int sx=x+slot.x,sy=y+slot.y;boolean output=slot==menu.getSlot(SmithingMenu.OUTPUT);
+            g.fill(sx-1,sy-1,sx+17,sy+17,output?ACCENT:0xff8b7772);
+            g.fill(sx,sy,sx+16,sy+16,output?0xff493f29:0xff231f23);
+        }
+        if(menu.required()>0){
+            int w=(int)Math.min(100,(long)menu.heat()*100/menu.required());
+            g.fill(x+8,y+128,x+108,y+131,0xff473334);g.fill(x+8,y+128,x+8+w,y+131,menu.heat()>=menu.required()?0xfff39f48:0xffab5d49);
+        }
+    }
+    @Override protected void renderLabels(GuiGraphics g,int mx,int my){
+        g.drawString(font,title,8,7,TEXT,false);String lv=menu.level()>0?"Lv. "+menu.level():"Untrained";
+        g.drawString(font,lv,imageWidth-8-font.width(lv),7,ACCENT,false);
+        String[] labels=menu.station()==Smithing.Station.FORGE?new String[]{"Metal A","B","C","Fuel","Output"}:new String[]{"Stock","Haft/ingot","","Hammer","Output"};
+        int[] centers={26,66,106,146,204};
+        for(int i=0;i<labels.length;i++)g.drawString(font,labels[i],centers[i]-font.width(labels[i])/2,22,MUTED,false);
+        String status=menu.required()>0?"Heat: "+menu.heat()+" / "+menu.required()+" required"
+                :menu.getSlot(SmithingMenu.OUTPUT).hasItem()?"Collect finished stock from Output."
+                :menu.station()==Smithing.Station.FORGE?"Hover Recipe for alloy ingredients.":"Shape hot stock, assemble, or repair.";
+        g.drawString(font,status,8,117,TEXT,false);
+    }
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){super.render(g,mx,my,partial);renderTooltip(g,mx,my);}
+}

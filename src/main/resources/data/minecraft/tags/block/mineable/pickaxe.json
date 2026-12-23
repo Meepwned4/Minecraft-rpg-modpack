@@ -78,6 +78,8 @@
     "rpg_core:saltpeter_ore",
     "rpg_core:sapphire_ore",
     "rpg_core:silver_ore",
+    "rpg_core:smithing_anvil",
+    "rpg_core:smithing_forge",
     "rpg_core:sulfur_ore",
     "rpg_core:tin_ore",
     "rpg_core:titanium_ore",

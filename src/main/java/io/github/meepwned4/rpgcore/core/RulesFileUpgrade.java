@@ -228,6 +228,26 @@ public final class RulesFileUpgrade {
         return true;
     }
 
+    /** Existing Smithing track and custom forge_item rule were introduced in Phase 1. */
+    public static boolean enableSmithing(Path config, String defaults) throws IOException {
+        String marker="# Phase 2.9 smithing; retain marker to intentionally disable actions.";
+        String existing=Files.readString(config,StandardCharsets.UTF_8);
+        if(existing.lines().anyMatch(line->line.strip().equals(marker)))return false;
+        Rules old=Rules.parse(new StringReader(existing)),stock=Rules.parse(new StringReader(defaults));
+        Track track=old.tracks().get(Smithing.TRACK);
+        if(track==null||track.kind()!=Track.Kind.SKILL)return false;
+        var updated=new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        for(String action:new java.util.TreeSet<>(Smithing.ACTIONS)){
+            if(old.hasAction(action)||action.equals("rpg_core:forge_item"))continue;
+            updated.append("action ").append(action);
+            for(var e:new TreeMap<>(stock.awardsFor(action)).entrySet())
+                if(old.tracks().containsKey(e.getKey()))updated.append(" ").append(e.getKey()).append("=").append(e.getValue());
+            updated.append("\n");
+        }
+        try{Rules.parse(new StringReader(updated.toString()));}catch(IOException incompatible){return false;}
+        replaceWithBackup(config,updated.toString(),".pre-smithing.bak");return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }

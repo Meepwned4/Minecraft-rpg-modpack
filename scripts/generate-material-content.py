@@ -185,7 +185,7 @@ item_model("survey_lens"); png(ART+"textures/item/survey_lens.png",lens)
 # Catalog additions use dedicated tags referenced from the existing training tags.
 tag(DATA+"tags/block/catalog_ores.json",ore_ids)
 tag(DATA+"tags/block/catalog_rich_ores.json",rich_ids)
-tag(RES+"data/minecraft/tags/block/mineable/pickaxe.json",ore_ids+rich_ids)
+tag(RES+"data/minecraft/tags/block/mineable/pickaxe.json",["rpg_core:smithing_forge","rpg_core:smithing_anvil"]+ore_ids+rich_ids)
 for tier,ids in tiers.items(): tag(RES+"data/minecraft/tags/block/needs_"+tier+"_tool.json",ids)
 # Explicit negative-tool tags also enforce requirements on the 1.21 tool component API.
 for tool,ids in {"wooden":ore_ids+rich_ids,"gold":ore_ids+rich_ids,
@@ -276,7 +276,7 @@ public final class MaterialProperties {
     public static Optional<Properties> forItem(String id) {
         return Optional.ofNullable(BY_ITEM.get(id)).map(BY_MATERIAL::get)
                 .or(() -> MagicTreeCatalog.forItem(id).map(MagicTreeCatalog.Tree::properties))
-                .or(() -> Woodworking.propertiesForItem(id));
+                .or(() -> Woodworking.propertiesForItem(id))\n                .or(() -> Smithing.propertiesForItem(id));
     }
 }
 """

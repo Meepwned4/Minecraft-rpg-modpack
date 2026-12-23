@@ -106,6 +106,20 @@ public final class ClientSkills {
                         +"/"+event.getItemStack().getMaxDamage()).withStyle(ChatFormatting.GRAY));
         });
         if(Woodworking.TOOLS.contains(itemId))event.getToolTip().add(Component.literal("Use in a Woodworking Bench").withStyle(ChatFormatting.GRAY));
+        io.github.meepwned4.rpgcore.core.Smithing.stock(itemId).ifPresent(stock -> {
+            int w=io.github.meepwned4.rpgcore.item.SmithingItems.workmanship(event.getItemStack());
+            if(w>=0)event.getToolTip().add(Component.literal("Smithing workmanship: "+MiningProficiency.speedLabel(w)).withStyle(ChatFormatting.GOLD));
+            if(stock.form()==io.github.meepwned4.rpgcore.core.Smithing.Form.HOT)
+                event.getToolTip().add(Component.literal("Billet heat is shown at the Smithing stations.").withStyle(ChatFormatting.GRAY));
+            if(stock.form().equipment()){
+                event.getToolTip().add(Component.literal("Harvest tier: "+io.github.meepwned4.rpgcore.core.Smithing.capability(stock.metal()).name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.GRAY));
+                io.github.meepwned4.rpgcore.item.SmithingItems.handle(event.getItemStack()).ifPresent(h->{
+                    event.getToolTip().add(Component.literal("Haft: "+h.species().replace('_',' ')+(h.quality()<0?" (ungraded)":" ("+MiningProficiency.speedLabel(h.quality())+")")).withStyle(ChatFormatting.GOLD));
+                    if(h.traits()!=null)event.getToolTip().add(Component.literal("Haft affinity: "+MiningProficiency.speedLabel(h.traits().affinity())).withStyle(ChatFormatting.DARK_AQUA));
+                });
+                event.getToolTip().add(Component.literal("Durability: "+(event.getItemStack().getMaxDamage()-event.getItemStack().getDamageValue())+"/"+event.getItemStack().getMaxDamage()).withStyle(ChatFormatting.GRAY));
+            }
+        });
         MaterialProperties.forItem(itemId)
                 .ifPresent(properties -> {
                     event.getToolTip().add(Component.literal("Material: hardness " + properties.hardness()
@@ -125,7 +139,7 @@ public final class ClientSkills {
             }
             var profile = SkillsNetwork.clientWoodcuttingProfile();
             String id = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
-            var status = profile.tools().get(id);
+            var status = profile.statusFor(id);
             if (status == null) {
                 event.getToolTip().add(Component.literal("Woodcutting: no configured axe penalty").withStyle(ChatFormatting.GRAY));
                 return;
@@ -150,7 +164,7 @@ public final class ClientSkills {
         }
         var profile = SkillsNetwork.clientMiningProfile();
         String id = BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
-        var status = profile.tools().get(id);
+        var status = profile.statusFor(id);
         if (status == null) {
             event.getToolTip().add(Component.literal("Mining: no configured tool penalty").withStyle(ChatFormatting.GRAY));
             return;

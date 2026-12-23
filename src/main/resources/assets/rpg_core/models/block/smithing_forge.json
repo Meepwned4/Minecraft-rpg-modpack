@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "rpg_core:block/smithing_forge_top",
+    "down": "rpg_core:block/smithing_forge_bottom",
+    "north": "rpg_core:block/smithing_forge_front",
+    "south": "rpg_core:block/smithing_forge_side",
+    "east": "rpg_core:block/smithing_forge_side",
+    "west": "rpg_core:block/smithing_forge_side",
+    "particle": "rpg_core:block/smithing_forge_side"
+  }
+}

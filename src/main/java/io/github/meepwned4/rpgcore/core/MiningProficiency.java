@@ -108,10 +108,10 @@ public final class MiningProficiency {
         }
     }
 
-    public boolean configures(String item) { return toolLevels.containsKey(item); }
+    public boolean configures(String item) { return toolLevels.containsKey(item) || toolLevels.containsKey(Smithing.proficiencyItem(item)); }
 
     private Integer familiarLevel(Track.Progress progress, String toolId) {
-        Integer required = toolLevels.get(toolId);
+        Integer required = toolLevels.getOrDefault(toolId, toolLevels.get(Smithing.proficiencyItem(toolId)));
         if (required == null || progress == null || !trackId.equals(progress.id()) || progress.kind() != Track.Kind.SKILL) {
             return null;
         }
@@ -214,8 +214,10 @@ public final class MiningProficiency {
                     .thenComparing(Map.Entry::getKey)).toList();
         }
 
+        public ToolStatus statusFor(String toolId) { return tools.getOrDefault(toolId, tools.get(Smithing.proficiencyItem(toolId))); }
+
         public int speedBasisPoints(String toolId) {
-            ToolStatus status = tools.get(toolId);
+            ToolStatus status = statusFor(toolId);
             return status == null ? FULL_SPEED : status.speedBasisPoints();
         }
     }

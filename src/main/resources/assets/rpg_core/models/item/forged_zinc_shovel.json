@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "rpg_core:item/smithing/shovel",
+    "layer1": "rpg_core:item/smithing/shovel_haft"
+  }
+}

@@ -64,6 +64,6 @@ def main():
     need(len(blocks)==84 and len(registered)==65 and len(images)==165,"catalog counts differ")
     need(len(C["properties"])==62 and all(len(v)==7 and all(0<=n<=10 for n in v) for v in C["properties"].values()),"bad properties")
     pickable=set(read(R/"data/minecraft/tags/block/mineable/pickaxe.json")["values"])
-    need(pickable=={"rpg_core:"+b for b in blocks},"pickaxe tag mismatch")
+    need(pickable=={"rpg_core:"+b for b in blocks}|{"rpg_core:smithing_forge","rpg_core:smithing_anvil"},"pickaxe tag mismatch")
     print(f"PASS: {len(blocks)} ore blocks, {len(registered)} material items, {len(images)} distinct original sprites, 50 feature graphs, 47 recipes, 62 identity profiles.")
 if __name__=="__main__": main()

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "rpg_core:item/smithing/hot_billet",
+    "layer1": "rpg_core:item/smithing/hot_glow"
+  }
+}

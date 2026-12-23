@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "rpg_core:item/stone_smithing_hammer"
+  }
+}

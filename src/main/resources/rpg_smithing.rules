@@ -1,0 +1,32 @@
+version 1
+# Heat in abstract gameplay units, cooling per game second.
+novice 6500
+band 500
+unfamiliar 1600
+cooling 4
+repair 2500
+fuel minecraft:charcoal 1100
+fuel minecraft:coal 1450
+fuel rpg_core:forge_coke 1800
+fuel minecraft:blaze_powder 2200
+# Familiar level, workmanship ceiling, extra wear while unfamiliar.
+hammer rpg_core:stone_smithing_hammer 1 6500 0
+hammer rpg_core:bronze_smithing_hammer 18 8000 1
+hammer rpg_core:iron_smithing_hammer 38 9000 1
+hammer rpg_core:steel_smithing_hammer 65 10000 1
+# Difficulty in basis points, hammer wear.
+operation REFINE 250 0
+operation ALLOY 750 0
+operation HEAT_ONE 0 0
+operation HEAT_TWO 0 0
+operation HEAT_THREE 0 0
+operation COOL 0 0
+operation BLADE 600 2
+operation AXE_HEAD 450 3
+operation PICKAXE_HEAD 450 3
+operation SHOVEL_HEAD 250 1
+operation HOE_HEAD 350 2
+operation PLATE 350 2
+operation FITTING 250 1
+operation ASSEMBLE 200 1
+operation REPAIR 0 1

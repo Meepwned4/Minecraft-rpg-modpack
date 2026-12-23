@@ -1,0 +1,247 @@
+package io.github.meepwned4.rpgcore.core;
+
+import java.io.*;
+import java.util.*;
+
+/** Deterministic, actor-independent metalworking plans. The server adapter alone commits costs/awards. */
+public final class Smithing {
+    private Smithing() {}
+    public static final String TRACK="rpg_core:smithing";
+    public static final int UNIT=10000, VERSION=1;
+    public static final List<String> HAMMERS=List.of("rpg_core:stone_smithing_hammer","rpg_core:bronze_smithing_hammer",
+            "rpg_core:iron_smithing_hammer","rpg_core:steel_smithing_hammer");
+    public enum Form {
+        HOT("hot_billet"), BLADE("sword_blade"), AXE_HEAD("axe_head"), PICKAXE_HEAD("pickaxe_head"),
+        SHOVEL_HEAD("shovel_head"), HOE_HEAD("hoe_head"), PLATE("plate"), FITTING("fitting"),
+        SWORD("sword"), AXE("axe"), PICKAXE("pickaxe"), SHOVEL("shovel"), HOE("hoe");
+        private final String suffix;
+        Form(String suffix){this.suffix=suffix;}
+        public String suffix(){return suffix;}
+        public boolean equipment(){return ordinal()>=SWORD.ordinal();}
+        public Form assembled(){return switch(this){
+            case BLADE->SWORD;case AXE_HEAD->AXE;case PICKAXE_HEAD->PICKAXE;case SHOVEL_HEAD->SHOVEL;case HOE_HEAD->HOE;default->null;
+        };}
+    }
+    public enum Station { FORGE, ANVIL }
+    public enum Operation {
+        REFINE("Refine","refine_metal"), ALLOY("Alloy","alloy_metal"),
+        HEAT_ONE("Heat 1",null), HEAT_TWO("Heat 2",null), HEAT_THREE("Heat 3",null), COOL("Cool",null),
+        BLADE("Blade","forge_item",Form.BLADE,2,1), AXE_HEAD("Axe head","forge_item",Form.AXE_HEAD,3,1),
+        PICKAXE_HEAD("Pick head","forge_item",Form.PICKAXE_HEAD,3,1), SHOVEL_HEAD("Shovel","forge_item",Form.SHOVEL_HEAD,1,1),
+        HOE_HEAD("Hoe head","forge_item",Form.HOE_HEAD,2,1), PLATE("Plate","forge_item",Form.PLATE,2,1),
+        FITTING("Fittings","forge_item",Form.FITTING,1,2), ASSEMBLE("Assemble","assemble_metal_tool"), REPAIR("Repair","repair_metal_tool");
+        private final String label,action; private final Form form; private final int input,count;
+        Operation(String label,String action){this(label,action,null,0,0);}
+        Operation(String label,String action,Form form,int input,int count){
+            this.label=label;this.action=action==null?null:"rpg_core:"+action;this.form=form;this.input=input;this.count=count;
+        }
+        public String label(){return label;} public String action(){return action;}
+        public Form form(){return form;} public int input(){return input;} public int count(){return count;}
+        public Station station(){return ordinal()<BLADE.ordinal()?Station.FORGE:Station.ANVIL;}
+    }
+    public static List<Operation> operations(Station station){
+        return Arrays.stream(Operation.values()).filter(op->op.station()==station).toList();
+    }
+    public static final Set<String> ACTIONS=Set.of("rpg_core:refine_metal","rpg_core:alloy_metal","rpg_core:forge_item",
+            "rpg_core:assemble_metal_tool","rpg_core:repair_metal_tool");
+    public record Stock(SmithingCatalog.Metal metal,Form form){}
+    private static final Map<String,SmithingCatalog.Metal> METALS=new HashMap<>(), INGOTS=new HashMap<>(), RAW=new HashMap<>();
+    private static final Map<String,Stock> PRODUCTS=new HashMap<>();
+    static {
+        for(var metal:SmithingCatalog.METALS){
+            METALS.put(metal.id(),metal);INGOTS.put(metal.ingot(),metal);
+            if(metal.raw()!=null)RAW.put(metal.raw(),metal);
+            for(var form:Form.values())PRODUCTS.put(metal.product(form),new Stock(metal,form));
+        }
+        RAW.put("minecraft:ancient_debris",METALS.get("netherite"));
+        INGOTS.put("minecraft:netherite_scrap",METALS.get("netherite"));
+    }
+    public static Optional<Stock> stock(String id){return Optional.ofNullable(PRODUCTS.get(id));}
+    public static Optional<SmithingCatalog.Metal> metal(String id){return Optional.ofNullable(METALS.get(id));}
+    public static Optional<SmithingCatalog.Metal> inputMetal(String id){
+        return Optional.ofNullable(INGOTS.get(id)).or(()->Optional.ofNullable(RAW.get(id))).or(()->stock(id).map(Stock::metal));
+    }
+    public static Optional<MaterialProperties.Properties> propertiesForItem(String id){return stock(id).map(s->s.metal().properties());}
+    public static boolean forgeInput(String id){return RAW.containsKey(id)||INGOTS.containsKey(id)||id.equals("rpg_core:graphite")||stock(id).filter(s->s.form()==Form.HOT).isPresent();}
+    public enum Capability { WOOD, STONE, IRON, DIAMOND, NETHERITE }
+    public static Capability capability(SmithingCatalog.Metal m){
+        if(m.id().equals("netherite"))return Capability.NETHERITE;
+        int h=m.properties().hardness();
+        return h<=2?Capability.WOOD:h<=4?Capability.STONE:h>=8&&m.properties().toughness()>=5?Capability.DIAMOND:Capability.IRON;
+    }
+    /** Forged tools inherit the proficiency requirements of their actual harvest tier, unless explicitly configured. */
+    public static String proficiencyItem(String id){
+        var s=PRODUCTS.get(id);
+        if(s==null||!s.form().equipment())return id;
+        String tier=switch(capability(s.metal())){case WOOD->"wooden";default->capability(s.metal()).name().toLowerCase(Locale.ROOT);};
+        return "minecraft:"+tier+"_"+s.form().suffix();
+    }
+    public record Hammer(int familiar,int ceiling,int extraWear){
+        public Hammer {if(familiar<1||familiar>1000||ceiling<0||ceiling>UNIT||extraWear<0||extraWear>3)throw new IllegalArgumentException();}
+    }
+    public record Balance(int difficulty,int wear){
+        public Balance {if(difficulty<0||difficulty>5000||wear<0||wear>6)throw new IllegalArgumentException();}
+    }
+    public record Settings(int novice,int band,int unfamiliar,int cooling,int repair,
+                           Map<String,Integer> fuels,Map<String,Hammer> hammers,Map<Operation,Balance> operations){
+        public Settings {
+            fuels=Map.copyOf(fuels);hammers=Map.copyOf(hammers);operations=Map.copyOf(operations);
+            if(novice<0||novice>UNIT||band<100||band>2000||UNIT%band!=0||unfamiliar<0||unfamiliar>5000
+                    ||cooling<1||cooling>100||repair<100||repair>5000||fuels.isEmpty()||fuels.size()>64
+                    ||!hammers.keySet().equals(Set.copyOf(HAMMERS))||!operations.keySet().equals(Set.of(Operation.values())))
+                throw new IllegalArgumentException("Invalid smithing settings");
+            fuels.forEach((id,heat)->{Ids.require(id);if(heat<1||heat>2500)throw new IllegalArgumentException("Invalid fuel heat");});
+            operations.forEach((op,b)->{if(op.station()==Station.ANVIL&&b.wear()<1||op.station()==Station.FORGE&&b.wear()!=0)throw new IllegalArgumentException("Invalid hammer wear");});
+        }
+        public static Settings parse(Reader source)throws IOException{
+            var in=new BufferedReader(source);var values=new HashMap<String,Integer>();var fuels=new HashMap<String,Integer>();
+            var hammers=new HashMap<String,Hammer>();var operations=new EnumMap<Operation,Balance>(Operation.class);
+            boolean version=false;int line=0;
+            for(String raw;(raw=in.readLine())!=null;){
+                line++;String clean=raw.split("#",2)[0].strip();if(clean.isEmpty())continue;
+                String[] f=clean.split("\\s+");
+                try {
+                    if(!version){if(!clean.equals("version 1"))throw new IllegalArgumentException();version=true;continue;}
+                    switch(f[0]){
+                        case "novice","band","unfamiliar","cooling","repair"->{if(f.length!=2||values.putIfAbsent(f[0],Integer.parseInt(f[1]))!=null)throw new IllegalArgumentException();}
+                        case "fuel"->{if(f.length!=3||fuels.putIfAbsent(f[1],Integer.parseInt(f[2]))!=null)throw new IllegalArgumentException();}
+                        case "hammer"->{if(f.length!=5||hammers.putIfAbsent(f[1],new Hammer(Integer.parseInt(f[2]),Integer.parseInt(f[3]),Integer.parseInt(f[4])))!=null)throw new IllegalArgumentException();}
+                        case "operation"->{if(f.length!=4||operations.putIfAbsent(Operation.valueOf(f[1]),new Balance(Integer.parseInt(f[2]),Integer.parseInt(f[3])))!=null)throw new IllegalArgumentException();}
+                        default->throw new IllegalArgumentException();
+                    }
+                }catch(IllegalArgumentException e){throw new IOException("Invalid smithing line "+line,e);}
+            }
+            if(!version||values.size()!=5)throw new IOException("Missing smithing settings");
+            try{return new Settings(values.get("novice"),values.get("band"),values.get("unfamiliar"),values.get("cooling"),values.get("repair"),fuels,hammers,operations);}
+            catch(IllegalArgumentException e){throw new IOException("Invalid smithing settings",e);}
+        }
+    }
+    public record Heat(int initial,long tick){
+        public Heat {if(initial<0||initial>2500||tick<0)throw new IllegalArgumentException();}
+        public int current(long now,Settings settings){
+            if(now<tick)return 0;
+            long seconds=(now-tick)/20;
+            return seconds>2500?0:(int)Math.max(0,initial-seconds*settings.cooling());
+        }
+    }
+    public static int workHeat(SmithingCatalog.Metal m){return 450+90*m.properties().heatResistance();}
+    public static int refineHeat(SmithingCatalog.Metal m){return 500+110*m.properties().heatResistance();}
+    public record Input(String item,int count,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,int damage,int maxDamage){
+        public Input {Ids.require(item);if(count<1||count>99||work< -1||work>UNIT||damage<0||maxDamage<0||damage>maxDamage)throw new IllegalArgumentException("Invalid stock");}
+    }
+    public record Handle(String species,int quality,int work,MaterialTraits traits){
+        public Handle {if(Woodworking.SPECIES.stream().noneMatch(s->s.id().equals(species))||quality< -1||quality>UNIT||work< -1||work>UNIT)throw new IllegalArgumentException("Invalid handle");}
+    }
+    public record Costs(int first,int second,int third,int fuel,int wear){
+        public int slot(int i){return switch(i){case 0->first;case 1->second;case 2->third;case 3->fuel;default->0;};}
+    }
+    public record ToolStats(int durability,int speed,int attack,int rate){}
+    public record Plan(Operation operation,String item,int count,Costs costs,MaterialQuality.Value grade,
+                       MaterialTraits traits,int work,Heat heat,Handle handle,ToolStats stats,int repairDamage){}
+    private static int clamp(int n,int low,int high){return Math.max(low,Math.min(high,n));}
+    private static int band(int n,Settings s){return clamp(n,0,UNIT)/s.band()*s.band();}
+    private static int quality(Input in,String material){return in.grade()!=null&&material.equals(in.grade().material())?in.grade().quality():-1;}
+    private static MaterialTraits traits(Input in,String material){return quality(in,material)>=0?in.traits():null;}
+    private static MaterialQuality.Value grade(String material,int value){return value<0?null:new MaterialQuality.Value(material,value);}
+    private static int work(Settings s,Operation op,int level,Hammer h,int prior){
+        level=clamp(level,1,100);
+        int c=s.novice()+(UNIT-s.novice())*(level-1)/99-s.operations().get(op).difficulty();
+        if(h!=null)c=Math.min(c,h.ceiling())-s.unfamiliar()*Math.max(0,h.familiar()-level)/h.familiar();
+        if(prior>=0)c=Math.min(c,prior);
+        return band(c,s);
+    }
+    public static ToolStats stats(SmithingCatalog.Metal metal,Form form,int quality,int workmanship,Handle handle){
+        if(!form.equipment())throw new IllegalArgumentException("Not equipment");
+        var p=metal.properties();
+        var wood=Woodworking.SPECIES.stream().filter(s->handle!=null&&s.id().equals(handle.species())).findFirst().orElse(Woodworking.SPECIES.getFirst());
+        int fit=7800+(handle==null?0:Math.max(0,handle.quality())/10+Math.max(0,handle.work())/10)+wood.flexibility()*20;
+        int finish=6000+Math.max(0,quality)*22/100+Math.max(0,workmanship)*18/100;
+        int life=(int)((long)(80+p.hardness()*45+p.toughness()*95-p.density()*4+wood.flexibility()*8)*finish*fit/100_000_000L);
+        int speed=(200+p.hardness()*55+p.toughness()*12-p.density()*10)*finish/UNIT;
+        int base=switch(form){case SWORD->380;case AXE->580;case PICKAXE->230;case SHOVEL->180;case HOE->100;default->throw new IllegalArgumentException();};
+        int attack=(base+p.hardness()*40+p.toughness()*12)*finish/UNIT;
+        int rate=clamp((form==Form.AXE?115:form==Form.SWORD?190:form==Form.HOE?240:145)-p.density()*5-wood.density()*2,65,250);
+        return new ToolStats(clamp(life,30,3000),clamp(speed,100,1600),clamp(attack,100,1800),rate);
+    }
+    /** Slots 0..2 metal/haft; slot 3 fuel; slot 4 hammer. Null represents empty. */
+    public static Optional<Plan> plan(Settings s,Operation op,List<Input> slots,int level,long now){
+        if(slots.size()!=5||level<0||now<0)return Optional.empty();
+        Input a=slots.get(0),b=slots.get(1),c=slots.get(2),fuel=slots.get(3),tool=slots.get(4);
+        if(a==null)return Optional.empty();
+        int fuelHeat=fuel==null?0:s.fuels().getOrDefault(fuel.item(),0),fuelCount=fuel==null?0:fuel.count();
+        if(op.station()==Station.FORGE){
+            if(tool!=null)return Optional.empty();
+            if(op==Operation.ALLOY)return alloy(s,slots,level,fuelHeat,fuelCount);
+            if(b!=null||c!=null)return Optional.empty();
+            if(op==Operation.REFINE){
+                var metal=RAW.get(a.item());
+                if(metal==null||fuelHeat<refineHeat(metal)||fuelCount<1)return Optional.empty();
+                String source=a.item().equals("minecraft:ancient_debris")?"rpg_core:ancient_alloy":metal.material();
+                int q=quality(a,source),w=work(s,op,level,null,a.work());
+                return Optional.of(new Plan(op,metal.id().equals("netherite")?"minecraft:netherite_scrap":metal.ingot(),1,
+                        new Costs(1,0,0,1,0),grade(metal.material(),q<0?-1:Math.min(q,w)),traits(a,source),w,null,null,null,-1));
+            }
+            var hot=PRODUCTS.get(a.item());
+            if(op==Operation.COOL){
+                if(hot==null||hot.form()!=Form.HOT||fuel!=null)return Optional.empty();
+                int n=Math.min(3,a.count());var m=hot.metal();
+                return Optional.of(new Plan(op,m.ingot(),n,new Costs(n,0,0,0,0),grade(m.material(),quality(a,m.material())),traits(a,m.material()),a.work(),null,null,null,-1));
+            }
+            // Scrap is an alloy ingredient, never directly convertible to netherite billets.
+            var metal=hot!=null&&hot.form()==Form.HOT?hot.metal():INGOTS.get(a.item());
+            int n=op==Operation.HEAT_ONE?1:op==Operation.HEAT_TWO?2:3;
+            if(metal==null||a.item().equals("minecraft:netherite_scrap")||a.count()<n||fuelCount<n||fuelHeat<workHeat(metal)+100)
+                return Optional.empty();
+            return Optional.of(new Plan(op,metal.product(Form.HOT),n,new Costs(n,0,0,n,0),grade(metal.material(),quality(a,metal.material())),
+                    traits(a,metal.material()),a.work(),new Heat(Math.min(fuelHeat,workHeat(metal)+400),now),null,null,-1));
+        }
+        if(c!=null||fuel!=null||tool==null)return Optional.empty();
+        Hammer h=s.hammers().get(tool.item());if(h==null||tool.maxDamage()<=0||tool.count()!=1)return Optional.empty();
+        int wear=s.operations().get(op).wear()+(level<h.familiar()?h.extraWear():0);
+        if(tool.maxDamage()-tool.damage()<wear)return Optional.empty();
+        Stock stock=PRODUCTS.get(a.item());if(stock==null)return Optional.empty();
+        var metal=stock.metal();int q=quality(a,metal.material()),w=work(s,op,level,h,a.work());var t=traits(a,metal.material());
+        if(op==Operation.REPAIR){
+            if(!stock.form().equipment()||a.count()!=1||a.damage()<=0||a.maxDamage()<=0||b==null||!b.item().equals(metal.ingot()))return Optional.empty();
+            int restored=Math.max(1,(int)((long)a.maxDamage()*s.repair()*(6000+clamp(level,1,100)*40)/100_000_000L));
+            // Original stack is cloned by the adapter: no material/quality/component changes.
+            return Optional.of(new Plan(op,a.item(),1,new Costs(1,1,0,0,wear),a.grade(),a.traits(),a.work(),null,null,null,Math.max(0,a.damage()-restored)));
+        }
+        if(op==Operation.ASSEMBLE){
+            Form form=stock.form().assembled();
+            if(form==null||b==null)return Optional.empty();
+            var wood=Woodworking.stock(b.item()).orElse(null);
+            if(wood==null||wood.form()!=Woodworking.Form.HAFT)return Optional.empty();
+            String timber=wood.species().material();var handle=new Handle(wood.species().id(),quality(b,timber),b.work(),traits(b,timber));
+            return Optional.of(new Plan(op,metal.product(form),1,new Costs(1,1,0,0,wear),grade(metal.material(),q),t,w,null,handle,stats(metal,form,q,w,handle),-1));
+        }
+        if(op.form()==null||b!=null||stock.form()!=Form.HOT||a.count()<op.input()||a.heat()==null||a.heat().current(now,s)<workHeat(metal))return Optional.empty();
+        return Optional.of(new Plan(op,metal.product(op.form()),op.count(),new Costs(op.input(),0,0,0,wear),grade(metal.material(),q),t,w,null,null,null,-1));
+    }
+    private static Optional<Plan> alloy(Settings s,List<Input> slots,int level,int heat,int fuel){
+        for(var recipe:SmithingCatalog.ALLOYS){
+            var left=new HashMap<>(recipe.ingredients());int[] used=new int[3],flags=new int[6];
+            int mass=0,sum=0,affinity=0,prior=-1,total=0,required=refineHeat(METALS.get(recipe.metal()));
+            boolean valid=true,graded=true,hasTraits=false;
+            for(int i=0;i<3;i++){
+                Input x=slots.get(i);if(x==null)continue;
+                Integer n=left.get(x.item());if(n==null||n==0){valid=false;break;}
+                int take=Math.min(n,x.count());left.put(x.item(),n-take);used[i]=take;total+=take;
+                var m=INGOTS.get(x.item());if(m==null)continue; // graphite is non-metal additive
+                required=Math.max(required,refineHeat(m));
+                mass+=take;int q=quality(x,m.material());
+                if(q<0)graded=false;else sum+=q*take;
+                var t=traits(x,m.material());
+                if(t!=null){hasTraits=true;affinity+=t.affinity()*take;for(int bit=0;bit<6;bit++)if((t.flags()&(1<<bit))!=0)flags[bit]+=take;}
+                if(x.work()>=0)prior=prior<0?x.work():Math.min(prior,x.work());
+            }
+            int cost=Math.max(1,(total+2)/3);if(!valid||mass==0||left.values().stream().anyMatch(n->n!=0)||heat<required||fuel<cost)continue;
+            var m=METALS.get(recipe.metal());int w=work(s,Operation.ALLOY,level,null,prior),bits=0;
+            for(int bit=0;bit<6;bit++)if(bit==1?flags[bit]>0:flags[bit]*2>=mass)bits|=1<<bit;
+            return Optional.of(new Plan(Operation.ALLOY,m.ingot(),recipe.count(),new Costs(used[0],used[1],used[2],cost,0),
+                    graded?grade(m.material(),band(Math.min(sum/mass,w),s)):null,
+                    graded&&hasTraits?new MaterialTraits(affinity/mass/1000*1000,bits):null,w,null,null,null,-1));
+        }
+        return Optional.empty();
+    }
+}

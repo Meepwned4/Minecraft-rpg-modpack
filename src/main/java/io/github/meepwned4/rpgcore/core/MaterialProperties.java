@@ -274,6 +274,7 @@ public final class MaterialProperties {
     public static Optional<Properties> forItem(String id) {
         return Optional.ofNullable(BY_ITEM.get(id)).map(BY_MATERIAL::get)
                 .or(() -> MagicTreeCatalog.forItem(id).map(MagicTreeCatalog.Tree::properties))
-                .or(() -> Woodworking.propertiesForItem(id));
+                .or(() -> Woodworking.propertiesForItem(id))
+                .or(() -> Smithing.propertiesForItem(id));
     }
 }
