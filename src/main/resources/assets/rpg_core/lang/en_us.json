@@ -18,5 +18,13 @@
   "track.rpg_core.endurance": "Endurance",
   "track.rpg_core.perception": "Perception",
   "track.rpg_core.intellect": "Intellect",
-  "track.rpg_core.willpower": "Willpower"
+  "track.rpg_core.willpower": "Willpower",
+  "item.rpg_core.sulfur_trace": "Sulfur Trace",
+  "item.rpg_core.pyrite_trace": "Pyrite Trace",
+  "item.rpg_core.nickel_trace": "Nickel Trace",
+  "item.rpg_core.zinc_trace": "Zinc Trace",
+  "item.rpg_core.silver_trace": "Silver Trace",
+  "item.rpg_core.tainted_residue_trace": "Tainted Residue",
+  "item.rpg_core.survey_lens": "Survey Lens",
+  "track.rpg_core.prospecting": "Prospecting"
 }

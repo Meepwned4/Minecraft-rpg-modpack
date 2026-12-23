@@ -14,6 +14,10 @@ public final class CoreTests {
     private static String geologyDefaults, environmentDefaults;
     private static GeologicalEnvironment environment;
     private static MaterialQuality quality;
+    private static SecondaryRecovery recovery;
+    private static MiningHazards hazards;
+    private static String hazardDefaults;
+    private static String recoveryDefaults;
     private static String qualityDefaults;
     private static String legacyDefaults, currentDefaults;
     private static final String SALVAGING = "rpg_core:salvaging";
@@ -36,6 +40,10 @@ public final class CoreTests {
         environment = GeologicalEnvironment.parse(new StringReader(environmentDefaults));
         qualityDefaults = Files.readString(defaultRules.resolveSibling("rpg_material_quality.rules"));
         quality = MaterialQuality.parse(new StringReader(qualityDefaults));
+        recoveryDefaults = Files.readString(defaultRules.resolveSibling("rpg_secondary_recovery.rules"));
+        recovery = SecondaryRecovery.parse(new StringReader(recoveryDefaults));
+        hazardDefaults = Files.readString(defaultRules.resolveSibling("rpg_mining_hazards.rules"));
+        hazards = MiningHazards.parse(new StringReader(hazardDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
@@ -118,7 +126,222 @@ public final class CoreTests {
         test("material quality configuration validation and disable switch", CoreTests::qualityRules);
         test("material quality deterministic across repeated geology queries", CoreTests::qualityDeterminism);
         test("canonical generator sample cache is bounded and isolated", CoreTests::qualityCache);
-        System.out.println("PASS: " + passed + "/81 RPG Core tests");
+        test("secondary recovery bounded by composition and style", CoreTests::secondaryRecovery);
+        test("secondary recovery skill, familiarity, stability and hidden practice", CoreTests::secondaryProgression);
+        test("secondary recovery eligible categories and invalid configuration", CoreTests::secondaryEligibility);
+        test("secondary recovery carries conserve mass and reject duplicate positions", CoreTests::secondaryReceipts);
+        test("field records save, reload, actor/dimension isolation and malformed data", CoreTests::fieldPersistence);
+        test("prospecting reveals bounded progressively detailed observations", CoreTests::prospectingReports);
+        test("prospecting journal records only novel or improved surveys", CoreTests::prospectingJournal);
+        test("prospecting migration preserves existing rules and linked XP", CoreTests::prospectingUpgrade);
+        test("initial mineral catalog and lens assets", () -> fieldAssets(defaultRules.getParent()));
+        test("hazards warn only above thresholds and cap exposure", CoreTests::hazardThresholds);
+        test("hazards are deterministic, mastery and Precise mitigate", CoreTests::hazardMitigation);
+        test("disabled and invalid hazard rules", CoreTests::hazardRules);
+        System.out.println("PASS: " + passed + "/93 RPG Core tests");
+    }
+
+    private static Geology.Profile traceDeposit(int stability) {
+        return new Geology.Profile(baseIron().key(), 0, 0, 0, 6000, stability, 1000,
+                Map.of("rpg_core:nickel", 600, "rpg_core:sulfur", 300, "rpg_core:mica", 200));
+    }
+    private static void secondaryRecovery() {
+        var novice = rules.track(MINING).progress(0);
+        var deposit = traceDeposit(10000);
+        equal(Map.of("rpg_core:nickel", 150, "rpg_core:sulfur", 75),
+                recovery.recover(deposit, novice, MiningTechniques.Mode.RAPID, 10000, 0));
+        equal(Map.of("rpg_core:nickel", 270, "rpg_core:sulfur", 135),
+                recovery.recover(deposit, novice, MiningTechniques.Mode.NORMAL, 10000, 0));
+        equal(Map.of("rpg_core:nickel", 390, "rpg_core:sulfur", 195),
+                recovery.recover(deposit, novice, MiningTechniques.Mode.PRECISE, 10000, 0));
+        var master = rules.track(MINING).progress(rules.track(MINING).capXp());
+        var fullyRecovered = recovery.recover(deposit, master, MiningTechniques.Mode.PRECISE, 10000, 10000);
+        equal(Map.of("rpg_core:nickel", 600, "rpg_core:sulfur", 300), fullyRecovered);
+        equal(Map.of(), recovery.recover(qualityDeposit(8000), novice, MiningTechniques.Mode.NORMAL, 10000, 0));
+        equal(Map.of(), recovery.recover(deposit, null, MiningTechniques.Mode.NORMAL, 10000, 0));
+    }
+    private static void secondaryProgression() {
+        var track = rules.track(MINING);
+        for (var mode : MiningTechniques.Mode.values()) {
+            int previous = 0;
+            for (int lv = 1; lv <= 100; lv++) {
+                var mining = track.progress(track.xpForLevel(lv));
+                int mass = recovery.recover(traceDeposit(8000), mining, mode, 10000, 10000).get("rpg_core:nickel");
+                equal(true, mass >= previous && mass <= 600);
+                previous = mass;
+                int unfamiliar = recovery.recover(traceDeposit(8000), mining, mode, 6000, 10000).get("rpg_core:nickel");
+                equal(true, unfamiliar <= mass);
+                int unstable = recovery.recover(traceDeposit(1000), mining, mode, 10000, 10000).get("rpg_core:nickel");
+                equal(true, unstable <= mass);
+            }
+        }
+        var novice = track.progress(0);
+        equal(true, recovery.recover(traceDeposit(10000), novice, MiningTechniques.Mode.PRECISE, 10000, 10000)
+                .get("rpg_core:nickel") > recovery.recover(traceDeposit(10000), novice, MiningTechniques.Mode.PRECISE, 10000, 0)
+                .get("rpg_core:nickel"));
+    }
+    private static void secondaryEligibility() throws Exception {
+        equal(true, SecondaryRecovery.eligible(true, true, MiningCategory.ORE));
+        equal(true, SecondaryRecovery.eligible(true, true, MiningCategory.RICH_ORE));
+        equal(false, SecondaryRecovery.eligible(true, true, MiningCategory.CRYSTAL));
+        equal(false, SecondaryRecovery.eligible(true, true, MiningCategory.SALVAGE_MASONRY));
+        equal(false, SecondaryRecovery.eligible(false, true, MiningCategory.ORE));
+        equal(false, SecondaryRecovery.eligible(true, false, MiningCategory.ORE));
+        expect(IOException.class, () -> SecondaryRecovery.parse(new StringReader(recoveryDefaults + "enabled false\n")));
+        expect(IOException.class, () -> SecondaryRecovery.parse(new StringReader("version 1\nenabled true\n")));
+        var disabled = SecondaryRecovery.parse(new StringReader(recoveryDefaults.replace("enabled true", "enabled false")));
+        equal(Map.of(), disabled.recover(traceDeposit(10000), rules.track(MINING).progress(0),
+                MiningTechniques.Mode.PRECISE, 10000, 10000));
+    }
+    private static void secondaryReceipts() throws Exception {
+        var records = new MiningFieldRecords();
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        String dimension = "minecraft:overworld", mineral = "rpg_core:nickel";
+        equal(Map.of(), records.claim(dimension, 1, a, Map.of(mineral, 200)));
+        equal(Map.of(), records.claim(dimension, 1, b, Map.of(mineral, 1000)));
+        equal(Map.of(mineral, 1), records.claim(dimension, 2, a, Map.of(mineral, 350)));
+        equal(Map.of(), records.claim(dimension, 2, a, Map.of(mineral, 1000)));
+        equal(Map.of(), records.claim(dimension, 3, b, Map.of(mineral, 450)));
+        equal(Map.of(mineral, 1), records.claim(dimension, 4, b, Map.of(mineral, 50)));
+        // Failed validation cannot consume the position.
+        expect(IllegalArgumentException.class, () -> records.claim(dimension, 5, a, Map.of(mineral, -1)));
+        equal(Map.of(mineral, 1), records.claim(dimension, 5, a, Map.of(mineral, 450)));
+        long earned = 0, emitted = 0;
+        for (int i = 10; i < 1000; i++) {
+            int amount = i % 300 + 1; earned += amount;
+            emitted += records.claim(dimension, i, a, Map.of("rpg_core:sulfur", amount)).getOrDefault("rpg_core:sulfur", 0);
+        }
+        equal(earned / SecondaryRecovery.TRACE_MASS, emitted);
+    }
+    private static void fieldPersistence() throws Exception {
+        var directory = Files.createTempDirectory("rpg-field-test");
+        try {
+            var path = directory.resolve("field.dat");
+            var records = MiningFieldRecords.load(path);
+            UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+            String dim = "minecraft:overworld", mineral = "rpg_core:silver";
+            var key = baseIron().key();
+            records.claim(dim, 42, a, Map.of(mineral, 450));
+            records.recordSurvey(a, key, 2);
+            records.save(path);
+            byte[] saved = Files.readAllBytes(path);
+            records = MiningFieldRecords.load(path);
+            records.save(path);
+            equal(true, Arrays.equals(saved, Files.readAllBytes(path)));
+            equal(Map.of(), records.claim(dim, 42, b, Map.of(mineral, 1000)));
+            equal(Map.of(mineral, 1), records.claim("minecraft:the_nether", 42, a, Map.of(mineral, 50)));
+            equal(2, records.surveyedTier(a, key));
+            equal(0, records.surveyedTier(b, key));
+            equal(false, records.recordSurvey(a, key, 2));
+            Files.writeString(path, "version 1\nclaim minecraft:overworld 2\nclaim minecraft:overworld 2\n");
+            expect(IOException.class, () -> MiningFieldRecords.load(path));
+            Files.writeString(path, "version 1\ncarry " + a + " " + mineral + " 500\n");
+            expect(IOException.class, () -> MiningFieldRecords.load(path));
+        } finally { try (var files = Files.list(directory)) { for (var path : files.toList()) Files.deleteIfExists(path); } Files.delete(directory); }
+    }
+    private static void prospectingReports() {
+        var assessment = environment.assess(geology, 8675309L, traceDeposit(5200), STONE_SAMPLE);
+        var track = rules.track(Prospecting.TRACK);
+        equal(1, Prospecting.tier(track.progress(0)));
+        equal(4, Prospecting.tier(track.progress(track.capXp())));
+        int prior = 10001;
+        for (int tier = 1; tier <= 4; tier++) {
+            var report = Prospecting.survey(assessment, tier);
+            equal(true, report.purity().lower() <= assessment.deposit().purity()
+                    && report.purity().upper() >= assessment.deposit().purity());
+            int width = report.purity().upper() - report.purity().lower();
+            equal(true, width <= prior); prior = width;
+            equal(tier >= 2, !report.secondaries().isEmpty());
+            equal(tier >= 3, report.secondaries().values().stream().anyMatch(Optional::isPresent));
+            equal(tier >= 3, report.environment().containsKey("Ley strength"));
+        }
+    }
+    private static void prospectingJournal() {
+        var records = new MiningFieldRecords();
+        var a = UUID.randomUUID(); var b = UUID.randomUUID(); var key = baseIron().key();
+        equal(true, records.recordSurvey(a, key, 1));
+        equal(false, records.recordSurvey(a, key, 1));
+        equal(true, records.recordSurvey(a, key, 2));
+        equal(false, records.recordSurvey(a, key, 1));
+        equal(true, records.recordSurvey(b, key, 1));
+        equal(true, records.recordSurvey(a, new Geology.DepositKey("minecraft:the_nether", key.material(),
+                key.cellX(), key.cellY(), key.cellZ()), 1));
+        equal(2, records.surveyedTier(a, key));
+    }
+    private static void prospectingUpgrade() throws Exception {
+        var dir = Files.createTempDirectory("prospecting-upgrade");
+        try {
+            var config = dir.resolve("progression.rules");
+            String old = currentDefaults.substring(0, currentDefaults.indexOf("# Phase 2.5 prospecting"));
+            Files.writeString(config, old);
+            equal(true, RulesFileUpgrade.enableProspecting(config, currentDefaults));
+            equal(old, Files.readString(dir.resolve("progression.rules.pre-prospecting.bak")));
+            var updated = Rules.parse(new StringReader(Files.readString(config)));
+            equal(Map.of(Prospecting.TRACK, 16L, "rpg_core:perception", 3L, "rpg_core:intellect", 2L),
+                    updated.awardsFor(Prospecting.ACTION));
+            var store = new ProgressionStore();
+            var a = UUID.randomUUID(); var b = UUID.randomUUID();
+            equal(store.award(a, updated, Prospecting.ACTION), store.award(b, updated, Prospecting.ACTION));
+            equal(16L, store.totalXp(a, Prospecting.TRACK));
+            equal(false, RulesFileUpgrade.enableProspecting(config, currentDefaults));
+            Files.writeString(config, Files.readString(config).replaceFirst("(?m)^action rpg_core:survey_deposit.*\n", ""));
+            equal(false, RulesFileUpgrade.enableProspecting(config, currentDefaults));
+        } finally { try (var files = Files.list(dir)) { for (var path : files.toList()) Files.deleteIfExists(path); } Files.delete(dir); }
+    }
+    private static void fieldAssets(Path resources) throws Exception {
+        var models = resources.resolve("assets/rpg_core/models/item");
+        var lang = Files.readString(resources.resolve("assets/rpg_core/lang/en_us.json"));
+        for (String material : SecondaryRecovery.MATERIALS) {
+            String id = material.substring(material.indexOf(':') + 1) + "_trace";
+            equal(true, Files.isRegularFile(models.resolve(id + ".json")));
+            equal(true, lang.contains("item.rpg_core." + id));
+        }
+        equal(true, Files.isRegularFile(models.resolve("survey_lens.json")));
+        equal(true, Files.isRegularFile(resources.resolve("data/rpg_core/recipe/survey_lens.json")));
+        equal(true, Files.isRegularFile(resources.resolve("data/rpg_core/recipe/pyrite_trace_recovery.json")));
+    }
+
+    private static GeologicalEnvironment.Assessment hazardFixture(int stability, int heat, int corruption) {
+        return new GeologicalEnvironment.Assessment(traceDeposit(stability),
+                new GeologicalEnvironment.Conditions("rpg_core:stone", "minecraft:stone", "minecraft:plains",
+                        heat, 5000, 0, corruption, false));
+    }
+    private static void hazardThresholds() {
+        var novice = rules.track(MINING).progress(0);
+        var safe = hazardFixture(2500, 8000, 8000);
+        equal(Set.of(), hazards.warnings(safe));
+        equal(Optional.empty(), hazards.exposure(safe, novice, MiningTechniques.Mode.NORMAL, 0));
+        var dangerous = hazardFixture(0, 10000, 10000);
+        equal(Set.of(MiningHazards.Type.DUST, MiningHazards.Type.HEAT, MiningHazards.Type.CORRUPTION), hazards.warnings(dangerous));
+        equal(new MiningHazards.Exposure(MiningHazards.Type.DUST, 100),
+                hazards.exposure(dangerous, novice, MiningTechniques.Mode.NORMAL, 0).orElseThrow());
+        equal(MiningHazards.Type.HEAT, hazards.exposure(hazardFixture(5000, 10000, 0),
+                novice, MiningTechniques.Mode.NORMAL, 0).orElseThrow().type());
+        equal(MiningHazards.Type.CORRUPTION, hazards.exposure(hazardFixture(5000, 0, 10000),
+                novice, MiningTechniques.Mode.NORMAL, 0).orElseThrow().type());
+    }
+    private static void hazardMitigation() {
+        var track = rules.track(MINING);
+        var deposit = hazardFixture(500, 9000, 9000);
+        int previous = 101;
+        for (int level = 1; level <= 100; level++) {
+            var p = track.progress(track.xpForLevel(level));
+            var ordinary = hazards.exposure(deposit, p, MiningTechniques.Mode.NORMAL, 0);
+            int duration = ordinary.map(MiningHazards.Exposure::ticks).orElse(0);
+            equal(true, duration <= previous); previous = duration;
+            equal(ordinary, hazards.exposure(deposit, p, MiningTechniques.Mode.NORMAL, 0));
+            equal(true, hazards.exposure(deposit, p, MiningTechniques.Mode.PRECISE, 10000)
+                    .map(MiningHazards.Exposure::ticks).orElse(0) <= duration);
+        }
+        equal(0, previous);
+    }
+    private static void hazardRules() throws Exception {
+        var disabled = MiningHazards.parse(new StringReader(hazardDefaults.replace("enabled true", "enabled false")));
+        var a = hazardFixture(0, 10000, 10000);
+        equal(Set.of(), disabled.warnings(a));
+        equal(Optional.empty(), disabled.exposure(a, rules.track(MINING).progress(0), MiningTechniques.Mode.NORMAL, 0));
+        expect(IOException.class, () -> MiningHazards.parse(new StringReader(hazardDefaults.replace("max_ticks 100", "max_ticks 201"))));
+        expect(IOException.class, () -> MiningHazards.parse(new StringReader(hazardDefaults + "enabled false\n")));
     }
 
     private static void curve() {
@@ -133,7 +356,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(14, rules.tracks().size());
+        equal(15, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -327,8 +550,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(12, initial.entries().size());
-        equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(13, initial.entries().size());
+        equal(7L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1411,7 +1634,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(12, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(13, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));

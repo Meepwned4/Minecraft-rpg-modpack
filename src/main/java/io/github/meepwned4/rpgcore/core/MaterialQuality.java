@@ -70,7 +70,11 @@ public final class MaterialQuality {
     public Set<String> mappedItems() { return allDrops; }
     public boolean canGradeItem(String item) { return enabled && allDrops.contains(item); }
     public boolean matches(String material, String item) {
-        return enabled && drops.getOrDefault(material, Set.of()).contains(item);
+        return enabled && recognizes(material, item);
+    }
+    /** Mapping is also used independently of the grading enable flag. */
+    public boolean recognizes(String material, String item) {
+        return drops.getOrDefault(material, Set.of()).contains(item);
     }
 
     public static MaterialQuality parse(Reader input) throws IOException {

@@ -19,9 +19,11 @@ Phase 2.4.3 adds configurable, deterministic extra wear on confirmed natural-blo
 Phase 2.4.4 adds selectable extraction techniques; Phase 2.4.4a makes technique familiarity hidden and continuous instead of a separate skill.
 Phase 2.4.5 adds deterministic, server-side geological deposit profiles. Phase 2.4.5a adds geological and magical environmental effects.
 Phase 2.4.6 adds retained material quality on recovered primary resources and a material-quality tooltip.
-The standalone engine suite passes 81/81. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.4.7 adds real secondary trace recovery with persistent claims and fractional carry.
+Phase 2.4.8 adds bounded environmental extraction hazards. Phase 2.5 adds playable Prospecting with a Survey Lens and a persistent observation journal.
+The standalone engine suite passes 93/93. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The new geology adapter and debug inspection still need real Minecraft verification.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. Geology, material quality, recovery, hazards and Prospecting await a single combined Minecraft acceptance pass.
 
 ## Approved design baseline (v0.1)
 
@@ -60,9 +62,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes six example skills and six attributes. Extraction styles are choices, not additional skills. Mining and
-Salvaging have actual harvest adapters; the remaining registered skills are
-placeholders. The 31-skill list is a design target, not a promise that each
+The current alpha exposes seven skills and six attributes. Extraction styles are choices, not additional skills. Mining and
+Salvaging have actual harvest adapters; Prospecting has a visible-deposit survey adapter. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -1256,9 +1257,141 @@ regarded as zero quality or retroactively graded.
    NeoForge build remains unverified because Gradle's distribution
    download is blocked in the agent environment.
 
-**Next:** secondary-material recovery based on deposit composition and
-extraction method. Magical affinity transfer, deposit-specific hazards,
-refining/crafting quality transfer, and Prospecting remain separate phases.
+### Phase 2.4.7 — Secondary mineral recovery
+
+Eligible normal/rich/self-drop ore harvests can now produce **Sulfur Trace,
+Pyrite Trace, Nickel Trace, Zinc Trace, Silver Trace and Tainted Residue**.
+These are registered stackable items with distinct IDs and temporary
+vanilla texture references, not new ore generation. Their geology
+descriptors were already present. Unregistered companion minerals remain
+descriptive until a later material-content phase.
+
+Recovery is computed once from the pre-award Mining level, chosen technique,
+hidden familiarity, base tool proficiency and deposit stability. Default
+retention (before familiarity and stability penalties):
+
+| Style | Novice | Master | Max hidden bonus |
+|---|---:|---:|---:|
+| Rapid | 25% | 60% | +5 points |
+| Normal | 45% | 80% | 0 |
+| Precise | 65% | 95% | +5 points |
+
+A 6% nickel deposit at novice Normal with familiar tools and full stability
+earns 270 mass points from one harvest. One trace is 500 points (5% of one
+conservative deposit unit). Two such valid harvests yield one trace and carry
+40 points. Each material is floored independently; insufficient fractions remain
+with the actor across legitimate harvests, save/reload, and dimensions.
+Fortune and raw-block compression never multiply the secondary budget:
+even rich ore supplies one unit. Vanilla counts, grade, XP and wear are
+unchanged. Only deposits producing a mapped primary item can recover traces.
+
+A dimension+position receipt is persisted even for a sub-trace recovery
+credit; a duplicate or re-placed block cannot pay the same position again.
+Survival-placed and piston-tracked blocks, fake/creative actors, cancelled
+or failed harvests, wrong tools, ordinary Silk Touch ore, salvage, and
+renewable crystal clusters are excluded. Creative setup still works for
+new positions, but not to reset a receipt. Records are world-local and
+server-authoritative; each actor has independent fractional carry.
+Pre-mod/external placements remain an inherited provenance limitation.
+The sparse ledger limits receipt, carry and survey collections to 2 million
+entries each and fails closed for new entries at capacity. The world and RPG
+files are not a single transaction; abrupt crash/rollback reconciliation
+is not yet guaranteed.
+
+Pyrite has an initial conservative sorting recipe: eight traces around an
+empty crafting-table center produce one ungraded vanilla iron nugget.
+Other traces are held as future reagent stock: sulfur for Alchemy, nickel
+and zinc for alloying, silver for metallurgy and anti-corruption work,
+tainted residue for magical research. Do not assign speculative crafting XP
+or convert the remaining reagents before the processing phase.
+
+World config: `rpg_core/secondary-recovery.rules` (enabled, relative
+unfamiliarity/instability penalties, three style curves). Fixed trace
+unit mass is part of the save format. `rpg_core/mining-field.dat` persists
+receipts and carries using atomic file replacement; configuration is not
+overwritten on restart.
+
+### Phase 2.4.8 — Environmental extraction hazards
+
+An accepted geological ore harvest may expose the miner to the single
+strongest remaining environmental hazard. Defaults: dust when stability
+is below 25%, geothermal heat above 80%, corrupted mineral exposure above
+80%. Effects are temporary level-I Mining Fatigue, Slowness or Weakness,
+respectively, at most five seconds per harvest. No random rolls, direct
+damage, fire, block destruction or collapse. Ordinary stone, salvage,
+renewable crystals, and invalid harvests do not trigger the effects.
+Mining mastery and Precise extraction reduce duration; Precise hidden
+familiarity mitigates further. Prospecting shows the underlying warning
+before committing to a break. Actual hazard frequency and duration need
+play-balancing.
+
+World config: `rpg_core/mining-hazards.rules` controls enablement, thresholds,
+maximum duration (1–200 ticks) and mitigation. The initial design omits
+support beams, wards and protective gear integration until relevant systems
+exist.
+
+### Phase 2.5 — Prospecting: exposed-deposit survey
+
+Craft a **Survey Lens** with one vanilla spyglass and one copper ingot
+(shapeless). Hold it in the main hand and right-click an exposed deposit
+within five blocks, or use the normal-player `/prospect` command while
+aiming at the deposit with the lens. The server raycasts the first visible
+block itself, requires a real non-Creative/non-Spectator player, and checks
+existing provenance and loaded deposit eligibility. No arbitrary target
+coordinates, chunk scans, ore radar, or operator permission requirement.
+
+Prospecting is a new visible practice-based skill (K screen). A first
+survey of a pocket/family earns 16 Prospecting, 3 Perception and 2 Intellect
+XP by default. At a genuinely higher survey tier, the same pocket can
+earn one improved-observation award. Repeated scanning at the same or
+lower tier earns no XP, including after reload. The journal is per actor
+and stable deposit key, not per block or tool. Existing worlds receive a
+backed-up additive rule migration; custom compatible definitions are kept,
+and an explicit migration marker preserves deliberate disablement.
+
+| Default level | Survey detail |
+|---:|---|
+| 1 | 25-point purity, stability, affinity, heat and corruption bands; hazard warnings |
+| 26 | 15-point bands, secondary identities |
+| 51 | 10-point bands, secondary quantity estimates, pressure and ley indications |
+| 76 | 5-point bands, narrower secondary estimates |
+
+Tier thresholds scale with a custom skill cap. Reports are bounded
+observations, not perfect values; the operator-only `/rpgdeposit` diagnostic
+remains unchanged. No map, remote detection, sample-assay station or knowledge
+sharing yet. The same immutable survey, recovery and receipt policies use
+UUIDs and shared advancement rules; an actual NPC adapter remains future work.
+
+#### Combined mining acceptance (deferred until the larger slice is ready)
+
+1. Build and start a **backed-up** test world. Confirm geology, material
+   quality, secondary recovery and hazard startup lines. Verify the new
+   Prospecting track appears without resetting existing XP.
+2. Survey and mine same-pocket natural or Creative-test ores in Survival.
+   Check stable estimates, hidden mode practice, primary grading, stacking,
+   vanilla counts/XP, and actual trace accumulation. Normal versus Precise
+   should improve retained material and secondary yield over several ores.
+3. Verify Fortune affects only vanilla counts, and wrong tools, Silk Touch,
+   survival re-placement, piston movement and renewable clusters cannot
+   mint traces. Reusing a Creative-set position must not reset a secondary
+   claim. Extract eight pyrite traces and confirm the conservative recipe.
+4. Craft the lens; confirm right-click and `/prospect` work without operator
+   privileges, no held lens/invalid blocks/occluded deposits give no report
+   or XP, and repeated surveys of one pocket do not grant XP. Survey a new
+   pocket and confirm the linked gains and HUD.
+5. Inspect dangerous pockets and compare normal versus Precise extraction;
+   verify the warnings and temporary effects, not direct damage or collapse.
+6. Save/reload with partial carries and prior surveys; confirm quality,
+   XP, recovery accounting and discovery deduplication persist. Repeat
+   with grading disabled independently, and recovery/hazards disabled.
+7. Run standalone tests (93/93 passed in the agent environment). NeoForge
+   compile, runtime event ordering, recipes, textures, persistence and
+   multiplayer synchronization remain pending on a machine with Gradle
+   dependencies. Do not label these features fully runtime-verified yet.
+
+**Next:** one combined Mining/Salvaging/Prospecting runtime pass and real
+progression balancing, then Woodcutting. Magical affinity transfer,
+advanced refining and other professions are separate milestones.
 
 ## Build and test
 
@@ -1367,7 +1500,10 @@ worlds or ledgers.
 | Phase 2.4.4 / 2.4.4a extraction styles | 57/57 standalone tests passed; continuous hidden familiarity, linked atomic awards, hidden snapshots and notices, actor parity, receipt selection, disabled modes, migration and persistence. User confirmed extraction styles in-game; individual acceptance cases not separately reported. |
 | Phase 2.4.5 geology | 65/65 standalone tests passed; deterministic seed fixture, 25 mapped blocks, family and dimension identity, bounded composition, stable pocket queries, configuration/eligibility/depth and immutability. |
 | Phase 2.4.5a environmental geology | 73/73 standalone tests passed; canonical anchor, host/biome influence, deep compression, thermal enrichment, corrupted composition, seeded coherent fields, stable golden fixture, config validation, disabled overlay and bounds. Gradle wrapper download blocked; real client build, generator sampling and command verification pending. |
-| Phase 2.4.6 material quality | 81/81 standalone tests passed; exact retention, mastery, hidden practice, quality bands, eligible receipts, item mappings, parity, configuration, deterministic geology and bounded sample cache. Gradle distribution download blocked; full NeoForge build, runtime drop annotation, tooltips, stack merging and item persistence pending. |
+| Phase 2.4.6 material quality | Historical 81/81 standalone tests passed; exact retention, mastery, hidden practice, quality bands, eligible receipts, item mappings, parity, configuration, deterministic geology and bounded sample cache. Gradle distribution download blocked; full NeoForge build, runtime drop annotation, tooltips, stack merging and item persistence pending. |
+| Phase 2.4.7 secondaries | Pure recovery, receipt conservation, persisted carry and initial item/recipe resources; runtime drops and inventory pending. |
+| Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
+| Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1378,7 +1514,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting implemented and 93/93 core tests passing; combined runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; complete mining and Salvaging acceptance tests before woodcutting, smithing, blades, and farming. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

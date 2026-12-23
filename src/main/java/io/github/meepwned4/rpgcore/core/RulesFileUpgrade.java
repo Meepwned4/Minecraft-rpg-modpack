@@ -169,6 +169,34 @@ public final class RulesFileUpgrade {
         return true;
     }
 
+    /** Add Prospecting without overwriting world-specific tracks or award rules. */
+    public static boolean enableProspecting(Path config, String defaults) throws IOException {
+        String marker = "# Phase 2.5 prospecting; retain marker to intentionally disable the track/action.";
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(marker))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Rules stock = Rules.parse(new StringReader(defaults));
+        Track track = old.tracks().get(Prospecting.TRACK);
+        if (track != null && track.kind() != Track.Kind.SKILL) return false;
+        var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        if (track == null) {
+            String definition = defaults.lines().map(RulesFileUpgrade::directive)
+                    .filter(l -> l.startsWith("track skill " + Prospecting.TRACK + " ")).findFirst().orElseThrow();
+            updated.append(definition).append("\n");
+        }
+        if (!old.hasAction(Prospecting.ACTION)) {
+            updated.append("action ").append(Prospecting.ACTION);
+            for (var e : new TreeMap<>(stock.awardsFor(Prospecting.ACTION)).entrySet())
+                if (e.getKey().equals(Prospecting.TRACK) || old.tracks().containsKey(e.getKey()))
+                    updated.append(" ").append(e.getKey()).append("=").append(e.getValue());
+            updated.append("\n");
+        }
+        try { Rules.parse(new StringReader(updated.toString())); }
+        catch (IOException incompatible) { return false; }
+        replaceWithBackup(config, updated.toString(), ".pre-prospecting.bak");
+        return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }

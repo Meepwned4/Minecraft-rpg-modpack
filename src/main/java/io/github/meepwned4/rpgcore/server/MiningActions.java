@@ -7,6 +7,13 @@ import io.github.meepwned4.rpgcore.core.MiningWear;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.core.MaterialQuality;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
+import io.github.meepwned4.rpgcore.item.FieldItems;
+import io.github.meepwned4.rpgcore.core.SecondaryRecovery;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
@@ -63,6 +70,7 @@ final class MiningActions {
     void register() {
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onBreakSpeed);
         NeoForge.EVENT_BUS.addListener(this::onLogin);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onSurvey);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onBreakAttempt);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onDrops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, this::onPlace);
@@ -196,21 +204,99 @@ final class MiningActions {
         // modded event paths may emit drops earlier, so leave those untouched.
         if (!MaterialQuality.eligibleReceipt(accepted, level.hasChunkAt(event.getPos())
                 && !isTrainingBlock(level.getBlockState(event.getPos())), category)) return;
-        if (event.getDrops().stream().noneMatch(drop -> !drop.getItem().isEmpty()
-                && !MaterialQualityItems.hasRecord(drop.getItem())
-                && RpgCoreApi.canGradeMaterial(level.getServer(),
-                        BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString()))) return;
         String toolId = BuiltInRegistries.ITEM.getKey(event.getTool().getItem()).toString();
-        RpgCoreApi.recoveredMaterialQuality(level, event.getPos(), event.getState(), actor.getUUID(), toolId, technique)
-                .ifPresent(quality -> {
-                    for (var drop : event.getDrops()) {
-                        var stack = drop.getItem();
-                        if (stack.isEmpty() || !RpgCoreApi.matchesMaterialDrop(level.getServer(), quality,
-                                BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) continue;
-                        var copy = stack.copy();
-                        if (MaterialQualityItems.writeIfAbsent(copy, quality)) drop.setItem(copy);
-                    }
-                });
+        var originalDropIds = event.getDrops().stream().filter(drop -> !drop.getItem().isEmpty())
+                .map(drop -> BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if (originalDropIds.stream().anyMatch(id -> RpgCoreApi.canGradeMaterial(level.getServer(), id))) {
+            RpgCoreApi.recoveredMaterialQuality(level, event.getPos(), event.getState(), actor.getUUID(), toolId, technique)
+                    .ifPresent(quality -> {
+                        for (var drop : event.getDrops()) {
+                            var stack = drop.getItem();
+                            if (stack.isEmpty() || !RpgCoreApi.matchesMaterialDrop(level.getServer(), quality,
+                                    BuiltInRegistries.ITEM.getKey(stack.getItem()).toString())) continue;
+                            var copy = stack.copy();
+                            if (MaterialQualityItems.writeIfAbsent(copy, quality)) drop.setItem(copy);
+                        }
+                    });
+        }
+        // Trace drops are appended only after grading original loot; counts never affect XP or grade.
+        if (SecondaryRecovery.eligible(accepted, true, category)) {
+            var recovered = RpgCoreApi.recoverSecondaries(level, event.getPos(), event.getState(),
+                    actor.getUUID(), toolId, technique, originalDropIds);
+            recovered.forEach((material, count) -> {
+                BlockPos pos = event.getPos();
+                var item = new ItemEntity(level, pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5,
+                        new ItemStack(FieldItems.trace(material), count));
+                item.setDefaultPickUpDelay();
+                event.getDrops().add(item);
+            });
+            RpgCoreApi.miningExposure(level, event.getPos(), event.getState(), actor.getUUID(), toolId,
+                    technique, originalDropIds).ifPresent(exposure -> {
+                var effect = switch (exposure.type()) {
+                    case DUST -> MobEffects.DIG_SLOWDOWN;
+                    case HEAT -> MobEffects.MOVEMENT_SLOWDOWN;
+                    case CORRUPTION -> MobEffects.WEAKNESS;
+                };
+                actor.addEffect(new MobEffectInstance(effect, exposure.ticks(), 0));
+                actor.displayClientMessage(Component.literal(switch (exposure.type()) {
+                    case DUST -> "Unstable ore: mineral dust";
+                    case HEAT -> "Geothermal exposure";
+                    case CORRUPTION -> "Corrupted mineral exposure";
+                }), true);
+            });
+        }
+    }
+
+    private void onSurvey(PlayerInteractEvent.RightClickBlock event) {
+        if (event.isCanceled() || event.getHand() != InteractionHand.MAIN_HAND
+                || !(event.getEntity() instanceof ServerPlayer actor) || actor instanceof FakePlayer
+                || !actor.getMainHandItem().is(FieldItems.SURVEY_LENS.get())) return;
+        // Recompute the real first visible block; never trust arbitrary client coordinates.
+        var hit = surveyTarget(actor);
+        if (hit == null || !hit.equals(event.getPos())) return;
+        survey(actor, hit);
+    }
+
+    private static BlockPos surveyTarget(ServerPlayer actor) {
+        var eye = actor.getEyePosition();
+        var hit = actor.serverLevel().clip(new ClipContext(eye, eye.add(actor.getLookAngle().scale(5.0)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, actor));
+        return hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
+    }
+
+    private static int survey(ServerPlayer actor, BlockPos pos) {
+        if (actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()
+                || !actor.getMainHandItem().is(FieldItems.SURVEY_LENS.get())
+                || !RpgCoreApi.isReady(actor.serverLevel().getServer())) return 0;
+        if (pos == null) {
+            actor.sendSystemMessage(Component.literal("Aim the Survey Lens at a visible deposit within five blocks."));
+            return 0;
+        }
+        var result = RpgCoreApi.surveyVisibleDeposit(actor.serverLevel(), pos, actor.getUUID());
+        if (result.isEmpty()) {
+            actor.sendSystemMessage(Component.literal("No eligible deposit to survey."));
+            return 0;
+        }
+        var observation = result.get();
+        var report = observation.report();
+        actor.sendSystemMessage(Component.literal("Survey: " + report.material().replace("rpg_core:", "")
+                + " | Purity " + report.purity().label() + " | Stability " + report.stability().label()
+                + " | Affinity " + report.affinity().label()));
+        if (!report.secondaries().isEmpty()) {
+            String minerals = String.join(", ", report.secondaries().entrySet().stream()
+                    .map(e -> e.getKey().replace("rpg_core:", "") + e.getValue().map(v -> " " + v.label()).orElse(""))
+                    .toList());
+            actor.sendSystemMessage(Component.literal("Detected traces: " + minerals));
+        }
+        actor.sendSystemMessage(Component.literal(String.join(" | ", report.environment().entrySet().stream()
+                .map(e -> e.getKey() + " " + e.getValue().label()).toList())));
+        if (!observation.warnings().isEmpty())
+            actor.sendSystemMessage(Component.literal("Potential extraction hazards: " + String.join(", ",
+                    observation.warnings().stream().sorted().map(Enum::name).map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList())));
+        actor.sendSystemMessage(Component.literal(observation.newObservation()
+                ? "New observation recorded." : "Already surveyed at this detail."));
+        return 1;
     }
 
     static MiningCategory categoryOf(BlockState state) {
@@ -343,6 +429,14 @@ final class MiningActions {
     }
 
     private void onCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("prospect").executes(context -> {
+            var player = context.getSource().getPlayerOrException();
+            if (!player.getMainHandItem().is(FieldItems.SURVEY_LENS.get())) {
+                player.sendSystemMessage(Component.literal("Hold a Survey Lens to prospect."));
+                return 0;
+            }
+            return survey(player, surveyTarget(player));
+        }));
         // Raw geology is an operator diagnostic, not a Prospecting ability or XP endpoint.
         event.getDispatcher().register(Commands.literal("rpgdeposit")
                 .requires(source -> source.hasPermission(2))

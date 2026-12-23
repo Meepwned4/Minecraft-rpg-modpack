@@ -135,6 +135,60 @@ public final class RpgCoreApi {
                 .map(MaterialQuality.Result::value);
     }
 
+    /** Completed, deduplicated server harvest. One conservative deposit unit regardless of Fortune. */
+    static Map<String, Integer> recoverSecondaries(ServerLevel level, BlockPos pos, BlockState original,
+            UUID actor, String toolId, MiningTechniques.Mode technique, Set<String> originalDrops) {
+        Session s = session(level.getServer());
+        var progress = miningProgress(s, actor);
+        if (!s.recovery().enabled() || progress == null || !level.hasChunkAt(pos)
+                || level.getBlockState(pos).getBlock() == original.getBlock()) return Map.of();
+        var assessment = assessmentForState(s, level, pos, original).orElse(null);
+        if (assessment == null || originalDrops.stream().noneMatch(id ->
+                s.quality().recognizes(assessment.deposit().key().material(), id))) return Map.of();
+        var used = s.miningProficiency().configures(toolId)
+                ? s.techniques().active(s.rules(), technique) : MiningTechniques.Mode.NORMAL;
+        var mass = s.recovery().recover(assessment.deposit(), progress, used,
+                s.miningProficiency().speedBasisPoints(progress, toolId),
+                s.techniques().familiarityBasisPoints(s.store(), s.rules(), actor, used));
+        return s.fieldRecords().claim(level.dimension().location().toString(), pos.asLong(), actor, mass);
+    }
+
+    public record SurveyResult(Prospecting.Report report, boolean newObservation, Set<MiningHazards.Type> warnings) {}
+
+    /** Only an accepted, immediately removed geological harvest can cause exposure. */
+    static Optional<MiningHazards.Exposure> miningExposure(ServerLevel level, BlockPos pos, BlockState original,
+            UUID actor, String toolId, MiningTechniques.Mode technique, Set<String> originalDrops) {
+        Session s = session(level.getServer());
+        if (!s.hazards().enabled() || !level.hasChunkAt(pos)
+                || level.getBlockState(pos).getBlock() == original.getBlock()) return Optional.empty();
+        var assessment = assessmentForState(s, level, pos, original).orElse(null);
+        if (assessment == null || originalDrops.stream().noneMatch(id ->
+                s.quality().recognizes(assessment.deposit().key().material(), id))) return Optional.empty();
+        var used = s.miningProficiency().configures(toolId)
+                ? s.techniques().active(s.rules(), technique) : MiningTechniques.Mode.NORMAL;
+        return s.hazards().exposure(assessment, miningProgress(s, actor), used,
+                s.techniques().familiarityBasisPoints(s.store(), s.rules(), actor, used));
+    }
+
+    /** Trusted adapter must establish the actor's physical access, line of sight and lens. */
+    static Optional<SurveyResult> surveyVisibleDeposit(ServerLevel level, BlockPos pos, UUID actor) {
+        Session s = session(level.getServer());
+        Track track = s.rules().tracks().get(Prospecting.TRACK);
+        if (track == null || track.kind() != Track.Kind.SKILL || !s.rules().hasAction(Prospecting.ACTION))
+            return Optional.empty();
+        // Never treat an unrelated custom award as a Prospecting action.
+        if (!s.rules().awardsFor(Prospecting.ACTION).containsKey(Prospecting.TRACK)) return Optional.empty();
+        var assessment = depositAssessment(level, pos).orElse(null);
+        if (assessment == null) return Optional.empty();
+        int tier = Prospecting.tier(s.store().progress(actor, s.rules(), Prospecting.TRACK));
+        var report = Prospecting.survey(assessment, tier);
+        boolean changed = s.fieldRecords().recordSurvey(actor, assessment.deposit().key(), tier);
+        if (changed) awardCompletedAction(level.getServer(), actor, Prospecting.ACTION);
+        var warnings = SecondaryRecovery.eligible(true, true, MiningActions.categoryOf(level.getBlockState(pos)))
+                ? s.hazards().warnings(assessment) : Set.<MiningHazards.Type>of();
+        return Optional.of(new SurveyResult(report, changed, warnings));
+    }
+
     private static GeologicalEnvironment.Sample sampleGeneratedEnvironment(ServerLevel level, Geology.Anchor anchor) {
         // A pocket can extend past the build height/world border. Clamp the fixed
         // anchor independently of the queried block, to retain one profile per pocket.
@@ -207,6 +261,9 @@ public final class RpgCoreApi {
         Path environmentConfig = directory.resolve("geology-environment.rules");
         Path qualityConfig = directory.resolve("material-quality.rules");
         Path techniqueData = directory.resolve("mining-techniques.dat");
+        Path recoveryConfig = directory.resolve("secondary-recovery.rules");
+        Path fieldData = directory.resolve("mining-field.dat");
+        Path hazardsConfig = directory.resolve("mining-hazards.rules");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -233,6 +290,9 @@ public final class RpgCoreApi {
                     }
                     if (RulesFileUpgrade.enableSalvaging(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Salvaging; original rules backed up; existing XP retained");
+                    }
+                    if (RulesFileUpgrade.enableProspecting(config, template)) {
+                        System.out.println("RPG_CORE_RULES enabled Prospecting; existing XP retained");
                     }
                     if (RulesFileUpgrade.enableMiningTechniques(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled mining techniques; original rules backed up; existing XP retained");
@@ -293,8 +353,31 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(qualityConfig, StandardCharsets.UTF_8)) {
                 quality = MaterialQuality.parse(reader);
             }
+            if (Files.notExists(recoveryConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_secondary_recovery.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled secondary recovery rules");
+                    Files.copy(defaults, recoveryConfig);
+                }
+            }
+            SecondaryRecovery recovery;
+            try (Reader reader = Files.newBufferedReader(recoveryConfig, StandardCharsets.UTF_8)) {
+                recovery = SecondaryRecovery.parse(reader);
+            }
+            if (Files.notExists(hazardsConfig)) {
+                try (InputStream defaults = RpgCoreApi.class.getResourceAsStream("/rpg_mining_hazards.rules")) {
+                    if (defaults == null) throw new IOException("Missing bundled mining hazard rules");
+                    Files.copy(defaults, hazardsConfig);
+                }
+            }
+            MiningHazards hazards;
+            try (Reader reader = Files.newBufferedReader(hazardsConfig, StandardCharsets.UTF_8)) {
+                hazards = MiningHazards.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048)));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards));
+            System.out.println("RPG_CORE_MINING_HAZARDS enabled=" + hazards.enabled());
+            System.out.println("RPG_CORE_SECONDARY_RECOVERY enabled=" + recovery.enabled()
+                    + " materials=" + SecondaryRecovery.MATERIALS.size());
             System.out.println("RPG_CORE_MATERIAL_QUALITY file=" + qualityConfig.toAbsolutePath()
                     + " enabled=" + quality.enabled() + " mappedItems=" + quality.mappedItems().size());
             System.out.println("RPG_CORE_GEOLOGY_ENVIRONMENT file=" + environmentConfig.toAbsolutePath()
@@ -335,6 +418,7 @@ public final class RpgCoreApi {
         try {
             ProgressionFile.save(session.path(), session.store());
             session.selections().save(session.selectionFile());
+            session.fieldRecords().save(session.fieldData());
         }
         catch (IOException e) { throw new UncheckedIOException("Cannot save RPG progression", e); }
     }
@@ -355,5 +439,6 @@ public final class RpgCoreApi {
 
     private record Session(Rules rules, ProgressionStore store, Path path, MiningProficiency miningProficiency,
                            MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment,
-                           MaterialQuality quality, GeologySampleCache samples) {}
+                           MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
+                           MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards) {}
 }

@@ -1,0 +1,10 @@
+# Conservative recoverable mass, in basis points of one deposit unit per block.
+version 1
+enabled true
+# Maximum relative loss at zero familiarity / zero stability.
+unfamiliarity_penalty 5000
+instability_penalty 4000
+# style <novice retention> <mastered retention> <hidden practice bonus>
+style rapid 2500 6000 500
+style normal 4500 8000 0
+style precise 6500 9500 500

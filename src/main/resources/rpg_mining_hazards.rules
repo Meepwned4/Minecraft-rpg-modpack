@@ -1,0 +1,9 @@
+# Bounded reversible exposure, no collapse, damage, ore destruction or rolls.
+version 1
+enabled true
+# Dust below stability; heat and corruption above respective thresholds.
+thresholds 2500 8000 8000
+# At maximum danger, at most 5 seconds per harvest.
+max_ticks 100
+# mastery reduction, Precise reduction, Precise hidden familiarity bonus.
+mitigation 2000 1000 500
