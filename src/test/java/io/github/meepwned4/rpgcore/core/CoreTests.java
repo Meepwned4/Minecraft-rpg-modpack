@@ -174,7 +174,26 @@ public final class CoreTests {
         test("forestry carry survives reload, saves deterministically and isolates worlds", CoreTests::forestrySave);
         test("malformed forestry carry data is rejected rather than reset", CoreTests::forestryCorruption);
         test("forestry artwork, item models and starter recipes", () -> forestryAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/115 RPG Core tests");
+        String prospectingDefaults = Files.readString(defaultRules.resolveSibling("rpg_prospecting.rules"));
+        var search = ProspectingSearch.Settings.parse(new StringReader(prospectingDefaults));
+        test("rock survey settings scale range and precision", () -> rockSurveySettings(search, prospectingDefaults));
+        test("rock survey uses exact bounded sphere, excludes sample itself", () -> rockSurveySphere(search));
+        test("rock survey detects live mapped vanilla and custom deposit families", () -> rockSurveyMapping(defaultRules.getParent()));
+        test("rock survey reveals closest direction and containing distance bands", () -> rockSurveyDirections(search));
+        test("rock survey direction sectors improve with mastery", () -> rockSurveyCompass(search));
+        test("rock survey range and precision improve without fake detections", () -> rockSurveyRanks(search));
+        test("trace estimates strengthen nearer, denser and richer sources", () -> rockSurveyTrace(search));
+        test("rock survey recomputes when real deposits are depleted or replaced", () -> rockSurveyLive(search));
+        test("rock surveys report incomplete loaded coverage honestly", () -> rockSurveyCoverage(search));
+        test("rock survey sorts nearby minerals, caps detail and identifies other signals", () -> rockSurveyOrdering(search));
+        test("focused rock survey reveals target independently of detail cap", () -> rockSurveyFocus(search));
+        test("field sample cells and tier journal isolate actors and dimensions", CoreTests::rockSurveyJournal);
+        test("field journal upgrades old saves, preserves claims, carries and exposed surveys", CoreTests::rockSurveyPersistence);
+        test("field journal rejects malformed or duplicate field records", CoreTests::rockSurveyCorruption);
+        test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
+        test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
+        test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/132 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -2558,6 +2577,238 @@ public final class CoreTests {
         }
         equal(true, Files.readString(resources.resolve("data/rpg_core/recipe/resin_torches.json")).contains("minecraft:torch"));
         equal(true, Files.readString(resources.resolve("data/rpg_core/recipe/bark_brown_dye.json")).contains("minecraft:brown_dye"));
+    }
+
+    private static final ProspectingSearch.Cell IRON_CELL = ProspectingSearch.Cell.deposit("rpg_core:iron", false);
+    private static final ProspectingSearch.Cell EMPTY_CELL = ProspectingSearch.Cell.EMPTY;
+    private record Offset(int x, int y, int z) {}
+    private static ProspectingSearch.Report liveScan(ProspectingSearch.Settings settings, int tier,
+                                                     Map<Offset, ProspectingSearch.Cell> world) {
+        return ProspectingSearch.scan(settings, tier, (x,y,z) -> world.getOrDefault(new Offset(x,y,z), EMPTY_CELL));
+    }
+    private static ProspectingSearch.Signal only(ProspectingSearch.Report report) {
+        equal(1, report.signals().size()); return report.signals().getFirst();
+    }
+    private static void rockSurveySettings(ProspectingSearch.Settings search, String defaults) throws Exception {
+        equal(List.of(8,10,12,16), search.tiers().stream().map(ProspectingSearch.Tier::radius).toList());
+        equal(List.of(4,3,2,1), search.tiers().stream().map(ProspectingSearch.Tier::distanceBand).toList());
+        for (String bad : List.of("version 2", defaults.replace("tier 4 16","tier 4 21"),
+                defaults.replace("tier 4 16","tier 4 6"), defaults.replace("cooldown_ticks 10","cooldown_ticks 0"),
+                defaults.replace("sample_cell 12","sample_cell 1"), defaults.replace("tier 3 12 2","tier 3 12 4"),
+                defaults + "\ntier 1 8 4 200 5", defaults.replace("tier 4 16 1 20 12","")))
+            expect(IOException.class, () -> ProspectingSearch.Settings.parse(new StringReader(bad)));
+        expect(IllegalArgumentException.class, () -> search.tier(0));
+        expect(IllegalArgumentException.class, () -> ProspectingSearch.Cell.deposit("not-an-id", false));
+    }
+    private static void rockSurveySphere(ProspectingSearch.Settings search) {
+        var seen = new HashSet<Offset>();
+        var report = ProspectingSearch.scan(search, 1, (x,y,z) -> {
+            equal(true, x*x+y*y+z*z <= 64 && x*x+y*y+z*z > 0);
+            equal(true, seen.add(new Offset(x,y,z)));
+            return EMPTY_CELL;
+        });
+        equal(2108, report.readCells()); equal(seen.size(), report.readCells());
+        equal(100, report.coveragePercent()); equal(true, report.complete());
+        equal(0, report.totalSignals());
+        var world = Map.of(new Offset(0,0,0), IRON_CELL, new Offset(8,1,0), IRON_CELL,
+                new Offset(8,0,0), ProspectingSearch.Cell.deposit("rpg_core:tin",false));
+        equal("rpg_core:tin", only(liveScan(search,1,world)).material());
+    }
+    private static void rockSurveyMapping(Path resources) throws Exception {
+        equal(Optional.of("rpg_core:iron"), geology.mappedMaterial("minecraft:deepslate_iron_ore", MiningCategory.ORE));
+        equal(Optional.of("rpg_core:iron"), geology.mappedMaterial("minecraft:raw_iron_block", MiningCategory.RICH_ORE));
+        equal(Optional.empty(), geology.mappedMaterial("minecraft:stone", MiningCategory.ROCK));
+        equal(Optional.empty(), geology.mappedMaterial("minecraft:iron_ore", MiningCategory.SALVAGE_MASONRY));
+        equal(Optional.empty(), geology.mappedMaterial("minecraft:iron_ore", null));
+        var dir = Files.createTempDirectory("prospect-catalog");
+        try {
+            Path config = dir.resolve("geology.rules");
+            Files.writeString(config, geologyDefaults);
+            ContentRulesUpgrade.geology(config, Files.readString(resources.resolve("rpg_catalog_geology.rules")));
+            Geology full = Geology.parse(new StringReader(Files.readString(config)));
+            for (var ore : MaterialCatalog.ORES) for (String block : ore.blocks()) {
+                String family = full.mappedMaterial("rpg_core:" + block, MiningCategory.ORE).orElseThrow();
+                equal(true, full.hasMappedMaterial(family));
+            }
+            equal(false, full.hasMappedMaterial("rpg_core:made_up"));
+            equal(Optional.of("rpg_core:tin"), full.mappedMaterial("rpg_core:rich_tin_ore", MiningCategory.RICH_ORE));
+        } finally {
+            try (var files = Files.list(dir)) { for (var f : files.toList()) Files.deleteIfExists(f); }
+            Files.deleteIfExists(dir);
+        }
+    }
+    private static void rockSurveyDirections(ProspectingSearch.Settings search) {
+        var a = only(liveScan(search,2, Map.of(new Offset(3,-2,-4),IRON_CELL,
+                new Offset(-7,0,0),IRON_CELL)));
+        equal("NE",a.horizontal()); equal("below",a.vertical());
+        double distance = Math.sqrt(29);
+        equal(true, a.distance().lower() <= distance && distance <= a.distance().upper());
+        var above = only(liveScan(search,2,Map.of(new Offset(0,2,0),IRON_CELL)));
+        equal("directly above",above.direction());
+        var below = only(liveScan(search,1,Map.of(new Offset(0,-3,0),IRON_CELL)));
+        equal("directly below",below.direction());
+        var north = only(liveScan(search,1,Map.of(new Offset(0,0,-5),IRON_CELL)));
+        equal("N, level",north.direction());
+        var east = only(liveScan(search,1,Map.of(new Offset(5,0,0),IRON_CELL)));
+        equal("E, level",east.direction());
+    }
+    private static void rockSurveyCompass(ProspectingSearch.Settings search) {
+        var world = Map.of(new Offset(2,1,-5),IRON_CELL);
+        equal("N", only(liveScan(search,1,world)).horizontal());
+        equal("N", only(liveScan(search,2,world)).horizontal());
+        equal("NNE", only(liveScan(search,4,world)).horizontal());
+        equal("slightly above", only(liveScan(search,4,world)).vertical());
+        equal("steeply below", only(liveScan(search,4,Map.of(new Offset(-1,-6,1),IRON_CELL))).vertical());
+    }
+    private static void rockSurveyRanks(ProspectingSearch.Settings search) {
+        var world = Map.of(new Offset(7,0,0),IRON_CELL, new Offset(-9,0,0),ProspectingSearch.Cell.deposit("rpg_core:tin",false),
+                new Offset(0,0,-15),ProspectingSearch.Cell.deposit("rpg_core:gold",false));
+        equal(1, liveScan(search,1,world).totalSignals());
+        equal(2, liveScan(search,2,world).totalSignals());
+        equal(2, liveScan(search,3,world).totalSignals());
+        equal(3, liveScan(search,4,world).totalSignals());
+        var one = Map.of(new Offset(3,2,4),IRON_CELL);
+        int width = Integer.MAX_VALUE, traceWidth = Integer.MAX_VALUE;
+        for (int tier = 1; tier <= 4; tier++) {
+            var signal = only(liveScan(search,tier,one));
+            int w = signal.distance().upper() - signal.distance().lower();
+            int t = signal.tracePpm().upper() - signal.tracePpm().lower();
+            equal(true, w <= width && t <= traceWidth);
+            equal(true, signal.distance().lower() <= Math.sqrt(29) && signal.distance().upper() >= Math.sqrt(29));
+            width = w; traceWidth = t;
+        }
+    }
+    private static void rockSurveyTrace(ProspectingSearch.Settings search) {
+        var far = only(liveScan(search,4,Map.of(new Offset(7,0,0),IRON_CELL)));
+        var near = only(liveScan(search,4,Map.of(new Offset(2,0,0),IRON_CELL)));
+        var rich = only(liveScan(search,4,Map.of(new Offset(2,0,0),ProspectingSearch.Cell.deposit("rpg_core:iron",true))));
+        var dense = only(liveScan(search,4,Map.of(new Offset(2,0,0),IRON_CELL,new Offset(2,1,0),IRON_CELL)));
+        equal(true, near.tracePpm().lower() > far.tracePpm().upper());
+        equal(true, rich.tracePpm().lower() > near.tracePpm().upper());
+        equal(true, dense.tracePpm().lower() > near.tracePpm().upper());
+        equal(near.distance(), dense.distance());
+        var cap = only(ProspectingSearch.scan(search,4,(x,y,z) -> IRON_CELL));
+        equal(ProspectingSearch.MAX_PPM, cap.tracePpm().upper());
+    }
+    private static void rockSurveyLive(ProspectingSearch.Settings search) {
+        var live = new HashMap<Offset, ProspectingSearch.Cell>();
+        var a = new Offset(-3,0,0); var b = new Offset(5,0,0);
+        live.put(a, IRON_CELL); live.put(b, IRON_CELL);
+        var before = only(liveScan(search,4,live));
+        equal("W",before.horizontal());
+        live.remove(a);
+        var after = only(liveScan(search,4,live));
+        equal("E",after.horizontal());
+        equal(true,after.distance().lower() >= before.distance().upper());
+        equal(true,after.tracePpm().upper() < before.tracePpm().lower());
+        live.put(b, EMPTY_CELL); equal(0, liveScan(search,4,live).totalSignals());
+    }
+    private static void rockSurveyCoverage(ProspectingSearch.Settings search) {
+        var partial = ProspectingSearch.scan(search,1,(x,y,z) -> x > 0 ? ProspectingSearch.Cell.MISSING
+                : x == -1 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL);
+        equal(false,partial.complete()); equal(true,partial.coveragePercent() > 0 && partial.coveragePercent() < 100);
+        equal("W",only(partial).horizontal());
+        equal(2108,partial.readCells()+partial.missingCells());
+        var missing = ProspectingSearch.scan(search,1,(x,y,z) -> ProspectingSearch.Cell.MISSING);
+        equal(0, missing.totalSignals()); equal(0,missing.coveragePercent()); equal(false,missing.complete());
+    }
+    private static void rockSurveyOrdering(ProspectingSearch.Settings search) {
+        var map = new LinkedHashMap<Offset, ProspectingSearch.Cell>();
+        for (int x=1;x<=8;x++) map.put(new Offset(x,0,0),ProspectingSearch.Cell.deposit("rpg_core:test_"+x,false));
+        var report = liveScan(search,1,map);
+        equal(8,report.totalSignals()); equal(5,report.signals().size()); equal(3,report.omittedSignals());
+        equal(List.of("rpg_core:test_6","rpg_core:test_7","rpg_core:test_8"),report.otherMaterials());
+        equal("rpg_core:test_1",report.signals().getFirst().material());
+        var reverse = new LinkedHashMap<Offset, ProspectingSearch.Cell>();
+        for (var e : map.sequencedEntrySet().reversed()) reverse.put(e.getKey(), e.getValue());
+        equal(report,liveScan(search,1,reverse));
+    }
+    private static void rockSurveyFocus(ProspectingSearch.Settings search) throws Exception {
+        equal("rpg_core:iron",ProspectingSearch.focusId("Iron"));
+        equal("rpg_core:ancient_alloy",ProspectingSearch.focusId(" Ancient Alloy "));
+        equal("example:ore",ProspectingSearch.focusId("example:ore"));
+        expect(IllegalArgumentException.class, () -> ProspectingSearch.focusId("???"));
+        var map = new HashMap<Offset, ProspectingSearch.Cell>();
+        for (int x=1;x<=8;x++) map.put(new Offset(x,0,0),ProspectingSearch.Cell.deposit("rpg_core:test_"+x,false));
+        var report = ProspectingSearch.scan(search,1,(x,y,z)->map.getOrDefault(new Offset(x,y,z),EMPTY_CELL),"rpg_core:test_8");
+        equal("rpg_core:test_8",only(report).material());
+        equal(2108,report.readCells());
+        equal(0,ProspectingSearch.scan(search,1,(x,y,z)->map.getOrDefault(new Offset(x,y,z),EMPTY_CELL),"rpg_core:not_present").totalSignals());
+    }
+    private static void rockSurveyJournal() {
+        var a = UUID.randomUUID(); var b = UUID.randomUUID();
+        var records = new MiningFieldRecords();
+        var key = ProspectingSearch.FieldKey.at("minecraft:overworld",12,-1,0,11);
+        equal(new ProspectingSearch.FieldKey("minecraft:overworld",12,-1,0,0),key);
+        equal(key,ProspectingSearch.FieldKey.at("minecraft:overworld",12,-12,11,0));
+        equal(true,records.recordFieldSurvey(a,key,1)); equal(false,records.recordFieldSurvey(a,key,1));
+        equal(true,records.recordFieldSurvey(a,key,2)); equal(false,records.recordFieldSurvey(a,key,1));
+        equal(true,records.recordFieldSurvey(b,key,1));
+        equal(true,records.recordFieldSurvey(a,ProspectingSearch.FieldKey.at("minecraft:the_nether",12,-1,0,11),1));
+        equal(true,records.recordFieldSurvey(a,ProspectingSearch.FieldKey.at("minecraft:overworld",12,0,0,11),1));
+        equal(2,records.fieldSurveyedTier(a,key)); equal(1,records.fieldSurveyedTier(b,key));
+    }
+    private static void rockSurveyPersistence() throws Exception {
+        Path file = Files.createTempFile("prospect-old-field", ".dat");
+        UUID a = UUID.fromString("00000000-0000-0000-0000-000000000001");
+        try {
+            Files.writeString(file,"version 1\nclaim minecraft:overworld 42\ncarry "+a+" rpg_core:pyrite 400\n"
+                    +"survey "+a+" minecraft:overworld rpg_core:iron 1 2 3 2\n");
+            var old = MiningFieldRecords.load(file); var ore = new Geology.DepositKey("minecraft:overworld","rpg_core:iron",1,2,3);
+            equal(2,old.surveyedTier(a,ore));
+            var key = ProspectingSearch.FieldKey.at("minecraft:overworld",12,20,-30,-40);
+            equal(true,old.recordFieldSurvey(a,key,1)); old.save(file);
+            equal(true,Files.readString(file).startsWith("version 2\n"));
+            var updated = MiningFieldRecords.load(file);
+            equal(1,updated.fieldSurveyedTier(a,key)); equal(false,updated.recordFieldSurvey(a,key,1));
+            equal(2,updated.surveyedTier(a,ore)); equal(false,updated.recordSurvey(a,ore,2));
+            equal(Map.of(),updated.claim("minecraft:overworld",42,a,Map.of("rpg_core:pyrite",100)));
+            equal(Map.of("rpg_core:pyrite",1),updated.claim("minecraft:overworld",43,a,Map.of("rpg_core:pyrite",100)));
+            equal(true,updated.recordFieldSurvey(a,key,3)); updated.save(file);
+            equal(3,MiningFieldRecords.load(file).fieldSurveyedTier(a,key));
+        } finally { Files.deleteIfExists(file); }
+    }
+    private static void rockSurveyCorruption() throws Exception {
+        Path file = Files.createTempFile("prospect-bad-field", ".dat");
+        String a="00000000-0000-0000-0000-000000000001";
+        String good = "field "+a+" minecraft:overworld 12 1 2 3 1\n";
+        try {
+            for (String bad : List.of("version 1\n"+good,"version 2\n"+good+good,
+                    "version 2\n"+good.replace(" 12 "," 0 "), "version 2\n"+good.replace(" 3 1"," 3 5"),
+                    "version 2\n"+good.replace("minecraft:overworld","invalid"),"version 3\n"+good)) {
+                Files.writeString(file,bad); expect(IOException.class,()->MiningFieldRecords.load(file));
+            }
+        } finally { Files.deleteIfExists(file); }
+    }
+    private static void rockSurveyXp() {
+        var store = new ProgressionStore(); var records = new MiningFieldRecords();
+        var player = UUID.randomUUID(); var npc = UUID.randomUUID();
+        var key = ProspectingSearch.FieldKey.at("minecraft:overworld",12,10,10,10);
+        for (UUID actor : List.of(player,npc)) for (int i=0;i<10;i++) {
+            if (records.recordFieldSurvey(actor,key,1)) store.award(actor,rules,Prospecting.ACTION);
+        }
+        equal(16L,store.totalXp(player,Prospecting.TRACK));
+        equal(3L,store.totalXp(player,"rpg_core:perception")); equal(2L,store.totalXp(player,"rpg_core:intellect"));
+        equal(store.progress(player,rules,Prospecting.TRACK),store.progress(npc,rules,Prospecting.TRACK));
+        equal(0L,store.totalXp(player,MINING));
+    }
+    private static void rockSurveyGate(ProspectingSearch.Settings search) {
+        var gate = new ProspectingSearch.ScanGate(); var independent = new ProspectingSearch.ScanGate();
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID(); int cd=search.cooldownTicks();
+        equal(true,gate.tryAcquire(a,100,cd)); equal(false,gate.tryAcquire(a,101,cd));
+        equal(false,gate.tryAcquire(b,100,cd)); equal(true,gate.tryAcquire(b,101,cd));
+        equal(true,independent.tryAcquire(a,101,cd));
+        equal(true,gate.tryAcquire(a,100+cd,cd)); equal(false,gate.tryAcquire(b,100+cd,cd));
+        equal(true,gate.tryAcquire(b,101+cd,cd));
+        equal(true,gate.tryAcquire(a,0,cd)); // world clock reset clears session-only cache
+    }
+    private static void rockSurveyHostTag(Path resources) throws Exception {
+        String tag = Files.readString(resources.resolve("data/rpg_core/tags/block/prospecting_host_rocks.json"));
+        for (String id : List.of("stone","deepslate","granite","andesite","diorite","tuff","calcite","basalt",
+                "blackstone","end_stone","netherrack","sandstone","terracotta","obsidian"))
+            equal(true,tag.contains("\"minecraft:"+id+"\""));
+        for (String id : List.of("stone_bricks","cobblestone","polished_andesite","stone_slab","oak_log","iron_ore","bricks"))
+            equal(false,tag.contains("\"minecraft:"+id+"\""));
     }
 
     private static void test(String name, Checked action) throws Exception {

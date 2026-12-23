@@ -8,6 +8,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.chunk.LevelChunk;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -212,20 +214,88 @@ public final class RpgCoreApi {
     /** Trusted adapter must establish the actor's physical access, line of sight and lens. */
     static Optional<SurveyResult> surveyVisibleDeposit(ServerLevel level, BlockPos pos, UUID actor) {
         Session s = session(level.getServer());
-        Track track = s.rules().tracks().get(Prospecting.TRACK);
-        if (track == null || track.kind() != Track.Kind.SKILL || !s.rules().hasAction(Prospecting.ACTION))
-            return Optional.empty();
-        // Never treat an unrelated custom award as a Prospecting action.
-        if (!s.rules().awardsFor(Prospecting.ACTION).containsKey(Prospecting.TRACK)) return Optional.empty();
+        int tier = prospectingTier(s, actor);
+        if (tier == 0) return Optional.empty();
         var assessment = depositAssessment(level, pos).orElse(null);
         if (assessment == null) return Optional.empty();
-        int tier = Prospecting.tier(s.store().progress(actor, s.rules(), Prospecting.TRACK));
         var report = Prospecting.survey(assessment, tier);
         boolean changed = s.fieldRecords().recordSurvey(actor, assessment.deposit().key(), tier);
         if (changed) awardCompletedAction(level.getServer(), actor, Prospecting.ACTION);
         var warnings = SecondaryRecovery.eligible(true, true, MiningActions.categoryOf(level.getBlockState(pos)))
                 ? s.hazards().warnings(assessment) : Set.<MiningHazards.Type>of();
         return Optional.of(new SurveyResult(report, changed, warnings));
+    }
+
+    private static int prospectingTier(Session s, UUID actor) {
+        Track track = s.rules().tracks().get(Prospecting.TRACK);
+        if (track == null || track.kind() != Track.Kind.SKILL || !s.rules().hasAction(Prospecting.ACTION)
+                || !s.rules().awardsFor(Prospecting.ACTION).containsKey(Prospecting.TRACK)) return 0;
+        return Prospecting.tier(s.store().progress(actor, s.rules(), Prospecting.TRACK));
+    }
+
+    enum FieldStatus { OK, INVALID_HOST, INVALID_FOCUS, DISABLED, BUSY }
+    record FieldSurveyResult(FieldStatus status, ProspectingSearch.Report report, boolean newObservation) {
+        static FieldSurveyResult rejected(FieldStatus status) { return new FieldSurveyResult(status, null, false); }
+    }
+
+    /** Trusted server adapter: the caller establishes visible target, lens and actual actor.
+     * Read only already loaded LevelChunks; no generator probes, chunk tickets,
+     * block mutations, raw coordinates in reports, or extra material drops. */
+    static FieldSurveyResult surveyRock(ServerLevel level, BlockPos pos, UUID actor, String focus) {
+        Session s = session(level.getServer());
+        int tier = prospectingTier(s, actor);
+        if (tier == 0 || s.geology().mappedBlocks().isEmpty()) return FieldSurveyResult.rejected(FieldStatus.DISABLED);
+        if (focus != null && !s.geology().hasMappedMaterial(focus)) return FieldSurveyResult.rejected(FieldStatus.INVALID_FOCUS);
+        int cx = Math.floorDiv(pos.getX(), 16), cz = Math.floorDiv(pos.getZ(), 16);
+        var originChunk = level.getChunkSource().getChunkNow(cx, cz);
+        if (originChunk == null || pos.getY() < level.getMinBuildHeight() || pos.getY() >= level.getMaxBuildHeight())
+            return FieldSurveyResult.rejected(FieldStatus.INVALID_HOST);
+        BlockState origin = originChunk.getBlockState(pos);
+        var provenance = OreProvenance.get(level);
+        if (!MiningActions.isProspectingHost(origin) || provenance.contains(pos))
+            return FieldSurveyResult.rejected(FieldStatus.INVALID_HOST);
+        var settings = s.prospectingSearch();
+        if (!s.prospectingGate().tryAcquire(actor, level.getServer().overworld().getGameTime(), settings.cooldownTicks()))
+            return FieldSurveyResult.rejected(FieldStatus.BUSY);
+
+        int radius = settings.tier(tier).radius(), x = pos.getX(), y = pos.getY(), z = pos.getZ();
+        int minCX = Math.floorDiv(x - radius, 16), maxCX = Math.floorDiv(x + radius, 16);
+        int minCZ = Math.floorDiv(z - radius, 16), maxCZ = Math.floorDiv(z + radius, 16);
+        // At configurable max radius 20, this is at most 4x4 loaded chunk references.
+        var loaded = new LevelChunk[maxCX - minCX + 1][maxCZ - minCZ + 1];
+        for (int i = minCX; i <= maxCX; i++) for (int j = minCZ; j <= maxCZ; j++)
+            loaded[i-minCX][j-minCZ] = level.getChunkSource().getChunkNow(i,j);
+        int minY = level.getMinBuildHeight(), maxY = level.getMaxBuildHeight();
+        String ownMaterial = s.geology().mappedMaterial(BuiltInRegistries.BLOCK.getKey(origin.getBlock()).toString(),
+                MiningActions.categoryOf(origin)).orElse(null);
+        var known = new IdentityHashMap<Block, ProspectingSearch.Cell>();
+        var cursor = new BlockPos.MutableBlockPos();
+        var report = ProspectingSearch.scan(settings, tier, (dx,dy,dz) -> {
+            int wx = x + dx, wy = y + dy, wz = z + dz;
+            // The build-height boundary is known empty, not an unloaded cave.
+            if (wy < minY || wy >= maxY) return ProspectingSearch.Cell.EMPTY;
+            LevelChunk chunk = loaded[Math.floorDiv(wx,16)-minCX][Math.floorDiv(wz,16)-minCZ];
+            if (chunk == null) return ProspectingSearch.Cell.MISSING;
+            BlockState state = chunk.getBlockState(cursor.set(wx,wy,wz));
+            if (state.isAir()) return ProspectingSearch.Cell.EMPTY;
+            ProspectingSearch.Cell candidate = known.computeIfAbsent(state.getBlock(), block -> {
+                String id = BuiltInRegistries.BLOCK.getKey(block).toString();
+                if (!s.geology().mappedBlocks().contains(id)) return ProspectingSearch.Cell.EMPTY;
+                var category = MiningActions.categoryOf(state);
+                String material = s.geology().mappedMaterial(id, category).orElse(null);
+                // Calcite/obsidian may themselves be hosts. Don't report the
+                // surrounding host as a hidden vein of its own material.
+                if (material == null || material.equals(ownMaterial)) return ProspectingSearch.Cell.EMPTY;
+                return ProspectingSearch.Cell.deposit(material, category == MiningCategory.RICH_ORE);
+            });
+            return candidate.material() != null && provenance.contains(cursor) ? ProspectingSearch.Cell.EMPTY : candidate;
+        }, focus);
+        // Empty, fully searched sites are useful observations. Partial coverage
+        // is shown honestly but cannot consume the site's one XP receipt.
+        boolean changed = report.complete() && s.fieldRecords().recordFieldSurvey(actor,
+                ProspectingSearch.FieldKey.at(level.dimension().location().toString(), settings.cellSize(), x,y,z), tier);
+        if (changed) awardCompletedAction(level.getServer(), actor, Prospecting.ACTION);
+        return new FieldSurveyResult(FieldStatus.OK, report, changed);
     }
 
     private static GeologicalEnvironment.Sample sampleGeneratedEnvironment(ServerLevel level, Geology.Anchor anchor) {
@@ -311,6 +381,7 @@ public final class RpgCoreApi {
         Path forestryConfig = directory.resolve("forestry.rules");
         Path axeConfig = directory.resolve("woodcutting-proficiency.rules");
         Path forestryData = directory.resolve("forestry.dat");
+        Path prospectingConfig = directory.resolve("prospecting.rules");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -440,8 +511,14 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(axeConfig, StandardCharsets.UTF_8)) {
                 axeProficiency = MiningProficiency.parse(reader, Forestry.TRACK);
             }
+            installDefault(prospectingConfig, "/rpg_prospecting.rules");
+            ProspectingSearch.Settings prospectingSearch;
+            try (Reader reader = Files.newBufferedReader(prospectingConfig, StandardCharsets.UTF_8)) {
+                prospectingSearch = ProspectingSearch.Settings.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate()));
+            System.out.println("RPG_CORE_PROSPECTING ranges=" + prospectingSearch.tiers().stream().map(ProspectingSearch.Tier::radius).toList());
             System.out.println("RPG_CORE_FORESTRY species=" + forestry.species().size() + " mappedBlocks=" + forestry.blocks().size());
             System.out.println("RPG_CORE_MINING_HAZARDS enabled=" + hazards.enabled());
             System.out.println("RPG_CORE_SECONDARY_RECOVERY enabled=" + recovery.enabled()
@@ -519,5 +596,6 @@ public final class RpgCoreApi {
                            MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment,
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
-                           MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData) {}
+                           MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData,
+                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate) {}
 }

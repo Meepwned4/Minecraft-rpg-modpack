@@ -2,7 +2,7 @@ package io.github.meepwned4.rpgcore.core;
 
 import java.util.*;
 
-/** Inspection reveals only bounded estimates of a physically visible deposit. */
+/** Bounded estimates for exposed-deposit assessment; ProspectingSearch handles live host-rock discovery. */
 public final class Prospecting {
     public static final String TRACK = "rpg_core:prospecting";
     public static final String ACTION = "rpg_core:survey_deposit";

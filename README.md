@@ -25,9 +25,11 @@ Phase 2.6 adds the complete 62-material catalog, new ore generation, original ar
 Phase 2.7 adds playable Woodcutting/Forestry: renewable timber harvesting, 10 species, axe proficiency,
 wear, timber quality, bark and resin, recipes and a Forestry tab.
 The user reported the preceding combined Mining/catalog update was good (individual acceptance cases were not logged).
-The standalone engine suite passes 115/115. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.5a (after 2.7) revises Prospecting following user feedback: sample natural rock
+for live nearby trace, distance and directional clues rather than requiring exposed ore.
+The standalone engine suite passes 132/132. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
-hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material and Prospecting update was reported good by the user; granular case logs remain uncollected. Phase 2.7 runtime acceptance is pending.
+hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
 ## Approved design baseline (v0.1)
 
@@ -67,7 +69,7 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
 The current alpha exposes seven skills and six attributes. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has a visible-deposit survey adapter. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -1334,7 +1336,7 @@ maximum duration (1–200 ticks) and mitigation. The initial design omits
 support beams, wards and protective gear integration until relevant systems
 exist.
 
-### Phase 2.5 — Prospecting: exposed-deposit survey
+### Phase 2.5 — Prospecting: exposed-deposit assessment (still available)
 
 Craft a **Survey Lens** with one vanilla spyglass and one copper ingot
 (shapeless). Hold it in the main hand and right-click an exposed deposit
@@ -1342,7 +1344,8 @@ within five blocks, or use the normal-player `/prospect` command while
 aiming at the deposit with the lens. The server raycasts the first visible
 block itself, requires a real non-Creative/non-Spectator player, and checks
 existing provenance and loaded deposit eligibility. No arbitrary target
-coordinates, chunk scans, ore radar, or operator permission requirement.
+coordinates or operator permission requirement. In Phase 2.5a, ordinary rock
+sampling also detects nearby deposits as described below.
 
 Prospecting is a new visible practice-based skill (K screen). A first
 survey of a pocket/family earns 16 Prospecting, 3 Perception and 2 Intellect
@@ -1362,9 +1365,106 @@ and an explicit migration marker preserves deliberate disablement.
 
 Tier thresholds scale with a custom skill cap. Reports are bounded
 observations, not perfect values; the operator-only `/rpgdeposit` diagnostic
-remains unchanged. No map, remote detection, sample-assay station or knowledge
-sharing yet. The same immutable survey, recovery and receipt policies use
+remains unchanged. No always-on map, sample-assay station or knowledge
+sharing yet. The newly requested field survey adds bounded rock-based detection. The same immutable survey, recovery and receipt policies use
 UUIDs and shared advancement rules; an actual NPC adapter remains future work.
+
+### Phase 2.5a — Prospecting: live rock sampling
+
+User correction: **the main purpose of Prospecting is finding hidden resources
+by examining ordinary rock**, not just inspecting an ore block already exposed.
+The Survey Lens now has two complementary uses:
+
+- Hold the same Survey Lens and right-click natural stone, deepslate, granite,
+  diorite, andesite, tuff, calcite, basalt, blackstone, netherrack, end stone,
+  sandstone, terracotta, obsidian and other tagged host rock within five
+  blocks. `/prospect` uses the same visible targeting and field report.
+- Right-click an exposed ore for the existing purity/secondary composition
+  assessment. Sneak + right-click or `/prospect inspect` explicitly uses
+  that assessment, including on mapped minerals that are also host rock
+  (calcite and obsidian).
+- `/prospect focus iron` or `/prospect focus tin` while aiming at natural
+  rock reports only that material (multi-word mineral names and full
+  namespaced geological IDs also work). Focus does not change the range,
+  bypass proficiency, or create another XP claim for the same site.
+
+Field reports describe **real mineral-bearing blocks currently present** in
+the loaded terrain, not conjectured procedural ore coordinates. Both vanilla
+and the expanded catalog's stone, deepslate and rich variants are resolved
+through the world's geological material mappings. One mineral family is
+grouped into one signal, with its approximate simulated trace concentration
+in parts per million (ppm), nearest distance band, compass direction and
+vertical direction. For example, a report could read:
+
+```
+Rock survey: 3 mineral signals within 8 blocks of the sampled face
+Iron | Trace 400–600 ppm | 1–4 blocks | E, below
+Tin | Trace 100–300 ppm | 4–8 blocks | N, level
+Silver | Trace 20–40 ppm | 4–8 blocks | W, above
+```
+
+All distances and directions originate at the **sampled rock block**, not
+the player's eye or starting position. Trace concentration is a deterministic
+gameplay signal: each nearby real matching block contributes inverse-distance
+weighted trace mass, rich blocks contribute twice as much, and the sum is
+capped at 50,000 ppm. It is not exact chemical composition or additional
+extractable material. Closer/more abundant sources generally give stronger
+signals; distance and direction describe the nearest source of each family,
+whereas trace strength combines the in-range sources. Moving through tunnels
+and sampling again narrows the location. Previously mined/depleted blocks
+immediately stop contributing. No coordinates, ore outlines, chunk-wide map,
+or client-supplied locations are sent. Other material names beyond the detailed
+report cap are listed, and the focus query can investigate any one of them.
+
+| Default level | Search radius | Distance interval | Horizontal detail | Detailed signals |
+| ---: | ---: | ---: | --- | ---: |
+| 1–25 | 8 blocks | 4 blocks | N/E/S/W | 5 |
+| 26–50 | 10 blocks | 3 blocks | 8 compass sectors | 7 |
+| 51–75 | 12 blocks | 2 blocks | 8 compass sectors, inclination | 9 |
+| 76–100 | 16 blocks | 1 block | 16 compass sectors, inclination | 12 |
+
+Vertical above/below/level guidance is available from level one. Trace bands
+narrow from 200 ppm (20 ppm for faint traces) to 20 ppm (2 ppm for faint
+traces). Actual radius and precision scale with the existing Prospecting level
+tiers; configuration is in new world-local `rpg_core/prospecting.rules`.
+A reload is required for changes. The host-rock block tag is
+`rpg_core:prospecting_host_rocks`; a host must also belong to the existing
+natural Mining categories so placement provenance is tracked. This preserves
+the established creative test-placement convention. Survival-placed or
+piston-moved rock cannot be used as a survey sample, and excluded ores do
+not contribute. Existing historical blocks or event-bypassing mods still
+share the earlier provenance limitations. The sampled material itself
+(e.g. calcite when sampling calcite) is omitted from hidden signals.
+
+The server scans a bounded sphere using only already loaded full chunk
+references, up to radius 20 (at most 33,400 off-center block reads).
+It never loads or generates chunks for a survey. Missing coverage is
+explicitly indicated; an incomplete survey can show real detected signals
+but earns no XP. No periodic world scans or background ore tracking. A
+server workload guard accepts at most one field scan per tick and defaults to
+a 10-tick per-actor debounce. This is an anti-spam guard, not a gameplay timer.
+
+**Progression:** the first completed field observation in each 12x12x12
+world cell earns the existing Prospecting action XP, including legitimate
+fully sampled empty sites; higher detail earns another observation once.
+Changing focus, repeatedly sampling, or mining a deposit and sampling the
+same cell again cannot repeatedly award XP. Exposed-deposit assessments retain
+their separate pocket journal. Both use actor UUIDs and shared progression
+rules. The `mining-field.dat` reader preserves all earlier v1 claims, carries
+and pocket observations, and writes a v2 extension only once there are field
+observations. Back up before downgrading to older mod versions, which do not
+support this new field record.
+
+**Validation:** 17 new standalone tests pass (132/132 cumulative), covering
+sphere bounds, actual catalog mappings, distances and compass/vertical
+directions, skill tiers, trace strength, live removals, incomplete reads,
+multiple/focused signals, the rock tag, budgets, UUID parity and v1/v2
+journal preservation. Real NeoForge compile and runtime behavior still require
+the user-side build. To check in-game, hold the Lens and sample ordinary
+stone before encountering ore; then move toward a signal, repeat the sample,
+expose and inspect the ore, mine it and confirm the reading changes. Try a
+focused search, placed rock, previously placed ore, several rock variants,
+repeated samples and save/reload. No new Lens item or recipe is needed.
 
 #### Combined mining acceptance (deferred until the larger slice is ready)
 
@@ -1380,9 +1480,11 @@ UUIDs and shared advancement rules; an actual NPC adapter remains future work.
    mint traces. Reusing a Creative-set position must not reset a secondary
    claim. Extract eight pyrite traces and confirm the conservative recipe.
 4. Craft the lens; confirm right-click and `/prospect` work without operator
-   privileges, no held lens/invalid blocks/occluded deposits give no report
-   or XP, and repeated surveys of one pocket do not grant XP. Survey a new
-   pocket and confirm the linked gains and HUD.
+   privileges, no held lens/invalid blocks give no report or XP, and the target
+   rock must be visible. Hidden ores can be detected through field samples
+   but their exact coordinates cannot be inspected. Repeated surveys of
+   one pocket or field cell do not grant XP. Survey a new cell or pocket
+   and confirm the linked gains and HUD.
 5. Inspect dangerous pockets and compare normal versus Precise extraction;
    verify the warnings and temporary effects, not direct damage or collapse.
 6. Save/reload with partial carries and prior surveys; confirm quality,
@@ -1754,6 +1856,7 @@ worlds or ledgers.
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
 | Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |
+| Phase 2.5a live rock Prospecting | 132/132 cumulative tests; field discovery, distance/direction/trace reports, live mapped ore detection, focused query and persistent field journal; user-side full build and runtime acceptance pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft
@@ -1764,7 +1867,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Woodcutting is the latest major skill, followed by Smithing, Blades and Farming. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Woodcutting is the latest major skill; the user-requested Phase 2.5a rock-sample Prospecting revision is implemented and 132/132 cumulative standalone tests pass. Smithing, Blades and Farming remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

@@ -16,9 +16,13 @@ public final class MiningFieldRecords {
     private record Survey(UUID actor, Geology.DepositKey pocket) {
         Survey { Objects.requireNonNull(actor); Objects.requireNonNull(pocket); }
     }
+    private record FieldSurvey(UUID actor, ProspectingSearch.FieldKey cell) {
+        FieldSurvey { Objects.requireNonNull(actor); Objects.requireNonNull(cell); }
+    }
     private final Set<Position> claims = new HashSet<>();
     private final Map<Carry, Integer> carries = new HashMap<>();
     private final Map<Survey, Integer> surveys = new HashMap<>();
+    private final Map<FieldSurvey, Integer> fieldSurveys = new HashMap<>();
     private boolean dirty;
 
     /** At most one recovery receipt per dimension/position, even after reload or player change.
@@ -60,10 +64,23 @@ public final class MiningFieldRecords {
     public int surveyedTier(UUID actor, Geology.DepositKey key) {
         return surveys.getOrDefault(new Survey(actor, key), 0);
     }
+    /** Field samples are an independent journal, never a synthetic ore claim. */
+    public boolean recordFieldSurvey(UUID actor, ProspectingSearch.FieldKey cell, int tier) {
+        if (tier < 1 || tier > Prospecting.MAX_TIER) throw new IllegalArgumentException("Invalid field survey tier");
+        FieldSurvey key = new FieldSurvey(actor, cell);
+        int previous = fieldSurveys.getOrDefault(key, 0);
+        if (tier <= previous || previous == 0 && fieldSurveys.size() >= LIMIT) return false;
+        fieldSurveys.put(key, tier); dirty = true; return true;
+    }
+    public int fieldSurveyedTier(UUID actor, ProspectingSearch.FieldKey cell) {
+        return fieldSurveys.getOrDefault(new FieldSurvey(actor, cell), 0);
+    }
     public static MiningFieldRecords load(Path file) throws IOException {
         MiningFieldRecords records = new MiningFieldRecords();
         try (var reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            if (!"version 1".equals(reader.readLine())) throw new IOException("Unsupported mining field records");
+            String version = reader.readLine();
+            if (!"version 1".equals(version) && !"version 2".equals(version))
+                throw new IOException("Unsupported mining field records");
             for (String line; (line = reader.readLine()) != null;) {
                 try {
                     String[] f = line.split(" ", -1);
@@ -88,6 +105,15 @@ public final class MiningFieldRecords {
                             if (tier < 1 || tier > Prospecting.MAX_TIER || records.surveys.putIfAbsent(key, tier) != null)
                                 throw new IllegalArgumentException("Invalid/duplicate survey");
                         }
+                        case "field" -> {
+                            if (!"version 2".equals(version) || f.length != 8 || records.fieldSurveys.size() >= LIMIT)
+                                throw new IllegalArgumentException("Invalid field sample");
+                            int tier = Integer.parseInt(f[7]);
+                            var key = new FieldSurvey(UUID.fromString(f[1]), new ProspectingSearch.FieldKey(f[2],
+                                    Integer.parseInt(f[3]), Integer.parseInt(f[4]), Integer.parseInt(f[5]), Integer.parseInt(f[6])));
+                            if (tier < 1 || tier > Prospecting.MAX_TIER || records.fieldSurveys.putIfAbsent(key, tier) != null)
+                                throw new IllegalArgumentException("Invalid/duplicate field sample");
+                        }
                         default -> throw new IllegalArgumentException("Unknown field record");
                     }
                 } catch (IllegalArgumentException e) { throw new IOException("Malformed mining field records", e); }
@@ -103,7 +129,7 @@ public final class MiningFieldRecords {
         try {
             // Stable ordering makes world backups and regression comparisons reproducible.
             try (var writer = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
-                writer.write("version 1\n");
+                writer.write(fieldSurveys.isEmpty() ? "version 1\n" : "version 2\n");
                 for (var p : claims.stream().sorted(Comparator.comparing(Position::dimension).thenComparingLong(Position::pos)).toList())
                     writer.write("claim " + p.dimension() + " " + p.pos() + "\n");
                 for (var e : carries.entrySet().stream().sorted(Map.Entry.comparingByKey(
@@ -116,6 +142,14 @@ public final class MiningFieldRecords {
                     var k = e.getKey().pocket();
                     writer.write("survey " + e.getKey().actor() + " " + k.dimension() + " " + k.material() + " "
                             + k.cellX() + " " + k.cellY() + " " + k.cellZ() + " " + e.getValue() + "\n");
+                }
+                for (var e : fieldSurveys.entrySet().stream().sorted(Map.Entry.comparingByKey(Comparator
+                        .comparing(FieldSurvey::actor).thenComparing(f -> f.cell().dimension())
+                        .thenComparingInt(f -> f.cell().spacing()).thenComparingInt(f -> f.cell().x())
+                        .thenComparingInt(f -> f.cell().y()).thenComparingInt(f -> f.cell().z()))).toList()) {
+                    var k = e.getKey().cell();
+                    writer.write("field " + e.getKey().actor() + " " + k.dimension() + " " + k.spacing()
+                            + " " + k.x() + " " + k.y() + " " + k.z() + " " + e.getValue() + "\n");
                 }
             }
             try (var channel = FileChannel.open(tmp, StandardOpenOption.WRITE)) { channel.force(true); }

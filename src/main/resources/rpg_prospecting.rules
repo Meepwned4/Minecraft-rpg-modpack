@@ -1,0 +1,11 @@
+# Live field survey. Tune at world restart, estimates never expose coordinates.
+version 1
+# tier <number> <radius blocks> <distance band blocks> <trace band ppm> <max signals>
+tier 1 8 4 200 5
+tier 2 10 3 100 7
+tier 3 12 2 50 9
+tier 4 16 1 20 12
+# New field observation XP: one per actor, dimension, spatial cell and detail tier.
+sample_cell 12
+# Server workload limit; not a harvest/skill timer.
+cooldown_ticks 10

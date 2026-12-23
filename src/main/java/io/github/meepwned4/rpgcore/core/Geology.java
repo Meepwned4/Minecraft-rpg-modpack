@@ -175,6 +175,14 @@ public final class Geology {
     }
     public Set<String> mappedBlocks() { return blocks.keySet(); }
 
+    /** Fast family lookup for a trusted, live-block survey; no procedural profile or column sampling. */
+    public boolean hasMappedMaterial(String material) { return blocks.containsValue(material); }
+
+    public Optional<String> mappedMaterial(String blockId, MiningCategory category) {
+        if (category == null || category.isSalvage()) return Optional.empty();
+        return Optional.ofNullable(blocks.get(blockId));
+    }
+
     public Anchor anchor(long worldSeed, DepositKey key) {
         long world = worldKey(worldSeed, key.dimension());
         long site = hash(world ^ 0x736974657331L, key.cellX(), key.cellY(), key.cellZ());

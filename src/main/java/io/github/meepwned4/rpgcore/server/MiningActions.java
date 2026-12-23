@@ -1,6 +1,8 @@
 package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
+import io.github.meepwned4.rpgcore.core.ProspectingSearch;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github.meepwned4.rpgcore.core.MiningCategory;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningWear;
@@ -56,6 +58,8 @@ import java.util.TreeMap;
 
 /** First player action adapter. All XP is granted through the shared UUID API. */
 final class MiningActions {
+    private static final TagKey<Block> PROSPECTING_HOSTS = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath("rpg_core", "prospecting_host_rocks"));
     private static final Map<MiningCategory, TagKey<Block>> TRAINING_TAGS = new EnumMap<>(MiningCategory.class);
     static {
         for (var category : MiningCategory.values()) {
@@ -262,7 +266,7 @@ final class MiningActions {
         // Recompute the real first visible block; never trust arbitrary client coordinates.
         var hit = surveyTarget(actor);
         if (hit == null || !hit.equals(event.getPos())) return;
-        survey(actor, hit);
+        survey(actor, hit, actor.isShiftKeyDown(), null);
     }
 
     private static BlockPos surveyTarget(ServerPlayer actor) {
@@ -272,17 +276,26 @@ final class MiningActions {
         return hit.getType() == HitResult.Type.BLOCK ? hit.getBlockPos() : null;
     }
 
-    private static int survey(ServerPlayer actor, BlockPos pos) {
+    private static int survey(ServerPlayer actor, BlockPos pos, boolean inspectOnly, String focus) {
         if (actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()
                 || !actor.getMainHandItem().is(FieldItems.SURVEY_LENS.get())
                 || !RpgCoreApi.isReady(actor.serverLevel().getServer())) return 0;
         if (pos == null) {
-            actor.sendSystemMessage(Component.literal("Aim the Survey Lens at a visible deposit within five blocks."));
+            actor.sendSystemMessage(Component.literal("Aim the Survey Lens at natural rock or an exposed ore within five blocks."));
             return 0;
         }
-        var result = RpgCoreApi.surveyVisibleDeposit(actor.serverLevel(), pos, actor.getUUID());
+        ServerLevel level = actor.serverLevel();
+        if (!inspectOnly && level.hasChunkAt(pos) && isProspectingHost(level.getBlockState(pos))) {
+            return rockSurvey(actor, pos, focus);
+        }
+        if (focus != null) {
+            actor.sendSystemMessage(Component.literal("Aim at natural rock to focus a field survey."));
+            return 0;
+        }
+        var result = RpgCoreApi.surveyVisibleDeposit(level, pos, actor.getUUID());
         if (result.isEmpty()) {
-            actor.sendSystemMessage(Component.literal("No eligible deposit to survey."));
+            actor.sendSystemMessage(Component.literal(inspectOnly ? "No exposed deposit to inspect. Release sneak to sample ordinary rock."
+                    : "No eligible exposed deposit or natural host rock to survey."));
             return 0;
         }
         var observation = result.get();
@@ -304,6 +317,54 @@ final class MiningActions {
         actor.sendSystemMessage(Component.literal(observation.newObservation()
                 ? "New observation recorded." : "Already surveyed at this detail."));
         return 1;
+    }
+
+    /** Natural host rock must also belong to the existing provenance-tracked mining categories. */
+    static boolean isProspectingHost(BlockState state) {
+        if (!state.is(PROSPECTING_HOSTS)) return false;
+        var category = categoryOf(state);
+        return category == MiningCategory.ROCK || category == MiningCategory.SOFT_ROCK || category == MiningCategory.HARD_ROCK;
+    }
+    private static int rockSurvey(ServerPlayer actor, BlockPos pos, String focus) {
+        var observation = RpgCoreApi.surveyRock(actor.serverLevel(), pos, actor.getUUID(), focus);
+        if (observation.status() != RpgCoreApi.FieldStatus.OK) {
+            actor.displayClientMessage(Component.literal(switch (observation.status()) {
+                case INVALID_HOST -> "Sample untouched natural rock, not a placed block.";
+                case INVALID_FOCUS -> "Unknown geological material. Try /prospect focus iron.";
+                case DISABLED -> "Field prospecting is not configured in this world.";
+                case BUSY -> "Survey Lens is ready shortly; sample again.";
+                case OK -> throw new IllegalStateException("Missing report");
+            }), true);
+            return 0;
+        }
+        var report = observation.report();
+        actor.sendSystemMessage(Component.literal((focus == null ? "Rock survey: " : "Rock survey (" + materialName(focus) + "): ") + report.totalSignals() + " mineral signal"
+                + (report.totalSignals() == 1 ? "" : "s") + " within " + report.radius() + " blocks of the sampled face"));
+        if (!report.complete()) actor.sendSystemMessage(Component.literal("Partial survey (" + report.coveragePercent()
+                + "% coverage); unloaded terrain was not checked. No observation XP."));
+        if (report.signals().isEmpty()) {
+            actor.sendSystemMessage(Component.literal(report.complete() ? "No detectable mineral traces in range."
+                    : "No traces in the checked terrain; the rest is unknown."));
+        } else {
+            for (var signal : report.signals()) {
+                actor.sendSystemMessage(Component.literal(materialName(signal.material()) + " | Trace " + signal.tracePpm().label()
+                        + " ppm | " + signal.distance().label() + " blocks | " + signal.direction()));
+            }
+            if (report.omittedSignals() > 0) {
+                String others = String.join(", ", report.otherMaterials().stream().map(MiningActions::materialName).toList());
+                int unlisted = report.omittedSignals() - report.otherMaterials().size();
+                actor.sendSystemMessage(Component.literal("Further traces: " + others
+                        + (unlisted > 0 ? " and " + unlisted + " more" : "") + ". Use /prospect focus <material> for a specific signal."));
+            }
+            actor.sendSystemMessage(Component.literal("Follow the direction from this rock face; compare trace strength at the next sample."));
+        }
+        if (report.complete()) actor.sendSystemMessage(Component.literal(observation.newObservation()
+                ? "New field observation recorded." : "Field observation already recorded at this detail."));
+        return 1;
+    }
+    private static String materialName(String id) {
+        String path = id.substring(id.indexOf(':') + 1).replace('_', ' ');
+        return path.isEmpty() ? id : Character.toUpperCase(path.charAt(0)) + path.substring(1);
     }
 
     static MiningCategory categoryOf(BlockState state) {
@@ -435,15 +496,28 @@ final class MiningActions {
         return 1;
     }
 
-    private void onCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("prospect").executes(context -> {
-            var player = context.getSource().getPlayerOrException();
-            if (!player.getMainHandItem().is(FieldItems.SURVEY_LENS.get())) {
-                player.sendSystemMessage(Component.literal("Hold a Survey Lens to prospect."));
+    private static int prospectCommand(ServerPlayer player, boolean inspectOnly, String focus) {
+        if (!player.getMainHandItem().is(FieldItems.SURVEY_LENS.get())) {
+            player.sendSystemMessage(Component.literal("Hold a Survey Lens to prospect."));
+            return 0;
+        }
+        if (focus != null) {
+            try { focus = ProspectingSearch.focusId(focus); }
+            catch (IllegalArgumentException invalid) {
+                player.sendSystemMessage(Component.literal("Enter a mineral ID, for example /prospect focus iron."));
                 return 0;
             }
-            return survey(player, surveyTarget(player));
-        }));
+        }
+        return survey(player, surveyTarget(player), inspectOnly, focus);
+    }
+
+    private void onCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("prospect")
+                .executes(context -> prospectCommand(context.getSource().getPlayerOrException(), false, null))
+                .then(Commands.literal("inspect").executes(context -> prospectCommand(context.getSource().getPlayerOrException(), true, null)))
+                .then(Commands.literal("focus").then(Commands.argument("material", StringArgumentType.greedyString())
+                        .executes(context -> prospectCommand(context.getSource().getPlayerOrException(), false,
+                                StringArgumentType.getString(context, "material"))))));
         // Raw geology is an operator diagnostic, not a Prospecting ability or XP endpoint.
         event.getDispatcher().register(Commands.literal("rpgdeposit")
                 .requires(source -> source.hasPermission(2))
