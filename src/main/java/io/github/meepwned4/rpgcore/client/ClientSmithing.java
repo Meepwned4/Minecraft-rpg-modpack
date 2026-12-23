@@ -9,6 +9,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
 import net.minecraft.world.item.Item;
+import net.minecraft.client.renderer.item.ItemProperties;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import java.util.Map;
 
 @EventBusSubscriber(modid="rpg_core",value=Dist.CLIENT)
@@ -19,15 +22,18 @@ public final class ClientSmithing {
             Map.entry("jungle",0xb98260),Map.entry("acacia",0xd47847),Map.entry("dark_oak",0x62412a),
             Map.entry("mangrove",0xa54c3f),Map.entry("cherry",0xe9a7b0),Map.entry("crimson",0xa54f76),Map.entry("warped",0x44979a));
     @SubscribeEvent public static void screens(RegisterMenuScreensEvent event){
-        event.register(SmithingContent.FORGE_MENU.get(),SmithingScreen::new);
-        event.register(SmithingContent.ANVIL_MENU.get(),SmithingScreen::new);
+        for(var station:Smithing.Station.values())event.register(SmithingContent.menu(station),SmithingScreen::new);
+    }
+    @SubscribeEvent public static void properties(FMLClientSetupEvent event){
+        event.enqueueWork(()->{for(var shield:SmithingContent.shields())ItemProperties.register(shield,ResourceLocation.withDefaultNamespace("blocking"),
+                (stack,level,entity,seed)->entity!=null&&entity.isUsingItem()&&entity.getUseItem()==stack?1f:0f);});
     }
     @SubscribeEvent public static void colors(RegisterColorHandlersEvent.Item event){
         event.register((stack,layer)->{
             var stock=Smithing.stock(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString()).orElse(null);
             if(stock==null)return -1;
             if(layer==0)return 0xff000000|stock.metal().color();
-            if(layer==1&&stock.form().equipment()){
+            if(layer==1&&(stock.form().tool()||stock.form()==Smithing.Form.SHIELD)){
                 int wood=SmithingItems.handle(stack).map(h->WOOD.getOrDefault(h.species(),magicWoodColor(h.species()))).orElse(0xbf905c);
                 return 0xff000000|wood;
             }

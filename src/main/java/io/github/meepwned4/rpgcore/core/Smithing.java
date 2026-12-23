@@ -13,16 +13,18 @@ public final class Smithing {
     public enum Form {
         HOT("hot_billet"), BLADE("sword_blade"), AXE_HEAD("axe_head"), PICKAXE_HEAD("pickaxe_head"),
         SHOVEL_HEAD("shovel_head"), HOE_HEAD("hoe_head"), PLATE("plate"), FITTING("fitting"),
-        SWORD("sword"), AXE("axe"), PICKAXE("pickaxe"), SHOVEL("shovel"), HOE("hoe"), WORKPIECE("workpiece");
+        SWORD("sword"), AXE("axe"), PICKAXE("pickaxe"), SHOVEL("shovel"), HOE("hoe"), WORKPIECE("workpiece"), CAST_BLANK("cast_blank"), HELMET("helmet"), CHESTPLATE("chestplate"), LEGGINGS("leggings"), BOOTS("boots"), SHIELD("shield");
         private final String suffix;
         Form(String suffix){this.suffix=suffix;}
         public String suffix(){return suffix;}
-        public boolean equipment(){return ordinal()>=SWORD.ordinal()&&ordinal()<=HOE.ordinal();}
+        public boolean tool(){return ordinal()>=SWORD.ordinal()&&ordinal()<=HOE.ordinal();}
+        public boolean protection(){return ordinal()>=HELMET.ordinal();}
+        public boolean equipment(){return tool()||protection();}
         public Form assembled(){return switch(this){
             case BLADE->SWORD;case AXE_HEAD->AXE;case PICKAXE_HEAD->PICKAXE;case SHOVEL_HEAD->SHOVEL;case HOE_HEAD->HOE;default->null;
         };}
     }
-    public enum Station { FORGE, ANVIL }
+    public enum Station { FORGE, ANVIL, CASTING, TREATMENT, ARMORER }
     public enum Operation {
         REFINE("Refine","refine_metal"), ALLOY("Alloy","alloy_metal"),
         HEAT_ONE("Heat 1",null), HEAT_TWO("Heat 2",null), HEAT_THREE("Heat 3",null), COOL("Cool",null),
@@ -31,7 +33,10 @@ public final class Smithing {
         HOE_HEAD("Hoe head","forge_item",Form.HOE_HEAD,2,1), PLATE("Plate","forge_item",Form.PLATE,2,1),
         FITTING("Fittings","forge_item",Form.FITTING,1,2), ASSEMBLE("Assemble","assemble_metal_tool"), REPAIR("Repair","repair_metal_tool"),
         DRAW("Draw",null), SPREAD("Spread",null), PUNCH("Punch",null), TURN("Turn",null), FORCE("Force",null),
-        DRESS("Dress",null), FINISH("Finish","forge_item");
+        DRESS("Dress",null), FINISH("Finish","forge_item"),
+        WARM("Warm",null), POUR("Pour",null), COOL_CAST("Cool cast",null), DEMOLD("Demold","cast_metal"),
+        QUENCH_WATER("Water quench","treat_metal"), QUENCH_OIL("Oil quench","treat_metal"), TEMPER("Temper","treat_metal"), ANNEAL("Anneal","treat_metal"),
+        HELMET("Helmet","assemble_armor"), CHESTPLATE("Chestplate","assemble_armor"), LEGGINGS("Leggings","assemble_armor"), BOOTS("Boots","assemble_armor"), SHIELD("Shield","assemble_armor");
         private final String label,action; private final Form form; private final int input,count;
         Operation(String label,String action){this(label,action,null,0,0);}
         Operation(String label,String action,Form form,int input,int count){
@@ -39,7 +44,13 @@ public final class Smithing {
         }
         public String label(){return label;} public String action(){return action;}
         public Form form(){return form;} public int input(){return input;} public int count(){return count;}
-        public Station station(){return ordinal()<BLADE.ordinal()?Station.FORGE:Station.ANVIL;}
+        public Station station(){return switch(this){
+            case WARM->Station.FORGE;
+            case POUR,COOL_CAST,DEMOLD->Station.CASTING;
+            case QUENCH_WATER,QUENCH_OIL,TEMPER,ANNEAL->Station.TREATMENT;
+            case HELMET,CHESTPLATE,LEGGINGS,BOOTS,SHIELD->Station.ARMORER;
+            default->ordinal()<BLADE.ordinal()?Station.FORGE:Station.ANVIL;
+        };}
     }
     public static List<Operation> operations(Station station){
         return Arrays.stream(Operation.values()).filter(op->op.station()==station).toList();
@@ -64,7 +75,7 @@ public final class Smithing {
         return Optional.ofNullable(INGOTS.get(id)).or(()->Optional.ofNullable(RAW.get(id))).or(()->stock(id).map(Stock::metal));
     }
     public static Optional<MaterialProperties.Properties> propertiesForItem(String id){return stock(id).map(s->s.metal().properties());}
-    public static boolean forgeInput(String id){return RAW.containsKey(id)||INGOTS.containsKey(id)||id.equals("rpg_core:graphite")||stock(id).filter(s->(s.form()==Form.HOT||s.form()==Form.WORKPIECE)).isPresent();}
+    public static boolean forgeInput(String id){return RAW.containsKey(id)||INGOTS.containsKey(id)||id.equals("rpg_core:graphite")||stock(id).filter(s->(s.form()==Form.HOT||s.form()==Form.WORKPIECE||SmithingMetallurgy.component(s.form()))).isPresent();}
     public enum Capability { WOOD, STONE, IRON, DIAMOND, NETHERITE }
     public static Capability capability(SmithingCatalog.Metal m){
         if(m.id().equals("netherite"))return Capability.NETHERITE;
@@ -74,7 +85,7 @@ public final class Smithing {
     /** Forged tools inherit the proficiency requirements of their actual harvest tier, unless explicitly configured. */
     public static String proficiencyItem(String id){
         var s=PRODUCTS.get(id);
-        if(s==null||!s.form().equipment())return id;
+        if(s==null||!s.form().tool())return id;
         String tier=switch(capability(s.metal())){case WOOD->"wooden";default->capability(s.metal()).name().toLowerCase(Locale.ROOT);};
         return "minecraft:"+tier+"_"+s.form().suffix();
     }
@@ -85,15 +96,16 @@ public final class Smithing {
         public Balance {if(difficulty<0||difficulty>5000||wear<0||wear>6)throw new IllegalArgumentException();}
     }
     public record Settings(int novice,int band,int unfamiliar,int cooling,int repair,
-                           Map<String,Integer> fuels,Map<String,Hammer> hammers,Map<Operation,Balance> operations,SmithingWork.Settings workRules){
+                           Map<String,Integer> fuels,Map<String,Hammer> hammers,Map<Operation,Balance> operations,SmithingWork.Settings workRules,SmithingMetallurgy.Settings metallurgy){
         public Settings {
-            fuels=Map.copyOf(fuels);hammers=Map.copyOf(hammers);operations=Map.copyOf(operations);Objects.requireNonNull(workRules);
+            fuels=Map.copyOf(fuels);hammers=Map.copyOf(hammers);operations=Map.copyOf(operations);Objects.requireNonNull(workRules);Objects.requireNonNull(metallurgy);
             if(novice<0||novice>UNIT||band<100||band>2000||UNIT%band!=0||unfamiliar<0||unfamiliar>5000
                     ||cooling<1||cooling>100||repair<100||repair>5000||fuels.isEmpty()||fuels.size()>64
                     ||!hammers.keySet().equals(Set.copyOf(HAMMERS))||!operations.keySet().equals(Set.of(Operation.values())))
                 throw new IllegalArgumentException("Invalid smithing settings");
             fuels.forEach((id,heat)->{Ids.require(id);if(heat<1||heat>2500)throw new IllegalArgumentException("Invalid fuel heat");});
-            operations.forEach((op,b)->{if(op.station()==Station.ANVIL&&!SmithingWork.workOperation(op)&&b.wear()<1||SmithingWork.impact(op)&&b.wear()<1||op.station()==Station.FORGE&&b.wear()!=0||SmithingWork.workOperation(op)&&!SmithingWork.impact(op)&&b.wear()!=0)throw new IllegalArgumentException("Invalid hammer wear");});
+            operations.forEach((op,b)->{if(op.station()==Station.ANVIL&&!SmithingWork.workOperation(op)&&b.wear()<1||SmithingWork.impact(op)&&b.wear()<1||op.station()==Station.FORGE&&b.wear()!=0||SmithingWork.workOperation(op)&&!SmithingWork.impact(op)&&b.wear()!=0)throw new IllegalArgumentException("Invalid hammer wear");
+                if((op.station()==Station.ARMORER||op==Operation.POUR)&&b.wear()<1||op.station()==Station.TREATMENT&&b.wear()!=0||op.station()==Station.CASTING&&op!=Operation.POUR&&b.wear()!=0)throw new IllegalArgumentException("Invalid metallurgy wear");});
         }
         public static Settings parse(Reader source)throws IOException{
             var in=new BufferedReader(source);var values=new HashMap<String,Integer>();var fuels=new HashMap<String,Integer>();
@@ -106,7 +118,7 @@ public final class Smithing {
                 try {
                     if(!version){if(!clean.equals("version 1"))throw new IllegalArgumentException();version=true;continue;}
                     switch(f[0]){
-                        case "novice","band","unfamiliar","cooling","repair","work_cadence","impact_heat","defect_penalty"->{if(f.length!=2||values.putIfAbsent(f[0],Integer.parseInt(f[1]))!=null)throw new IllegalArgumentException();}
+                        case "novice","band","unfamiliar","cooling","repair","work_cadence","impact_heat","defect_penalty","casting_ceiling","cast_release","forced_cool_penalty","armor_weight_scale"->{if(f.length!=2||values.putIfAbsent(f[0],Integer.parseInt(f[1]))!=null)throw new IllegalArgumentException();}
                         case "fuel"->{if(f.length!=3||fuels.putIfAbsent(f[1],Integer.parseInt(f[2]))!=null)throw new IllegalArgumentException();}
                         case "hammer"->{if(f.length!=5||hammers.putIfAbsent(f[1],new Hammer(Integer.parseInt(f[2]),Integer.parseInt(f[3]),Integer.parseInt(f[4])))!=null)throw new IllegalArgumentException();}
                         case "target"->{if(f.length!=5||!SmithingWork.DEFAULT_TARGETS.containsKey(Operation.valueOf(f[1]))||targets.putIfAbsent(Operation.valueOf(f[1]),new SmithingWork.Target(Integer.parseInt(f[2]),Integer.parseInt(f[3]),Integer.parseInt(f[4])))!=null)throw new IllegalArgumentException();}
@@ -119,8 +131,10 @@ public final class Smithing {
             // Version-one worlds predate progressive forging; fill only newly introduced entries.
             for(var op:Operation.values())if(SmithingWork.workOperation(op))operations.putIfAbsent(op,new Balance(0,SmithingWork.impact(op)?1:0));
             SmithingWork.DEFAULT_TARGETS.forEach(targets::putIfAbsent);
+            SmithingMetallurgy.OPERATIONS.forEach(operations::putIfAbsent);
             try{return new Settings(values.get("novice"),values.get("band"),values.get("unfamiliar"),values.get("cooling"),values.get("repair"),fuels,hammers,operations,
-                    new SmithingWork.Settings(values.getOrDefault("work_cadence",8),values.getOrDefault("impact_heat",12),values.getOrDefault("defect_penalty",180),targets));}
+                    new SmithingWork.Settings(values.getOrDefault("work_cadence",8),values.getOrDefault("impact_heat",12),values.getOrDefault("defect_penalty",180),targets),
+                    new SmithingMetallurgy.Settings(values.getOrDefault("casting_ceiling",8000),values.getOrDefault("cast_release",500),values.getOrDefault("forced_cool_penalty",500),values.getOrDefault("armor_weight_scale",10000)));}
             catch(IllegalArgumentException e){throw new IOException("Invalid smithing settings",e);}
         }
     }
@@ -134,11 +148,14 @@ public final class Smithing {
     }
     public static int workHeat(SmithingCatalog.Metal m){return 450+90*m.properties().heatResistance();}
     public static int refineHeat(SmithingCatalog.Metal m){return 500+110*m.properties().heatResistance();}
-    public record Input(String item,int count,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,int damage,int maxDamage,SmithingWork.State workpiece){
+    public record Input(String item,int count,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,int damage,int maxDamage,SmithingWork.State workpiece,SmithingMetallurgy.Treatment treatment,SmithingMetallurgy.CastState casting){
         public Input(String item,int count,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,int damage,int maxDamage){
             this(item,count,grade,traits,work,heat,damage,maxDamage,null);
         }
-        public Input {Ids.require(item);if(count<1||count>99||work< -1||work>UNIT||damage<0||maxDamage<0||damage>maxDamage)throw new IllegalArgumentException("Invalid stock");}
+        public Input(String item,int count,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,int damage,int maxDamage,SmithingWork.State workpiece){
+            this(item,count,grade,traits,work,heat,damage,maxDamage,workpiece,SmithingMetallurgy.Treatment.FORGED,null);
+        }
+        public Input {Ids.require(item);Objects.requireNonNull(treatment);if(count<1||count>99||work< -1||work>UNIT||damage<0||maxDamage<0||damage>maxDamage)throw new IllegalArgumentException("Invalid stock");}
     }
     public record Handle(String species,int quality,int work,MaterialTraits traits){
         public Handle {if(Woodworking.SPECIES.stream().noneMatch(s->s.id().equals(species))||quality< -1||quality>UNIT||work< -1||work>UNIT)throw new IllegalArgumentException("Invalid handle");}
@@ -148,17 +165,20 @@ public final class Smithing {
     }
     public record ToolStats(int durability,int speed,int attack,int rate){}
     public record Plan(Operation operation,String item,int count,Costs costs,MaterialQuality.Value grade,
-                       MaterialTraits traits,int work,Heat heat,Handle handle,ToolStats stats,int repairDamage,SmithingWork.State workpiece,boolean inPlace){
+                       MaterialTraits traits,int work,Heat heat,Handle handle,ToolStats stats,int repairDamage,SmithingWork.State workpiece,boolean inPlace,SmithingMetallurgy.Finish metallurgy){
         public Plan(Operation operation,String item,int count,Costs costs,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,Handle handle,ToolStats stats,int repairDamage){
             this(operation,item,count,costs,grade,traits,work,heat,handle,stats,repairDamage,null,false);
         }
-        public String awardAction(){return workpiece!=null?null:operation.action();}
+        public Plan(Operation operation,String item,int count,Costs costs,MaterialQuality.Value grade,MaterialTraits traits,int work,Heat heat,Handle handle,ToolStats stats,int repairDamage,SmithingWork.State workpiece,boolean inPlace){
+            this(operation,item,count,costs,grade,traits,work,heat,handle,stats,repairDamage,workpiece,inPlace,SmithingMetallurgy.Finish.NONE);
+        }
+        public String awardAction(){return workpiece!=null||metallurgy.cast()!=null?null:operation.action();}
     }
     private static int clamp(int n,int low,int high){return Math.max(low,Math.min(high,n));}
     private static int band(int n,Settings s){return clamp(n,0,UNIT)/s.band()*s.band();}
-    private static int quality(Input in,String material){return in.grade()!=null&&material.equals(in.grade().material())?in.grade().quality():-1;}
-    private static MaterialTraits traits(Input in,String material){return quality(in,material)>=0?in.traits():null;}
-    private static MaterialQuality.Value grade(String material,int value){return value<0?null:new MaterialQuality.Value(material,value);}
+    static int quality(Input in,String material){return in.grade()!=null&&material.equals(in.grade().material())?in.grade().quality():-1;}
+    static MaterialTraits traits(Input in,String material){return quality(in,material)>=0?in.traits():null;}
+    static MaterialQuality.Value grade(String material,int value){return value<0?null:new MaterialQuality.Value(material,value);}
     static int work(Settings s,Operation op,int level,Hammer h,int prior){
         level=clamp(level,1,100);
         int c=s.novice()+(UNIT-s.novice())*(level-1)/99-s.operations().get(op).difficulty();
@@ -167,7 +187,7 @@ public final class Smithing {
         return band(c,s);
     }
     public static ToolStats stats(SmithingCatalog.Metal metal,Form form,int quality,int workmanship,Handle handle){
-        if(!form.equipment())throw new IllegalArgumentException("Not equipment");
+        if(!form.tool())throw new IllegalArgumentException("Not tool");
         var p=metal.properties();
         var wood=Woodworking.SPECIES.stream().filter(s->handle!=null&&s.id().equals(handle.species())).findFirst().orElse(Woodworking.SPECIES.getFirst());
         int fit=7800+(handle==null?0:Math.max(0,handle.quality())/10+Math.max(0,handle.work())/10)+wood.flexibility()*20;
@@ -184,6 +204,8 @@ public final class Smithing {
         if(slots.size()!=5||level<0||now<0)return Optional.empty();
         Input a=slots.get(0),b=slots.get(1),c=slots.get(2),fuel=slots.get(3),tool=slots.get(4);
         if(a==null)return Optional.empty();
+        if(SmithingMetallurgy.OPERATIONS.containsKey(op)||op==Operation.HEAT_ONE&&stock(a.item()).filter(st->SmithingMetallurgy.component(st.form())).isPresent())
+            return SmithingMetallurgy.plan(s,op,slots,level,now);
         int fuelHeat=fuel==null?0:s.fuels().getOrDefault(fuel.item(),0),fuelCount=fuel==null?0:fuel.count();
         if(op.station()==Station.FORGE){
             if(tool!=null)return Optional.empty();
@@ -251,7 +273,7 @@ public final class Smithing {
             var wood=Woodworking.stock(b.item()).orElse(null);
             if(wood==null||wood.form()!=Woodworking.Form.HAFT)return Optional.empty();
             String timber=wood.species().material();var handle=new Handle(wood.species().id(),quality(b,timber),b.work(),traits(b,timber));
-            return Optional.of(new Plan(op,metal.product(form),1,new Costs(1,1,0,0,wear),grade(metal.material(),q),t,w,null,handle,stats(metal,form,q,w,handle),-1));
+            return Optional.of(new Plan(op,metal.product(form),1,new Costs(1,1,0,0,wear),grade(metal.material(),q),t,w,null,handle,SmithingMetallurgy.apply(stats(metal,form,q,w,handle),a.treatment()),-1,null,false,new SmithingMetallurgy.Finish(a.treatment(),null,null,null,0)));
         }
         if(op.form()==null||b!=null||stock.form()!=Form.HOT||a.count()<op.input()||a.heat()==null||a.heat().current(now,s)<workHeat(metal))return Optional.empty();
         // Starting a shape commits its complete billet mass but awards no XP.

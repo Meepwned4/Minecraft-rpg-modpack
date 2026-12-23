@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. The current standalone engine suite passes 176/176. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. The current standalone engine suite passes 187/187. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -73,7 +73,7 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
 The current alpha exposes eight skills and six attributes. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work and NPC order planning. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -2185,6 +2185,118 @@ stock and reheating, close/reopen the menu mid-process, finish and
 assemble using a graded haft. Verify no XP arrives before finishing and
 the output tooltip reflects the actual craftsmanship.
 
+## Phase 2.9b — Casting, heat treatment, armoring and shields
+
+Three original stations expand the existing Forge and Anvil. All 35 metals
+now also have a cast blank, four armor pieces and a shield: 700 metal-specific
+item identities in total, including 175 tools and 175 protective items.
+The [Smithing artwork atlas](docs/smithing-artwork-atlas.png) includes the new
+station, mold, blank and inventory sprites. The
+[armor artwork atlas](docs/armor-artwork-atlas.png) includes the material
+palettes and original worn armor textures (two UV layers for each metal).
+Shields have separate held/blocking model transforms and use the material
+color plus a tinted woodworking board layer.
+
+### Casting
+
+- Craft a Casting Table using three bricks, two iron ingots, a furnace and
+  three cobblestone; craft a reusable clay-and-brick mold for any of the
+  seven existing component shapes using its recipe-book recipe.
+- Place matching ingots in Stock, the desired mold in Secondary and
+  sufficient fuel in Fuel. **Pour** consumes the same metal mass as manual
+  forging, one fuel per two ingots rounded up, and mold wear. Fuel must reach
+  the metal's melting threshold; molds have 24 base durability.
+- A portable cast blank retains the mold shape, heat, grade, traits and
+  craftsmanship. Allow it to cool, or replace the mold with a water bucket
+  and choose **Cool cast**. Forced cooling sacrifices workmanship and
+  returns the empty bucket. Remove the bucket before demolding.
+- **Demold** releases the exact original component count (two for fittings)
+  only once, and awards casting XP. The default casting workmanship ceiling
+  is 80%; a skilled hand-forged component can exceed it. Cast stock has
+  different durability and tool-performance properties.
+
+### Heat treatment
+
+Craft the Quenching Trough from four iron ingots, a bucket and three
+cobblestone. Quenching oil is a provisional shapeless recipe of two wheat
+seeds and a glass bottle. Heat a *finished component* at the Forge with
+**Heat 1**, transfer it to the Trough and select an applicable treatment.
+Treatment effects are deterministic gameplay abstractions, not real-world
+metallurgy instructions.
+
+| Treatment | Durability multiplier | Tool speed multiplier | Attack multiplier |
+| --- | ---: | ---: | ---: |
+| As forged | 1.00 | 1.00 | 1.00 |
+| Cast | 0.85 | 0.92 | 0.92 |
+| Water quenched | 0.80 | 1.15 | 1.12 |
+| Oil quenched | 0.90 | 1.10 | 1.08 |
+| Tempered | 1.25 | 1.06 | 1.06 |
+| Annealed | 1.10 | 0.88 | 0.90 |
+
+Sixteen eligible metal types support hardening. Water/oil quenching uses
+the corresponding medium and returns the empty container. Quenched stock can
+be warmed at the Forge using **Warm** and tempered at the Trough at its
+material-specific moderate temperature. Annealing is available for untreated
+or cast components across the catalog; it favors durability over sharpness.
+These are one-way treatments to prevent repeat XP/stat exploits. Reheating
+alone gives no skill XP. Treatment survives final assembly; a plate's
+treatment also affects armor protection and durability.
+
+### Armoring
+
+Craft an Armorer Bench using three iron ingots, two bricks, a crafting
+table and three cobblestone. Use cool completed plates and matching metal
+fittings, leather lining or woodworking boards, and a hammer.
+
+| Equipment | Plates | Fittings | Lining / backing |
+| --- | ---: | ---: | --- |
+| Helmet | 2 | 1 | 1 leather |
+| Chestplate | 4 | 2 | 2 leather |
+| Leggings | 3 | 2 | 2 leather |
+| Boots | 2 | 1 | 1 leather |
+| Shield | 2 | 1 | 2 boards of one species |
+
+Armor supports native armor slots and material-specific worn rendering. The
+crafted stack has actual material/quality/workmanship/treatment-dependent
+durability, armor, toughness, knockback resistance and movement penalties.
+Shields use native Minecraft blocking with a custom metal and timber model,
+material-dependent durability and handling penalties. Their board species,
+grade and craftsmanship are retained. Existing anvil repairs accept matching
+ingots and preserve equipment metadata. No new level gates were added.
+
+### Shared authority and NPCs
+
+The station adapter handles all five stations, including cast/heat
+operations and armoring, with the same inventory, supplies, output-capacity,
+distance, wear and skill checks for players and living NPCs.
+`SmithingMetallurgy` exposes read-only `castingOrder`, `treatmentOrder`
+and `protectionOrder`; the server adapter exposes `adviseCasting`,
+`adviseTreatment` and `adviseArmor`. An NPC job must still transport
+supplies, reserve stations, transfer outputs and move to the station.
+Autonomous NPC work assignments and navigation are not yet implemented.
+
+### Compatibility and verification
+
+Existing item IDs, gear, workpieces, XP and custom rules are preserved.
+Previously saved configurations receive default optional metallurgy settings.
+A separate migration adds the three completed-action XP definitions
+(`cast_metal`, `treat_metal`, `assemble_armor`) only where Smithing is
+enabled, preserving customized definitions and backing up migrated rules.
+Client and server must run the same version (protocol 13).
+
+All 187 standalone tests pass, including the 245 casting metal/shape
+combinations, 175 protection identities, treatment eligibility, material
+inheritance, real calculated equipment stats, supply costs, invalid actions,
+legacy migration and NPC planning. All three content validators pass,
+including 70 worn armor textures and 35 blocking shield models.
+The Minecraft build and live rendering still require a local test:
+the Gradle wrapper could not download its distribution in this environment.
+
+For the next in-game acceptance test, forge or cast a steel component,
+quench and temper it, assemble a tool, compare its actual stats, construct
+and wear armor, block damage with a shield, repair both, and verify output
+and metadata after reopening the world.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -2297,6 +2409,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
 | Phase 2.9a Progressive Smithing | 176/176 cumulative standalone tests; 35 portable workpiece identities, geometry and defect simulation, shared player/NPC station adapter and order planner; Minecraft runtime pending. |
 | Phase 2.9 Smithing | 164/164 cumulative standalone tests; 35 metals, 16 alloys, 455 items, forge, anvil, 175 functional equipment identities; actual Minecraft validation pending. |
 | Phase 2.8 Woodworking | 150/150 cumulative standalone tests; 16 timber families, 128 products, 4 kits, bench, 184 original textures, live workshop plan and bow durability; actual Minecraft validation pending. |
@@ -2313,7 +2426,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Smithing is the latest major skill (Phase 2.9a progressive forging and NPC order planning); the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Further armor, combat skill and farming work remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Smithing is the latest major skill (Phase 2.9b casting, heat treatment and armoring with shared NPC order planning); the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Combat skill and farming work remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

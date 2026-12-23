@@ -445,6 +445,9 @@ public final class RpgCoreApi {
                     if (RulesFileUpgrade.enableSmithing(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Smithing actions; existing XP retained");
                     }
+                    if (RulesFileUpgrade.enableMetallurgy(config,template)) {
+                        System.out.println("RPG_CORE_RULES enabled advanced metallurgy actions; existing XP retained");
+                    }
                     if (RulesFileUpgrade.enableWoodworking(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Woodworking; existing XP retained");
                     }

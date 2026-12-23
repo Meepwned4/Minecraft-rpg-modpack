@@ -49,3 +49,21 @@ target SHOVEL_HEAD 3 4 2
 target HOE_HEAD 5 3 2
 target PLATE 4 6 0
 target FITTING 2 2 3
+# Advanced metallurgy: abstract game heat units and basis point balance.
+casting_ceiling 8000
+cast_release 500
+forced_cool_penalty 500
+armor_weight_scale 10000
+operation WARM 0 0
+operation POUR 900 1
+operation COOL_CAST 0 0
+operation DEMOLD 0 0
+operation QUENCH_WATER 300 0
+operation QUENCH_OIL 200 0
+operation TEMPER 250 0
+operation ANNEAL 150 0
+operation HELMET 350 2
+operation CHESTPLATE 600 4
+operation LEGGINGS 500 3
+operation BOOTS 350 2
+operation SHIELD 400 2

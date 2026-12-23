@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "rpg_core:block/quenching_trough_top",
+    "down": "rpg_core:block/quenching_trough_bottom",
+    "north": "rpg_core:block/quenching_trough_front",
+    "south": "rpg_core:block/quenching_trough_side",
+    "east": "rpg_core:block/quenching_trough_side",
+    "west": "rpg_core:block/quenching_trough_side",
+    "particle": "rpg_core:block/quenching_trough_side"
+  }
+}

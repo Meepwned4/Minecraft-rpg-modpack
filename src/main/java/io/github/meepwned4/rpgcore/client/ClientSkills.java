@@ -118,11 +118,21 @@ public final class ClientSkills {
                             " | Socket "+w.socket()+"/"+w.target().socket()).withStyle(ChatFormatting.GRAY));
                     event.getToolTip().add(Component.literal("Flaws "+w.defects()+" | Strain "+w.strain()).withStyle(ChatFormatting.GRAY));
                 });
+            var treatment=io.github.meepwned4.rpgcore.item.SmithingItems.treatment(event.getItemStack());
+            if(treatment!=null&&treatment!=io.github.meepwned4.rpgcore.core.SmithingMetallurgy.Treatment.FORGED)
+                event.getToolTip().add(Component.literal("Treatment: "+treatment.label()).withStyle(ChatFormatting.GOLD));
+            io.github.meepwned4.rpgcore.item.SmithingItems.cast(event.getItemStack()).ifPresent(c->
+                    event.getToolTip().add(Component.literal("Cast blank: "+c.shape().label()+"; cool then demold").withStyle(ChatFormatting.GRAY)));
+            io.github.meepwned4.rpgcore.item.SmithingItems.protection(event.getItemStack()).ifPresent(p->{
+                event.getToolTip().add(Component.literal("Armor: "+p.armor()/100.0+" | Toughness: "+p.toughness()/100.0).withStyle(ChatFormatting.GRAY));
+                event.getToolTip().add(Component.literal("Weight: "+p.weight()+" | Mobility: -"+MiningProficiency.speedLabel(p.speedPenalty())).withStyle(ChatFormatting.GOLD));
+            });
             if(stock.form().equipment()){
-                event.getToolTip().add(Component.literal("Harvest tier: "+io.github.meepwned4.rpgcore.core.Smithing.capability(stock.metal()).name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.GRAY));
+                if(stock.form().tool())event.getToolTip().add(Component.literal("Harvest tier: "+io.github.meepwned4.rpgcore.core.Smithing.capability(stock.metal()).name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.GRAY));
                 io.github.meepwned4.rpgcore.item.SmithingItems.handle(event.getItemStack()).ifPresent(h->{
-                    event.getToolTip().add(Component.literal("Haft: "+h.species().replace('_',' ')+(h.quality()<0?" (ungraded)":" ("+MiningProficiency.speedLabel(h.quality())+")")).withStyle(ChatFormatting.GOLD));
-                    if(h.traits()!=null)event.getToolTip().add(Component.literal("Haft affinity: "+MiningProficiency.speedLabel(h.traits().affinity())).withStyle(ChatFormatting.DARK_AQUA));
+                    String woodPart=stock.form().protection()?"Board":"Haft";
+                    event.getToolTip().add(Component.literal(woodPart+": "+h.species().replace('_',' ')+(h.quality()<0?" (ungraded)":" ("+MiningProficiency.speedLabel(h.quality())+")")).withStyle(ChatFormatting.GOLD));
+                    if(h.traits()!=null)event.getToolTip().add(Component.literal(woodPart+" affinity: "+MiningProficiency.speedLabel(h.traits().affinity())).withStyle(ChatFormatting.DARK_AQUA));
                 });
                 event.getToolTip().add(Component.literal("Durability: "+(event.getItemStack().getMaxDamage()-event.getItemStack().getDamageValue())+"/"+event.getItemStack().getMaxDamage()).withStyle(ChatFormatting.GRAY));
             }

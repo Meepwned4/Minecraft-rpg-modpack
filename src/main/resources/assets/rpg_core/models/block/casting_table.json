@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "rpg_core:block/casting_table_top",
+    "down": "rpg_core:block/casting_table_bottom",
+    "north": "rpg_core:block/casting_table_front",
+    "south": "rpg_core:block/casting_table_side",
+    "east": "rpg_core:block/casting_table_side",
+    "west": "rpg_core:block/casting_table_side",
+    "particle": "rpg_core:block/casting_table_side"
+  }
+}

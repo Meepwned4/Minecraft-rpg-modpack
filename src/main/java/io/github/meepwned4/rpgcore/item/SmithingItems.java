@@ -49,18 +49,36 @@ public final class SmithingItems {
             return Optional.of(new Smithing.Handle(r.getString("species"),r.getInt("quality"),r.getInt("work"),t));
         }catch(IllegalArgumentException e){return Optional.empty();}
     }
+    public static SmithingMetallurgy.Treatment treatment(ItemStack stack){
+        var r=record(stack);if(!r.contains("treatment",Tag.TAG_STRING))return SmithingMetallurgy.Treatment.FORGED;
+        try{return SmithingMetallurgy.Treatment.valueOf(r.getString("treatment"));}
+        catch(IllegalArgumentException malformed){return null;}
+    }
+    public static Optional<SmithingMetallurgy.CastState> cast(ItemStack stack){
+        var r=record(stack).getCompound("casting");
+        if(!r.contains("shape",Tag.TAG_STRING)||!r.contains("accelerated",Tag.TAG_BYTE))return Optional.empty();
+        try{return Optional.of(new SmithingMetallurgy.CastState(Smithing.Operation.valueOf(r.getString("shape")),r.getBoolean("accelerated")));}
+        catch(IllegalArgumentException malformed){return Optional.empty();}
+    }
+    public static Optional<SmithingMetallurgy.Protection> protection(ItemStack stack){
+        var r=record(stack).getCompound("protection");
+        for(String key:new String[]{"durability","armor","toughness","knockback","weight","mobility"})if(!r.contains(key,Tag.TAG_INT))return Optional.empty();
+        try{return Optional.of(new SmithingMetallurgy.Protection(r.getInt("durability"),r.getInt("armor"),r.getInt("toughness"),r.getInt("knockback"),r.getInt("weight"),r.getInt("mobility")));}
+        catch(IllegalArgumentException malformed){return Optional.empty();}
+    }
     public static Smithing.Input input(ItemStack stack){
         if(stack.isEmpty()||stack.getCount()>99)return null;
         String id=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-        int w=Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()?WoodworkingItems.workmanship(stack):workmanship(stack);
+        int w=Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT||s.form()==Woodworking.Form.BOARD).isPresent()?WoodworkingItems.workmanship(stack):workmanship(stack);
+        var t=treatment(stack);if(t==null)return null;
         try{return new Smithing.Input(id,stack.getCount(),MaterialQualityItems.read(stack).orElse(null),MaterialQualityItems.readTraits(stack).orElse(null),
-                w,heat(stack),stack.getDamageValue(),stack.getMaxDamage(),workpiece(stack).orElse(null));}
+                w,heat(stack),stack.getDamageValue(),stack.getMaxDamage(),workpiece(stack).orElse(null),t,cast(stack).orElse(null));}
         catch(IllegalArgumentException malformed){return null;}
     }
     public static ItemStack output(Smithing.Plan plan,ItemStack original){
         if(plan.repairDamage()>=0){var copy=original.copyWithCount(1);copy.setDamageValue(plan.repairDamage());return copy;}
         var stack=new ItemStack(SmithingContent.resolve(plan.item()),plan.count());
-        if(plan.work()>=0||plan.heat()!=null||plan.handle()!=null||plan.workpiece()!=null)CustomData.update(DataComponents.CUSTOM_DATA,stack,root->{
+        if(plan.work()>=0||plan.heat()!=null||plan.handle()!=null||plan.workpiece()!=null||!plan.metallurgy().equals(SmithingMetallurgy.Finish.NONE))CustomData.update(DataComponents.CUSTOM_DATA,stack,root->{
             var r=new CompoundTag();r.putInt("version",Smithing.VERSION);
             if(plan.work()>=0)r.putInt("work",plan.work());
             if(plan.heat()!=null){r.putInt("heat",plan.heat().initial());r.putLong("tick",plan.heat().tick());}
@@ -76,6 +94,13 @@ public final class SmithingItems {
                 tag.putInt("last",w.lastFace());tag.putInt("heavy",w.heavy()?1:0);tag.putInt("defects",w.defects());tag.putInt("strain",w.strain());
                 tag.putInt("hits",w.hits());tag.putInt("ceiling",w.ceiling());tag.putLong("ready",w.readyAt());r.put("workpiece",tag);
             }
+            var advanced=plan.metallurgy();
+            if(advanced.treatment()!=SmithingMetallurgy.Treatment.FORGED)r.putString("treatment",advanced.treatment().name());
+            if(advanced.cast()!=null){var cs=new CompoundTag();cs.putString("shape",advanced.cast().shape().name());cs.putBoolean("accelerated",advanced.cast().accelerated());r.put("casting",cs);}
+            if(advanced.protection()!=null){var p=advanced.protection();var tag=new CompoundTag();
+                tag.putInt("durability",p.durability());tag.putInt("armor",p.armor());tag.putInt("toughness",p.toughness());
+                tag.putInt("knockback",p.knockback());tag.putInt("weight",p.weight());tag.putInt("mobility",p.speedPenalty());r.put("protection",tag);
+            }
             root.put(KEY,r);
         });
         if(plan.grade()!=null)MaterialQualityItems.writeIfAbsent(stack,plan.grade(),plan.traits());
@@ -90,6 +115,11 @@ public final class SmithingItems {
                     case SHOVEL->BlockTags.MINEABLE_WITH_SHOVEL;case HOE->BlockTags.MINEABLE_WITH_HOE;default->throw new IllegalArgumentException();};
                 stack.set(DataComponents.TOOL,tier.createToolProperties(tag));
             }
+        }
+        if(plan.metallurgy().protection()!=null){
+            var p=plan.metallurgy().protection();var form=Smithing.stock(plan.item()).orElseThrow().form();
+            stack.set(DataComponents.MAX_DAMAGE,p.durability());
+            stack.set(DataComponents.ATTRIBUTE_MODIFIERS,SmithingContent.protectionAttributes(form,p));
         }
         return stack;
     }

@@ -28,7 +28,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
     private boolean returned;
     public SmithingMenu(int id,Inventory inv,Smithing.Station station){this(id,inv,station,ContainerLevelAccess.NULL);}
     public SmithingMenu(int id,Inventory inv,Smithing.Station station,ContainerLevelAccess access){
-        super(station==Smithing.Station.FORGE?SmithingContent.FORGE_MENU.get():SmithingContent.ANVIL_MENU.get(),id);
+        super(SmithingContent.menu(station),id);
         this.station=station;this.access=access;owner=inv.player;operations=Smithing.operations(station);
         for(int i=0;i<6;i++){
             final int index=i;
@@ -36,7 +36,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
             addSlot(new Slot(work,i,x,32){
                 @Override public boolean isActive(){return visible(index);}
                 @Override public boolean mayPlace(ItemStack stack){return accepts(index,stack);}
-                @Override public int getMaxStackSize(){return index==4?1:super.getMaxStackSize();}
+                @Override public int getMaxStackSize(){return index==4||index==1&&(station==Smithing.Station.CASTING||station==Smithing.Station.TREATMENT)?1:super.getMaxStackSize();}
             });
         }
         for(int row=0;row<3;row++)for(int column=0;column<9;column++)addSlot(new Slot(inv,column+row*9+9,35+column*18,183+row*18));
@@ -63,22 +63,29 @@ public final class SmithingMenu extends AbstractContainerMenu {
     public int wear(int i){return wear[i].get();} public int durability(int i){return durability[i].get();}
     public int resultCount(int i){return resultCount[i].get();}
     public String resultMetal(int i){int n=resultMetal[i].get();return n<0||n>=SmithingCatalog.METALS.size()?"":SmithingCatalog.METALS.get(n).id().replace('_',' ');}
-    private boolean visible(int i){return i!=2&&i!=3&&i!=4||station==Smithing.Station.FORGE&&i!=4||station==Smithing.Station.ANVIL&&i==4;}
+    private boolean visible(int i){
+        if(i==0||i==5)return true;
+        return switch(station){case FORGE->i==1||i==2||i==3;case ANVIL->i==1||i==4;case CASTING->i==1||i==3;case TREATMENT->i==1;case ARMORER->i==1||i==2||i==4;};
+    }
     private static String id(ItemStack item){return BuiltInRegistries.ITEM.getKey(item.getItem()).toString();}
     private boolean accepts(int i,ItemStack stack){
         if(stack.isEmpty()||!visible(i)||i==OUTPUT)return false;
-        String id=id(stack);
+        String id=id(stack);var st=Smithing.stock(id).orElse(null);
         if(i==4)return Smithing.HAMMERS.contains(id);
-        if(i==3){
-            // Custom server fuel tables need not be separately transmitted. The server's plan validates them.
-            return true;
-        }
-        if(station==Smithing.Station.FORGE)return Smithing.forgeInput(id);
-        if(i==0)return Smithing.stock(id).filter(s->s.form()==Smithing.Form.HOT||s.form()==Smithing.Form.WORKPIECE||s.form().assembled()!=null||s.form().equipment()).isPresent();
-        return Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()||Smithing.inputMetal(id).isPresent();
+        if(i==3)return true; // custom fuel is validated by server policy
+        return switch(station){
+            case FORGE->Smithing.forgeInput(id);
+            case ANVIL->i==0?st!=null&&(st.form()==Smithing.Form.HOT||st.form()==Smithing.Form.WORKPIECE||st.form().assembled()!=null||st.form().equipment()):
+                    Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()||Smithing.inputMetal(id).isPresent();
+            case CASTING->i==0?st!=null&&st.form()==Smithing.Form.CAST_BLANK||Smithing.inputMetal(id).filter(m->m.ingot().equals(id)).isPresent():
+                    SmithingMetallurgy.MOLDS.containsKey(id)||id.equals("minecraft:water_bucket");
+            case TREATMENT->i==0?st!=null&&SmithingMetallurgy.component(st.form()):id.equals("minecraft:water_bucket")||id.equals(SmithingMetallurgy.OIL);
+            case ARMORER->i==0?st!=null&&st.form()==Smithing.Form.PLATE:i==1?st!=null&&st.form()==Smithing.Form.FITTING:
+                    id.equals("minecraft:leather")||Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.BOARD).isPresent();
+        };
     }
     @Override public boolean stillValid(Player player){
-        return !returned&&player==owner&&stillValid(access,player,station==Smithing.Station.FORGE?SmithingContent.FORGE.get():SmithingContent.ANVIL.get());
+        return !returned&&player==owner&&stillValid(access,player,SmithingContent.block(station));
     }
     private boolean permitted(ServerPlayer sp){
         return sp==owner&&sp.containerMenu==this&&!(sp instanceof FakePlayer)&&!sp.isCreative()&&!sp.isSpectator()&&sp.isAlive()
@@ -99,8 +106,10 @@ public final class SmithingMenu extends AbstractContainerMenu {
         for(int i=0;i<shape.length;i++)shape[i].set(i==0?-1:0);
         if(allowed){
             var stack=work.getItem(0);var h=SmithingItems.heat(stack);
-            Smithing.stock(id(stack)).filter(s->s.form()==Smithing.Form.HOT||s.form()==Smithing.Form.WORKPIECE).ifPresent(s->{
-                required.set(Smithing.workHeat(s.metal()));
+            Smithing.stock(id(stack)).filter(s->s.form()==Smithing.Form.HOT||s.form()==Smithing.Form.WORKPIECE||s.form()==Smithing.Form.CAST_BLANK||SmithingMetallurgy.component(s.form())).ifPresent(s->{
+                var advanced=SmithingItems.treatment(stack);
+                required.set(s.form()==Smithing.Form.CAST_BLANK?RpgCoreApi.smithing(server).metallurgy().castRelease():
+                        SmithingMetallurgy.component(s.form())?(advanced!=null&&advanced.quenched()?SmithingMetallurgy.temperHeat(s.metal()):SmithingMetallurgy.quenchHeat(s.metal())):Smithing.workHeat(s.metal()));
                 if(h!=null)heat.set(h.current(server.overworld().getGameTime(),RpgCoreApi.smithing(server)));
                 SmithingItems.workpiece(stack).ifPresent(w->{
                     int[] fields={w.recipe().ordinal(),w.length(),w.width(),w.socket(),w.target().length(),w.target().width(),w.target().socket(),
@@ -116,7 +125,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
             if(result.isEmpty())continue;
             var r=result.get();
             grade[i].set(r.grade()==null?-1:r.grade().quality());finish[i].set(r.work());wear[i].set(r.costs().wear());
-            durability[i].set(r.stats()==null?0:r.stats().durability());resultCount[i].set(r.count());
+            durability[i].set(r.stats()!=null?r.stats().durability():r.metallurgy().protection()!=null?r.metallurgy().protection().durability():0);resultCount[i].set(r.count());
             resultMetal[i].set(Smithing.inputMetal(r.item()).map(SmithingCatalog.METALS::indexOf).orElse(-1));
             if(fits(r))mask|=1<<i;
         }
@@ -140,9 +149,10 @@ public final class SmithingMenu extends AbstractContainerMenu {
             if(Smithing.forgeInput(id(moving)))moved=moveItemStackTo(moving,0,3,false);
             else if(List.of("minecraft:coal","minecraft:charcoal","rpg_core:forge_coke","minecraft:blaze_powder").contains(id(moving)))moved=moveItemStackTo(moving,3,4,false);
         }else{
-            if(accepts(4,moving))moved=moveItemStackTo(moving,4,5,false);
-            else if(accepts(0,moving))moved=moveItemStackTo(moving,0,1,false);
-            else if(accepts(1,moving))moved=moveItemStackTo(moving,1,2,false);
+            for(int i:new int[]{4,0,1,2,3}){
+                if(!accepts(i,moving)||i==3&&!List.of("minecraft:coal","minecraft:charcoal","rpg_core:forge_coke","minecraft:blaze_powder").contains(id(moving)))continue;
+                if(moveItemStackTo(moving,i,i+1,false)){moved=true;break;}
+            }
         }
         if(!moved&&index>=PLAYER_START)moved=index<HOTBAR_START?moveItemStackTo(moving,HOTBAR_START,END,false):moveItemStackTo(moving,PLAYER_START,HOTBAR_START,false);
         if(!moved||moving.getCount()==original.getCount())return ItemStack.EMPTY;

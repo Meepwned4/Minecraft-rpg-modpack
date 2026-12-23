@@ -3,7 +3,9 @@
   "values": [
     "rpg_core:aethral_ore",
     "rpg_core:aquamarine_ore",
+    "rpg_core:armorer_bench",
     "rpg_core:bismuth_ore",
+    "rpg_core:casting_table",
     "rpg_core:chromium_ore",
     "rpg_core:cobalt_ore",
     "rpg_core:corrupted_crystal_ore",
@@ -57,6 +59,7 @@
     "rpg_core:opal_ore",
     "rpg_core:platinum_ore",
     "rpg_core:pyrite_ore",
+    "rpg_core:quenching_trough",
     "rpg_core:rich_aethral_ore",
     "rpg_core:rich_bismuth_ore",
     "rpg_core:rich_chromium_ore",

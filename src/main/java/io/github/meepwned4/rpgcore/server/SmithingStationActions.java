@@ -27,7 +27,7 @@ public final class SmithingStationActions {
         return level.getServer().isSameThread()&&actor.level()==level&&actor.isAlive()&&!actor.isRemoved()
                 &&!(actor instanceof FakePlayer)&&(!(actor instanceof Player p)||(!p.isCreative()&&!p.isSpectator()))
                 &&actor.distanceToSqr(pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5)<=64
-                &&level.hasChunkAt(pos)&&level.getBlockState(pos).is(station==Smithing.Station.FORGE?SmithingContent.FORGE.get():SmithingContent.ANVIL.get())
+                &&level.hasChunkAt(pos)&&level.getBlockState(pos).is(SmithingContent.block(station))
                 &&inventory.getContainerSize()==6&&RpgCoreApi.isReady(level.getServer());
     }
     public static int level(LivingEntity actor,ServerLevel level){
@@ -49,6 +49,7 @@ public final class SmithingStationActions {
     }
     public static boolean fits(Container inventory,Smithing.Plan plan,ItemStack produced){
         if(produced.isEmpty())return false;
+        if(plan.metallurgy().remainder()!=null&&inventory.getItem(1).getCount()!=plan.costs().second())return false;
         if(plan.inPlace())return inventory.getItem(0).getCount()==plan.costs().first()&&produced.getCount()<=produced.getMaxStackSize();
         var old=inventory.getItem(OUTPUT);
         return (old.isEmpty()||ItemStack.isSameItemSameComponents(old,produced))&&old.getCount()+produced.getCount()<=produced.getMaxStackSize();
@@ -58,12 +59,9 @@ public final class SmithingStationActions {
         var maybe=preview(actor,level,pos,station,inventory,operation);if(maybe.isEmpty())return Optional.empty();
         var p=maybe.get();var result=SmithingItems.output(p,inventory.getItem(0));if(!fits(inventory,p,result))return Optional.empty();
         for(int i=0;i<4;i++)if(p.costs().slot(i)>0)inventory.removeItem(i,p.costs().slot(i));
-        if(p.costs().wear()>0){
-            // Deterministic tool wear, identical for NPC and player; no enchantment RNG in the forging policy.
-            var hammer=inventory.getItem(4);int damage=hammer.getDamageValue()+p.costs().wear();
-            if(damage>=hammer.getMaxDamage())inventory.setItem(4,ItemStack.EMPTY);
-            else hammer.setDamageValue(damage);
-        }
+        wear(inventory,4,p.costs().wear());
+        wear(inventory,1,p.metallurgy().moldWear());
+        if(p.metallurgy().remainder()!=null)inventory.setItem(1,new ItemStack(SmithingContent.resolve(p.metallurgy().remainder())));
         if(p.inPlace())inventory.setItem(0,result);
         else {
             var old=inventory.getItem(OUTPUT);
@@ -77,6 +75,10 @@ public final class SmithingStationActions {
         }
         return Optional.of(p);
     }
+    private static void wear(Container inventory,int slot,int amount){
+        if(amount==0)return;var tool=inventory.getItem(slot);int damage=tool.getDamageValue()+amount;
+        if(damage>=tool.getMaxDamage())inventory.setItem(slot,ItemStack.EMPTY);else tool.setDamageValue(damage);
+    }
     /** Plan a commission before walking to a station. This is advice only; execute() revalidates real inventories. */
     public static SmithingOrder.Decision adviseOrder(LivingEntity actor,ServerLevel level,SmithingOrder.Order order,
                                                      ItemStack stock,ItemStack fuel,ItemStack hammer,ItemStack haft){
@@ -84,6 +86,22 @@ public final class SmithingStationActions {
                 !RpgCoreApi.isReady(level.getServer()))return SmithingOrder.Decision.blocked(SmithingOrder.Status.INCOMPATIBLE_STOCK);
         return SmithingOrder.next(RpgCoreApi.smithing(level.getServer()),order,SmithingItems.input(stock),SmithingItems.input(fuel),
                 SmithingItems.input(hammer),SmithingItems.input(haft),level(actor,level),level.getServer().overworld().getGameTime());
+    }
+    /** Advanced orders share the same actor's level and real server-owned stock; advice has no side effects. */
+    public static SmithingMetallurgy.Decision adviseCasting(LivingEntity actor,ServerLevel level,Smithing.Operation shape,ItemStack stock,ItemStack mold,ItemStack fuel,ItemStack medium){
+        if(!canAdvise(actor,level))return new SmithingMetallurgy.Decision(SmithingMetallurgy.Status.INCOMPATIBLE,null);
+        return SmithingMetallurgy.castingOrder(RpgCoreApi.smithing(level.getServer()),shape,SmithingItems.input(stock),SmithingItems.input(mold),SmithingItems.input(fuel),SmithingItems.input(medium),level(actor,level),level.getServer().overworld().getGameTime());
+    }
+    public static SmithingMetallurgy.Decision adviseTreatment(LivingEntity actor,ServerLevel level,SmithingMetallurgy.Treatment target,ItemStack stock,ItemStack fuel,ItemStack medium){
+        if(!canAdvise(actor,level))return new SmithingMetallurgy.Decision(SmithingMetallurgy.Status.INCOMPATIBLE,null);
+        return SmithingMetallurgy.treatmentOrder(RpgCoreApi.smithing(level.getServer()),target,SmithingItems.input(stock),SmithingItems.input(fuel),SmithingItems.input(medium),level(actor,level),level.getServer().overworld().getGameTime());
+    }
+    public static SmithingMetallurgy.Decision adviseArmor(LivingEntity actor,ServerLevel level,Smithing.Operation product,ItemStack plate,ItemStack fitting,ItemStack lining,ItemStack hammer){
+        if(!canAdvise(actor,level))return new SmithingMetallurgy.Decision(SmithingMetallurgy.Status.INCOMPATIBLE,null);
+        return SmithingMetallurgy.protectionOrder(RpgCoreApi.smithing(level.getServer()),product,SmithingItems.input(plate),SmithingItems.input(fitting),SmithingItems.input(lining),SmithingItems.input(hammer),level(actor,level),level.getServer().overworld().getGameTime());
+    }
+    private static boolean canAdvise(LivingEntity actor,ServerLevel level){
+        return level.getServer().isSameThread()&&actor.level()==level&&actor.isAlive()&&!actor.isRemoved()&&!(actor instanceof FakePlayer)&&RpgCoreApi.isReady(level.getServer());
     }
     /** NPC decision aid. The job must still move stock/fuel between real stations and call execute for every action. */
     public static Optional<Smithing.Operation> recommendWork(LivingEntity actor,ServerLevel level,BlockPos pos,Container inventory){

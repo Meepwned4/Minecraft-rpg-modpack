@@ -29,11 +29,11 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
         }
         if(menu.station()==Smithing.Station.FORGE){
             addRenderableWidget(Button.builder(Component.literal("< Alloy"),b->{recipeIndex=Math.floorMod(recipeIndex-1,SmithingCatalog.ALLOYS.size());updateGuide();})
-                    .bounds(leftPos+8,topPos+94,70,18).build());
+                    .bounds(leftPos+8,topPos+114,70,18).build());
             recipeGuide=addRenderableWidget(Button.builder(Component.literal("Recipe"),b->{recipeIndex=(recipeIndex+1)%SmithingCatalog.ALLOYS.size();updateGuide();})
-                    .bounds(leftPos+80,topPos+94,70,18).build());
+                    .bounds(leftPos+80,topPos+114,70,18).build());
             addRenderableWidget(Button.builder(Component.literal("Alloy >"),b->{recipeIndex=(recipeIndex+1)%SmithingCatalog.ALLOYS.size();updateGuide();})
-                    .bounds(leftPos+152,topPos+94,70,18).build());
+                    .bounds(leftPos+152,topPos+114,70,18).build());
             updateGuide();
         }
         update();
@@ -61,6 +61,18 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             case HEAT_ONE->"Heat one billet, or reheat an unfinished workpiece (1-2 fuel).";
             case HEAT_TWO,HEAT_THREE->"Ingots or billets + one fuel per billet.";
             case COOL->"Up to three billets, other slots empty. No XP.";
+            case WARM->"Warm one quenched component into its tempering range using one fuel.";
+            case POUR->"Matching reusable mold + ingots + sufficiently hot fuel. Mold wears.";
+            case COOL_CAST->"Water bucket rapidly cools the blank; lowers workmanship. Returns bucket.";
+            case DEMOLD->"Open a sufficiently cooled cast blank. XP only on completion.";
+            case QUENCH_WATER->"Hot untreated hardenable component + water bucket. Harder but more brittle.";
+            case QUENCH_OIL->"Hot untreated hardenable component + oil. Gentler hardening.";
+            case TEMPER->"Warm a quenched component at the forge, then temper to improve durability.";
+            case ANNEAL->"Controlled cooling of hot unquenched stock; tougher but softer.";
+            case HELMET,CHESTPLATE,LEGGINGS,BOOTS,SHIELD->{
+                var req=SmithingMetallurgy.ARMOR.get(op);
+                yield req.plates()+" matching plates + "+req.fittings()+" matching fittings + "+req.padding()+(req.wooden()?" wooden boards":" leather")+" + hammer.";
+            }
             case ASSEMBLE->"One shaped blade/head + one shaped wooden haft + hammer.";
             case REPAIR->"Damaged forged equipment + matching ingot + hammer.";
             case DRAW->"Draw metal to the length target. Avoid exceeding the target.";
@@ -130,7 +142,13 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){
         g.drawString(font,title,8,7,TEXT,false);String lv=menu.level()>0?"Lv. "+menu.level():"Untrained";
         g.drawString(font,lv,imageWidth-8-font.width(lv),7,ACCENT,false);
-        String[] labels=menu.station()==Smithing.Station.FORGE?new String[]{"Metal A","B","C","Fuel","Output"}:new String[]{"Stock","Haft/ingot","","Hammer","Output"};
+        String[] labels=switch(menu.station()){
+            case FORGE->new String[]{"Metal A","B","C","Fuel","Output"};
+            case ANVIL->new String[]{"Stock","Haft/ingot","","Hammer","Output"};
+            case CASTING->new String[]{"Stock","Mold/water","","Fuel","Output"};
+            case TREATMENT->new String[]{"Stock","Liquid","","","Output"};
+            case ARMORER->new String[]{"Plate","Fittings","Lining","Hammer","Output"};
+        };
         int[] centers={26,66,106,146,204};
         for(int i=0;i<labels.length;i++)g.drawString(font,labels[i],centers[i]-font.width(labels[i])/2,22,MUTED,false);
         if(menu.hasWorkpiece()&&menu.station()==Smithing.Station.ANVIL){
@@ -145,13 +163,22 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             String h=menu.heat()<menu.required()?"Reheat":menu.readyTicks()>0?"Recovering":"Ready";
             g.drawString(font,h,170,153,menu.heat()<menu.required()?0xffe09486:ACCENT,false);
         }else{
-            String status=menu.getSlot(SmithingMenu.OUTPUT).hasItem()?"Collect finished stock from Output."
-                :menu.station()==Smithing.Station.FORGE?"Hover Recipe for alloy ingredients.":"Choose a shape to begin forging.";
-            g.drawString(font,status,8,117,TEXT,false);
+            String status=menu.getSlot(SmithingMenu.OUTPUT).hasItem()?"Collect finished stock from Output.":switch(menu.station()){
+                case FORGE->"Hover Recipe for alloy ingredients.";
+                case ANVIL->"Choose a shape to begin forging.";
+                case CASTING->"Pour ingots, cool the blank, then demold.";
+                case TREATMENT->"Reheat shaped parts at Forge before treatment.";
+                case ARMORER->"Cold plates + fittings + lining + hammer.";
+            };
+            int sy=menu.station()==Smithing.Station.FORGE?137:117;
+            g.drawString(font,status,8,sy,TEXT,false);
             if(menu.station()==Smithing.Station.ANVIL)g.drawString(font,"Hot billets + hammer; work in the stock slot.",8,132,MUTED,false);
-            if(menu.hasWorkpiece())g.drawString(font,"Heat 1 preserves the unfinished shape.",8,132,MUTED,false);
+            if(menu.hasWorkpiece())g.drawString(font,"Heat 1 preserves the unfinished shape.",8,sy+12,MUTED,false);
+            if(menu.station()==Smithing.Station.CASTING)g.drawString(font,"Natural cooling or water-assisted cooling.",8,132,MUTED,false);
+            if(menu.station()==Smithing.Station.TREATMENT)g.drawString(font,"Warm quenched parts for tempering.",8,132,MUTED,false);
+            if(menu.station()==Smithing.Station.ARMORER)g.drawString(font,"Shields use two shaped boards as lining.",8,132,MUTED,false);
         }
-        if(menu.required()>0)g.drawString(font,"Heat "+menu.heat()+"/"+menu.required(),112,171,MUTED,false);
+        if(menu.required()>0)g.drawString(font,(menu.station()==Smithing.Station.CASTING?"Cool ":"Heat ")+menu.heat()+"/"+menu.required(),112,171,MUTED,false);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){super.render(g,mx,my,partial);renderTooltip(g,mx,my);}
 }

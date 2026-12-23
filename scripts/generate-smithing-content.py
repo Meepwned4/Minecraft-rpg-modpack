@@ -51,8 +51,10 @@ java+=['    );','}']
 write(ROOT/'src/main/java/io/github/meepwned4/rpgcore/core/SmithingCatalog.java','\n'.join(java)+'\n')
 # Gray luminance masks are tinted by the server's item identity; the independent handle
 # layer uses the species of actual woodworking haft. All artwork is newly drawn.
-forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe','workpiece']
+forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe','workpiece','cast_blank','helmet','chestplate','leggings','boots','shield']
 equipment=['sword','axe','pickaxe','shovel','hoe']
+armor=['helmet','chestplate','leggings','boots']
+protection=armor+['shield']
 def sprite(form):
     im=Image.new('RGBA',(16,16));d=ImageDraw.Draw(im)
     a='#363636';b='#7d7d7d';c='#bfbfbf';h='#f4f4f4';g='#a5a5a5'
@@ -60,6 +62,39 @@ def sprite(form):
         d.polygon([(1,8),(5,4),(13,4),(15,8),(12,12),(2,12)],fill=a)
         d.polygon([(2,8),(5,5),(13,5),(14,8),(11,10),(2,10)],fill=c)
         d.polygon([(2,10),(11,10),(14,8),(12,11),(2,11)],fill=b);d.line((4,7,12,7),fill=h)
+    elif form=='cast_blank':
+        d.polygon([(1,7),(6,2),(13,3),(15,8),(11,14),(2,13)],fill=a)
+        d.polygon([(2,7),(6,3),(12,4),(14,8),(10,12),(3,12)],fill=b)
+        d.polygon([(4,7),(7,4),(11,5),(12,8),(9,11),(4,10)],fill=c)
+        d.line([(6,5),(10,5),(11,8)],fill=h);d.point((3,11),fill=g)
+    elif form=='helmet':
+        d.polygon([(2,6),(4,2),(11,2),(14,6),(14,13),(10,14),(10,9),(6,9),(6,14),(2,13)],fill=a)
+        d.polygon([(3,6),(5,3),(10,3),(13,6),(13,12),(11,13),(11,8),(5,8),(5,13),(3,12)],fill=c)
+        d.line((4,6,12,6),fill=h);d.line((7,3,7,7),fill=h);d.rectangle((5,8,10,9),fill=a)
+        d.point((3,11),fill=g);d.point((12,11),fill=g)
+    elif form=='chestplate':
+        d.polygon([(1,3),(5,1),(7,4),(8,4),(10,1),(14,3),(15,7),(12,9),(12,14),(3,14),(3,9),(0,7)],fill=a)
+        d.polygon([(2,4),(5,2),(7,5),(8,5),(10,2),(13,4),(14,7),(11,8),(11,13),(4,13),(4,8),(1,7)],fill=c)
+        d.line([(2,4),(5,3),(7,6),(8,6),(10,3),(13,4)],fill=h)
+        d.line((4,9,11,9),fill=b);d.line((4,11,11,11),fill=b);d.point((7,7),fill=h)
+    elif form=='leggings':
+        d.polygon([(3,1),(12,1),(13,6),(12,15),(8,15),(7,8),(6,15),(2,15),(2,5)],fill=a)
+        d.polygon([(4,2),(11,2),(12,6),(11,14),(9,14),(7,6),(5,14),(3,14),(3,5)],fill=c)
+        d.line((3,4,12,4),fill=h);d.line((3,7,5,7),fill=b);d.line((9,7,11,7),fill=b)
+        d.line((3,11,5,11),fill=b);d.line((9,11,11,11),fill=b)
+    elif form=='boots':
+        d.polygon([(2,2),(6,2),(6,9),(7,11),(7,14),(0,14),(0,11),(2,9)],fill=a)
+        d.polygon([(10,2),(14,2),(14,9),(15,11),(15,14),(8,14),(8,11),(10,9)],fill=a)
+        d.polygon([(3,3),(5,3),(5,10),(6,12),(6,13),(1,13),(1,11),(3,10)],fill=c)
+        d.polygon([(11,3),(13,3),(13,10),(14,12),(14,13),(9,13),(9,11),(11,10)],fill=c)
+        d.line((3,4,5,4),fill=h);d.line((11,4,13,4),fill=h);d.line((1,12,6,12),fill=b);d.line((9,12,14,12),fill=b)
+    elif form=='shield':
+        d.polygon([(2,1),(13,1),(14,4),(13,10),(11,13),(7,15),(3,12),(1,9),(1,4)],fill=a)
+        d.polygon([(3,2),(12,2),(13,4),(12,10),(10,12),(7,14),(4,11),(2,9),(2,4)],fill=c)
+        d.polygon([(4,3),(11,3),(12,5),(11,9),(9,11),(7,13),(4,10),(3,8),(3,5)],fill=(0,0,0,0))
+        d.line((3,2,12,2),fill=h)
+        d.ellipse((5,5,9,9),fill=a);d.ellipse((6,6,8,8),fill=h)
+        for pt in [(3,3),(12,3),(3,8),(11,9),(7,13)]:d.point(pt,fill=g)
     elif form=='workpiece':
         d.polygon([(1,11),(2,7),(5,6),(9,2),(13,3),(15,6),(12,9),(9,10),(6,14),(3,14)],fill=a)
         d.polygon([(2,10),(4,7),(6,7),(10,3),(13,4),(14,6),(11,8),(8,9),(5,13),(3,13)],fill=c)
@@ -105,6 +140,12 @@ def haft(kind):
     return im
 masks={f:sprite(f) for f in forms}
 handle={f:haft(f) for f in equipment}
+shieldwood=Image.new('RGBA',(16,16));sd=ImageDraw.Draw(shieldwood)
+sd.polygon([(4,3),(11,3),(12,5),(11,9),(9,11),(7,13),(4,10),(3,8),(3,5)],fill='#bcbcbc')
+sd.line((5,4,5,10),fill='#707070');sd.line((10,4,10,10),fill='#858585');sd.line((8,4,8,5),fill='#e5e5e5')
+sd.ellipse((5,5,9,9),fill=(0,0,0,0))
+handle['shield']=shieldwood
+
 for f,im in masks.items():png(A/'textures/item/smithing'/f'{f}.png',im)
 for f,im in handle.items():png(A/'textures/item/smithing'/f'{f}_haft.png',im)
 glow=Image.new('RGBA',(16,16));dr=ImageDraw.Draw(glow);dr.line([(3,8),(6,6),(12,6)],fill='#ffbc85');dr.point((4,9),fill='#ff7849')
@@ -116,9 +157,20 @@ for id,raw,ingot,color in metal:
     for form in forms:
         item='forged_'+id+'_'+form
         tex={'layer0':rid('item/smithing/'+form)}
-        if form in equipment:tex['layer1']=rid('item/smithing/'+form+'_haft')
+        if form in equipment or form=='shield':tex['layer1']=rid('item/smithing/'+form+'_haft')
         if form=='hot_billet':tex['layer1']=rid('item/smithing/hot_glow')
-        model(item,tex,'minecraft:item/handheld' if form in equipment else 'minecraft:item/generated')
+        if form=='shield':
+            base={'parent':'minecraft:item/generated','textures':tex,
+                  'display':{'firstperson_righthand':{'rotation':[0,-35,0],'translation':[2,1,1],'scale':[1.1,1.1,1.1]},
+                             'firstperson_lefthand':{'rotation':[0,35,0],'translation':[2,1,1],'scale':[1.1,1.1,1.1]}},
+                  'overrides':[{'predicate':{'blocking':1},'model':rid('item/'+item+'_blocking')}]}
+            js(A/'models/item'/f'{item}.json',base)
+            js(A/'models/item'/f'{item}_blocking.json',{'parent':'minecraft:item/generated','textures':tex,
+                'display':{'firstperson_righthand':{'rotation':[0,-10,0],'translation':[-2,4,1],'scale':[1.3,1.3,1.3]},
+                           'firstperson_lefthand':{'rotation':[0,10,0],'translation':[-2,4,1],'scale':[1.3,1.3,1.3]},
+                           'thirdperson_righthand':{'rotation':[0,-45,0],'translation':[0,4,1],'scale':[1,1,1]},
+                           'thirdperson_lefthand':{'rotation':[0,45,0],'translation':[0,4,1],'scale':[1,1,1]}}})
+        else:model(item,tex,'minecraft:item/handheld' if form in equipment else 'minecraft:item/generated')
         lang['item.rpg_core.'+item]=human(id)+' '+human(form)
 def tag(path,values):
     old=json.loads(path.read_text()) if path.exists() else {'replace':False,'values':[]}
@@ -136,7 +188,14 @@ def prepend_tag(path,values):
     old=json.loads(path.read_text()) if path.exists() else {'replace':False,'values':[]}
     own=set(values);old['values']=list(values)+[v for v in old['values'] if not isinstance(v,str) or v not in own]
     js(path,old)
-alltools=[rid('forged_'+id+'_'+f) for id,_,_,_ in metal for f in equipment]
+alltools=[rid('forged_'+id+'_'+f) for id,_,_,_ in metal for f in equipment+protection]
+for f,t in [('helmet','head_armor'),('chestplate','chest_armor'),('leggings','leg_armor'),('boots','foot_armor')]:
+    values=[rid('forged_'+id+'_'+f) for id,_,_,_ in metal]
+    tag(RES/'data/minecraft/tags/item'/f'{t}.json',values)
+    tag(RES/'data/minecraft/tags/item/enchantable'/f'{t}.json',values)
+tag(RES/'data/minecraft/tags/item/enchantable/armor.json',[rid('forged_'+id+'_'+f) for id,_,_,_ in metal for f in armor])
+tag(RES/'data/c/tags/item/tools/shield.json',[rid('forged_'+id+'_shield') for id,_,_,_ in metal])
+
 hammerids=[]
 for id,ingredient,col in [('stone','minecraft:cobblestone','#969193'),('bronze',rid('bronze_ingot'),'#d59c61'),('iron','minecraft:iron_ingot','#d1d2d5'),('steel',rid('steel_ingot'),'#9eaac0')]:
     item=id+'_smithing_hammer';hammerids.append(rid(item));im=Image.new('RGBA',(16,16));d=ImageDraw.Draw(im)
@@ -195,24 +254,140 @@ js(D/'recipe/smithing_forge.json',{'type':'minecraft:crafting_shaped','category'
     'key':{'B':{'item':'minecraft:cobblestone'},'F':{'item':'minecraft:furnace'}},'result':{'id':rid('smithing_forge'),'count':1}})
 js(D/'recipe/smithing_anvil.json',{'type':'minecraft:crafting_shaped','category':'misc','pattern':['III',' S ','SSS'],
     'key':{'I':{'item':'minecraft:iron_ingot'},'S':{'item':'minecraft:cobblestone'}},'result':{'id':rid('smithing_anvil'),'count':1}})
+# Seven individually shaped durable brick/clay molds, plus oil flask.
+mold_patterns={
+    'sword_blade':[' C ',' C ',' B '], 'axe_head':['BCC','BC ',' B '],
+    'pickaxe_head':['CCC',' B ',' B '], 'shovel_head':[' CC',' CC',' B '],
+    'hoe_head':['BCC','  B','  B'], 'plate':['CCC','CBC','CCC'], 'fitting':[' C ','CBC',' C ']}
+for f,pattern in mold_patterns.items():
+    item=f+'_mold';im=Image.new('RGBA',(16,16));d=ImageDraw.Draw(im)
+    d.polygon([(1,4),(4,1),(13,1),(15,4),(15,12),(12,15),(3,15),(1,12)],fill='#49342e')
+    d.polygon([(2,4),(5,2),(12,2),(14,4),(14,11),(11,14),(4,14),(2,11)],fill='#a66d51')
+    d.rectangle((3,3,12,12),fill='#765045',outline='#ce9670')
+    inset=masks[f].resize((8,8),Image.Resampling.NEAREST)
+    dark=Image.new('RGBA',(8,8),'#3d3030');dark.putalpha(inset.getchannel('A'));im.alpha_composite(dark,(4,4))
+    png(A/'textures/item'/f'{item}.png',im);model(item,{'layer0':rid('item/'+item)})
+    lang['item.rpg_core.'+item]=human(f)+' Mold'
+    js(D/'recipe'/f'{item}.json',{'type':'minecraft:crafting_shaped','category':'equipment','pattern':pattern,
+         'key':{'B':{'item':'minecraft:brick'},'C':{'item':'minecraft:clay_ball'}},'result':{'id':rid(item),'count':1}})
+im=Image.new('RGBA',(16,16));d=ImageDraw.Draw(im)
+d.polygon([(6,1),(10,1),(10,4),(13,7),(13,13),(11,15),(4,15),(2,13),(2,7),(6,4)],fill='#3a2f2a')
+d.rectangle((6,2,9,4),fill='#bba16c');d.polygon([(3,8),(12,8),(12,12),(10,14),(5,14),(3,12)],fill='#bd8a31')
+d.line((4,8,4,12),fill='#efd693');d.line((9,9,11,10),fill='#8c5e29')
+png(A/'textures/item/quenching_oil.png',im);model('quenching_oil',{'layer0':rid('item/quenching_oil')});lang['item.rpg_core.quenching_oil']='Quenching Oil'
+js(D/'recipe/quenching_oil.json',{'type':'minecraft:crafting_shapeless','category':'misc','ingredients':[{'item':'minecraft:wheat_seeds'},{'item':'minecraft:wheat_seeds'},{'item':'minecraft:glass_bottle'}],'result':{'id':rid('quenching_oil'),'count':1}})
+newstations={
+ 'casting_table':('Casting Table',['BBB','IFI','SSS'],{'B':'minecraft:brick','I':'minecraft:iron_ingot','F':'minecraft:furnace','S':'minecraft:cobblestone'}),
+ 'quenching_trough':('Quenching Trough',['I I','IBI','SSS'],{'I':'minecraft:iron_ingot','B':'minecraft:bucket','S':'minecraft:cobblestone'}),
+ 'armorer_bench':("Armorer's Bench",['III','BWB','SSS'],{'I':'minecraft:iron_ingot','B':'minecraft:brick','W':'minecraft:crafting_table','S':'minecraft:cobblestone'})}
+for block,(name,pattern,keys) in newstations.items():
+    for side in ['top','side','front','bottom']:
+        im=Image.new('RGBA',(16,16),'#55433b');d=ImageDraw.Draw(im)
+        d.rectangle((0,0,15,3),fill='#767078');d.line((0,0,15,0),fill='#b7aaa1')
+        d.rectangle((1,4,14,12),fill='#403936');d.rectangle((0,13,15,15),fill='#6e5750')
+        for x in (2,12):d.rectangle((x,4,x+1,12),fill='#958078')
+        if block=='casting_table':
+            if side=='top':
+                d.rectangle((1,1,14,14),fill='#5c4a46',outline='#a98a76')
+                d.rectangle((3,3,8,10),fill='#322d30',outline='#b27653');d.rectangle((10,4,13,12),fill='#473234')
+                d.line((4,4,7,4),fill='#ffb16b');d.line((7,7,11,7),fill='#db703e',width=2)
+            elif side=='front':
+                d.rectangle((4,5,11,11),fill='#261e20');d.rectangle((5,8,10,10),fill='#a14f31');d.point((8,9),fill='#ffbf76')
+        elif block=='quenching_trough':
+            if side=='top':
+                d.rectangle((1,1,14,14),fill='#8c9ca2',outline='#bfcbd0');d.rectangle((3,3,12,12),fill='#28536b')
+                d.line((4,5,10,5),fill='#77a9bd');d.line((6,8,12,8),fill='#83bbce');d.line((3,11,8,11),fill='#457c9b')
+            else:
+                d.rectangle((0,1,15,10),fill='#60747b');d.line((0,2,15,2),fill='#c0cbd0');d.line((0,9,15,9),fill='#344852')
+                for x in (2,13):d.point((x,5),fill='#c7bdac')
+        else:
+            if side=='top':
+                d.rectangle((1,1,14,14),fill='#966b4a');d.line((1,5,14,5),fill='#72483c');d.line((1,10,14,10),fill='#72483c')
+                d.rectangle((3,3,7,8),fill='#b2b8b7',outline='#555b5c');d.line((10,3,12,10),fill='#c7c3b0',width=2)
+                d.rectangle((10,11,13,13),fill='#604431')
+            else:
+                d.rectangle((2,4,13,9),fill='#865c43');d.rectangle((4,5,11,8),outline='#c19567');d.point((7,6),fill='#e4c589')
+        png(A/'textures/block'/f'{block}_{side}.png',im)
+    js(A/'models/block'/f'{block}.json',{'parent':'minecraft:block/cube','textures':{
+        'up':rid('block/'+block+'_top'),'down':rid('block/'+block+'_bottom'),'north':rid('block/'+block+'_front'),
+        'south':rid('block/'+block+'_side'),'east':rid('block/'+block+'_side'),'west':rid('block/'+block+'_side'),'particle':rid('block/'+block+'_side')}})
+    js(A/'blockstates'/f'{block}.json',{'variants':{'':{'model':rid('block/'+block)}}})
+    js(A/'models/item'/f'{block}.json',{'parent':rid('block/'+block)})
+    js(D/'loot_table/blocks'/f'{block}.json',{'type':'minecraft:block','pools':[{'rolls':1,'conditions':[{'condition':'minecraft:survives_explosion'}],'entries':[{'type':'minecraft:item','name':rid(block)}]}]})
+    js(D/'recipe'/f'{block}.json',{'type':'minecraft:crafting_shaped','category':'misc','pattern':pattern,'key':{k:{'item':v} for k,v in keys.items()},'result':{'id':rid(block),'count':1}})
+    lang['block.rpg_core.'+block]=name;lang['screen.rpg_core.'+block]=name
 picktag=RES/'data/minecraft/tags/block/mineable/pickaxe.json'
-pick=json.loads(picktag.read_text());pick['values']=sorted(set(pick['values'])|{rid('smithing_forge'),rid('smithing_anvil')});js(picktag,pick)
+pick=json.loads(picktag.read_text());pick['values']=sorted(set(pick['values'])|{rid('smithing_forge'),rid('smithing_anvil'),*(rid(b) for b in newstations)});js(picktag,pick)
 lang.update({'screen.rpg_core.smithing_forge':'Metalworking Forge','screen.rpg_core.smithing_anvil':'Smithing Anvil'})
 js(lp,dict(sorted(lang.items())))
 # Review atlas is actual palette-multiplied art, including sample haft tones.
 def tint(im,color):
     rgb=tuple(int(color[i:i+2],16) for i in (0,2,4));out=Image.new('RGBA',im.size)
     out.putdata([(r*rgb[0]//255,g*rgb[1]//255,b*rgb[2]//255,a) for r,g,b,a in im.getdata()]);return out
-atlas=Image.new('RGB',(1144,65+len(metal)*38),'#292324');ad=ImageDraw.Draw(atlas);font=ImageFont.load_default()
+atlas=Image.new('RGB',(163+69*len(forms)+20,65+len(metal)*38),'#292324');ad=ImageDraw.Draw(atlas);font=ImageFont.load_default()
 ad.text((12,12),'SMITHING / ORIGINAL METAL MASKS + MATERIAL TINTS + INDEPENDENT HAFT LAYERS',font=font,fill='#ecd9bf')
 for j,f in enumerate(forms):ad.text((163+j*69,35),human(f),font=font,fill='#bcd0d7')
 for i,(id,_,_,color) in enumerate(metal):
     y=59+i*38;ad.text((12,y+9),human(id),font=font,fill='#fff0d9')
     for j,f in enumerate(forms):
         im=tint(masks[f],color)
-        if f in equipment:im.alpha_composite(tint(handle[f],'bf905c'))
+        if f in equipment or f=='shield':im.alpha_composite(tint(handle[f],'bf905c'))
         if f=='hot_billet':im.alpha_composite(glow)
         im=im.resize((32,32),Image.Resampling.NEAREST);x=163+j*69
         ad.rectangle((x,y,x+31,y+31),fill='#3e3534');atlas.paste(im,(x,y),im)
 png(ROOT/'docs/smithing-artwork-atlas.png',atlas)
+# Original standard humanoid UV sheet: separately shaded faces, riveted collar,
+# visor, pauldrons, articulated waist/knees, and boots. No vanilla textures copied.
+def armor_sheet(inner):
+    im=Image.new('RGBA',(64,32));d=ImageDraw.Draw(im)
+    def panel(box,base,top=True):
+        x,y,w,h=box
+        d.rectangle((x,y,x+w-1,y+h-1),fill=base)
+        if h>2:
+            if top:d.line((x,y,x+w-1,y),fill='#e1e1e1')
+            d.line((x,y+h-1,x+w-1,y+h-1),fill='#575757')
+        if w>3:
+            d.line((x,y,x,y+h-1),fill='#777777')
+            d.line((x+w-1,y,x+w-1,y+h-1),fill='#515151')
+        if w>4 and h>4:
+            d.point((x+1,y+1),fill='#f0f0f0');d.point((x+w-2,y+1),fill='#cecece')
+            d.line((x+1,y+h//2,x+w-2,y+h//2),fill='#a4a4a4')
+    def cube(u,v,w,h,depth,part,rows=None):
+        top=(u+depth,v,w,depth);bottom=(u+depth+w,v,w,depth)
+        if rows is None:panel(top,'#b4b4b4');panel(bottom,'#757575')
+        for j,(x,fw) in enumerate([(u,depth),(u+depth,w),(u+depth+w,depth),(u+depth+w+depth,w)]):
+            y=v+depth;rh=h
+            if rows is not None:y+=rows[0];rh=rows[1]
+            panel((x,y,fw,rh),['#949494','#b9b9b9','#888888','#a1a1a1'][j])
+            if part=='helmet' and j==1:
+                d.rectangle((x+1,y+3,x+fw-2,y+4),fill=(0,0,0,0));d.line((x+1,y+2,x+fw-2,y+2),fill='#ededed')
+                d.line((x+fw//2,y+5,x+fw//2,y+rh-1),fill='#d4d4d4')
+            if part=='torso' and j in (1,3):
+                d.line((x+1,y+3,x+fw//2,y+5),fill='#d6d6d6');d.line((x+fw//2,y+5,x+fw-2,y+3),fill='#dedede')
+                for ly in range(y+7,y+rh-1,2):d.line((x+1,ly,x+fw-2,ly),fill='#797979')
+    if not inner:
+        cube(0,0,8,8,8,'helmet')
+        cube(16,16,8,12,4,'torso')
+        cube(40,16,4,12,4,'arm')
+        cube(0,16,4,12,4,'boot',(8,4))
+        panel((8,16,4,4),'#7e7e7e')
+    else:
+        cube(16,16,8,12,4,'waist',(7,5))
+        cube(0,16,4,12,4,'legs')
+    return im
+wear1=armor_sheet(False);wear2=armor_sheet(True)
+wearatlas=Image.new('RGB',(1190,1040),'#292324');wa=ImageDraw.Draw(wearatlas)
+wa.text((12,8),'ARMOR / 35 MATERIAL SETS — INVENTORY + WORN LAYER 1 / LAYER 2',font=font,fill='#ecd9bf')
+for i,(id,_,_,color) in enumerate(metal):
+    layer1=tint(wear1,color);layer2=tint(wear2,color)
+    for layer,im in [(1,layer1),(2,layer2)]:png(A/'textures/models/armor'/f'forged_{id}_layer_{layer}.png',im)
+    x=10+(i%7)*168;y=30+(i//7)*200
+    wa.text((x,y),human(id),font=font,fill='#f3e3d3')
+    for j,f in enumerate(protection):
+        im=tint(masks[f],color)
+        if f=='shield':im.alpha_composite(tint(handle[f],'bf905c'))
+        im=im.resize((28,28),Image.Resampling.NEAREST);wearatlas.paste(im,(x+j*31,y+17),im)
+    for k,im in enumerate((layer1,layer2)):
+        im=im.resize((128,64),Image.Resampling.NEAREST);wearatlas.paste(im,(x,y+52+k*68),im)
+png(ROOT/'docs/armor-artwork-atlas.png',wearatlas)
 print(f'Smithing content: {n} files {"verified" if check else "written"}; {len(metal)} metals, {len(metal)*len(forms)} material-specific item models, {len(alloys)} alloy recipes.')

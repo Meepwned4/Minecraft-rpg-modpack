@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "up": "rpg_core:block/armorer_bench_top",
+    "down": "rpg_core:block/armorer_bench_bottom",
+    "north": "rpg_core:block/armorer_bench_front",
+    "south": "rpg_core:block/armorer_bench_side",
+    "east": "rpg_core:block/armorer_bench_side",
+    "west": "rpg_core:block/armorer_bench_side",
+    "particle": "rpg_core:block/armorer_bench_side"
+  }
+}
