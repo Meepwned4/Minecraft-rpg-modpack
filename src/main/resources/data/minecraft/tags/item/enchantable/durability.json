@@ -1,0 +1,25 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_bow",
+    "rpg_core:spruce_bow",
+    "rpg_core:birch_bow",
+    "rpg_core:jungle_bow",
+    "rpg_core:acacia_bow",
+    "rpg_core:dark_oak_bow",
+    "rpg_core:mangrove_bow",
+    "rpg_core:cherry_bow",
+    "rpg_core:crimson_bow",
+    "rpg_core:warped_bow",
+    "rpg_core:leywood_bow",
+    "rpg_core:aetherbloom_bow",
+    "rpg_core:hushwood_bow",
+    "rpg_core:emberbark_bow",
+    "rpg_core:moonwillow_bow",
+    "rpg_core:blightwood_bow",
+    "rpg_core:flint_woodworking_kit",
+    "rpg_core:bronze_woodworking_kit",
+    "rpg_core:iron_woodworking_kit",
+    "rpg_core:steel_woodworking_kit"
+  ]
+}

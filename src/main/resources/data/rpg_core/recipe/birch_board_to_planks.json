@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:birch_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:birch_planks",
+    "count": 1
+  }
+}

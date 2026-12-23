@@ -121,6 +121,21 @@ public final class RpgCoreApi {
                 MagicTreeCatalog.forTimber(timber.species().id()).map(MagicTreeCatalog.Tree::resin).orElse(null));
     }
 
+    /** Same pure woodworking assessment and progression for all actor UUIDs. */
+    public static Track.Progress woodworkingProgress(MinecraftServer server, UUID actor) {
+        Session s = session(server);
+        Track track = s.rules().tracks().get(Woodworking.TRACK);
+        return track == null || track.kind() != Track.Kind.SKILL ? null
+                : s.store().progress(actor, s.rules(), Woodworking.TRACK);
+    }
+    public static Woodworking.Settings woodworking(MinecraftServer server) { return session(server).woodworking(); }
+    public static boolean woodworkingAwardEnabled(MinecraftServer server, String action) {
+        Session s = session(server);
+        return s.rules().hasAction(action) && s.rules().awardsFor(action).containsKey(Woodworking.TRACK)
+                && s.rules().tracks().get(Woodworking.TRACK) != null
+                && s.rules().tracks().get(Woodworking.TRACK).kind() == Track.Kind.SKILL;
+    }
+
     /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
     public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
         return depositAssessment(level, pos).map(GeologicalEnvironment.Assessment::deposit);
@@ -383,6 +398,7 @@ public final class RpgCoreApi {
         Path axeConfig = directory.resolve("woodcutting-proficiency.rules");
         Path forestryData = directory.resolve("forestry.dat");
         Path prospectingConfig = directory.resolve("prospecting.rules");
+        Path woodworkingConfig = directory.resolve("woodworking.rules");
         try {
             Files.createDirectories(directory);
             if (Files.notExists(config)) {
@@ -412,6 +428,9 @@ public final class RpgCoreApi {
                     }
                     if (RulesFileUpgrade.enableProspecting(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Prospecting; existing XP retained");
+                    }
+                    if (RulesFileUpgrade.enableWoodworking(config, template)) {
+                        System.out.println("RPG_CORE_RULES enabled Woodworking; existing XP retained");
                     }
                     if (RulesFileUpgrade.enableMiningTechniques(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled mining techniques; original rules backed up; existing XP retained");
@@ -518,8 +537,14 @@ public final class RpgCoreApi {
             try (Reader reader = Files.newBufferedReader(prospectingConfig, StandardCharsets.UTF_8)) {
                 prospectingSearch = ProspectingSearch.Settings.parse(reader);
             }
+            installDefault(woodworkingConfig, "/rpg_woodworking.rules");
+            Woodworking.Settings woodworking;
+            try (Reader reader = Files.newBufferedReader(woodworkingConfig, StandardCharsets.UTF_8)) {
+                woodworking = Woodworking.Settings.parse(reader);
+            }
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate()));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking));
+            System.out.println("RPG_CORE_WOODWORKING species=" + Woodworking.SPECIES.size() + " operations=" + Woodworking.Operation.values().length);
             System.out.println("RPG_CORE_PROSPECTING ranges=" + prospectingSearch.tiers().stream().map(ProspectingSearch.Tier::radius).toList());
             System.out.println("RPG_CORE_FORESTRY species=" + forestry.species().size() + " mappedBlocks=" + forestry.blocks().size());
             System.out.println("RPG_CORE_MINING_HAZARDS enabled=" + hazards.enabled());
@@ -599,5 +624,5 @@ public final class RpgCoreApi {
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
                            MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData,
-                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate) {}
+                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking) {}
 }

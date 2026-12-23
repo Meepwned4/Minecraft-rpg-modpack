@@ -1,6 +1,7 @@
 {
   "replace": false,
   "values": [
+    "rpg_core:woodworking_bench",
     "rpg_core:leywood_log",
     "rpg_core:leywood_wood",
     "rpg_core:stripped_leywood_log",

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:mangrove_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:mangrove_planks",
+    "count": 1
+  }
+}

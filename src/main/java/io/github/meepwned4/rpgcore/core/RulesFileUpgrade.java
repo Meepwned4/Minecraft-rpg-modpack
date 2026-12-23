@@ -197,6 +197,37 @@ public final class RulesFileUpgrade {
         return true;
     }
 
+    /** First installation of Woodworking. Preserve custom action rates, curves and removed secondary tracks. */
+    public static boolean enableWoodworking(Path config, String defaults) throws IOException {
+        String marker = "# Phase 2.8 woodworking; retain marker to intentionally disable the track/action.";
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(marker))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Rules stock = Rules.parse(new StringReader(defaults));
+        Track track = old.tracks().get(Woodworking.TRACK);
+        if (track != null && track.kind() != Track.Kind.SKILL) return false;
+        if (track == null && old.tracks().size() >= SkillSnapshot.MAX_ENTRIES) return false;
+        var updated = new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        if (track == null) {
+            String definition = defaults.lines().map(RulesFileUpgrade::directive)
+                    .filter(l -> l.startsWith("track skill " + Woodworking.TRACK + " ")).findFirst().orElseThrow();
+            updated.append(definition).append("\n");
+        }
+        for (String action : new java.util.TreeSet<>(Woodworking.ACTIONS)) {
+            if (old.hasAction(action)) continue;
+            updated.append("action ").append(action);
+            for (var e : new TreeMap<>(stock.awardsFor(action)).entrySet()) {
+                if (e.getKey().equals(Woodworking.TRACK) || old.tracks().containsKey(e.getKey()))
+                    updated.append(" ").append(e.getKey()).append("=").append(e.getValue());
+            }
+            updated.append("\n");
+        }
+        try { Rules.parse(new StringReader(updated.toString())); }
+        catch (IOException incompatible) { return false; }
+        replaceWithBackup(config, updated.toString(), ".pre-woodworking.bak");
+        return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }

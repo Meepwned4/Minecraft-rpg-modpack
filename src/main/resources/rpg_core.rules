@@ -42,3 +42,11 @@ action rpg_core:train_precision_extraction rpg_core:mining_precision=4
 # Phase 2.5 prospecting; retain marker to intentionally disable the track/action.
 track skill rpg_core:prospecting 100 4000 600 28
 action rpg_core:survey_deposit rpg_core:prospecting=16 rpg_core:perception=3 rpg_core:intellect=2
+
+# Phase 2.8 woodworking; retain marker to intentionally disable the track/action.
+track skill rpg_core:woodworking 100 4000 600 28
+action rpg_core:saw_timber rpg_core:woodworking=6 rpg_core:dexterity=1
+action rpg_core:square_timber rpg_core:woodworking=8 rpg_core:strength=2
+action rpg_core:shape_wood rpg_core:woodworking=8 rpg_core:dexterity=2
+action rpg_core:carve_wood rpg_core:woodworking=10 rpg_core:dexterity=2
+action rpg_core:assemble_wooden_bow rpg_core:woodworking=14 rpg_core:dexterity=3

@@ -29,7 +29,9 @@ Phase 2.5a (after 2.7) revises Prospecting following user feedback: sample natur
 for live nearby trace, distance and directional clues rather than requiring exposed ore.
 Phase 2.5b removes directional clues from novice field surveys so beginners must compare samples.
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
-The standalone engine suite passes 138/138. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
+16 species-specific component families and functional bows with crafted durability.
+The standalone engine suite passes 150/150. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -70,8 +72,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes seven skills and six attributes. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
+The current alpha exposes eight skills and six attributes. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking has a dedicated server-authoritative crafting adapter. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -1829,6 +1831,156 @@ drops and the Forestry skill panel. Verify player-placed log recycling does not
 train or produce magical resin. Explore fresh chunks of each habitat and confirm
 generation. Test an existing backed-up world for migration and XP retention.
 
+## Phase 2.8 — Woodworking and modular timber components
+
+Woodworking is an independent, practice-based skill. A purpose-built **Woodworking
+Bench** opens an original, compact workshop interface with slots for timber,
+a woodworking kit, optional string and the real completed output. It shows
+available operations, the actor's skill level, the proposed workmanship and
+material grade, tool wear and bow durability before the player commits. There
+are no skill-level recipe gates: choose the operation directly, then retrieve
+the result from the output slot. A full/incompatible output prevents further
+processing until collected. The bench uses a private temporary menu, like a
+crafting table; remaining inputs, tools and completed output return through
+the usual container cleanup when closed. It is not a shared storage block.
+
+**Starter recipes:** craft the bench from planks, sticks and flint in a normal
+crafting table (top row three planks, middle row stick/flint/stick, bottom
+row stick/empty/stick). Craft a woodworking kit using three units of the chosen material (M)
+and two sticks (S) in this pattern:
+
+```text
+MM.
+.MS
+.S.
+```
+
+The four kits use flint, bronze, vanilla iron and steel respectively.
+All have finite durability; stronger kits offer higher precision ceilings
+but are less familiar to novices. Higher skill gradually removes the
+precision penalty and additional nominal wear. Woodworking rules are
+world-local and configurable in `woodworking.rules`, including novice
+precision, grade bands, unfamiliarity penalty, each kit's familiarity,
+precision ceiling and additional wear, and each operation's difficulty
+and wear. The server checks nominal remaining kit durability before
+committing a batch; normal Minecraft durability damage is applied afterward.
+
+| Operation | Consumes | Produces | Woodworking XP |
+| --- | --- | --- | ---: |
+| Saw boards | One log/stem/wood (any accepted form) | Four sawn boards | 6 |
+| Square beam | One log/stem/wood | One squared beam | 8 |
+| Shape haft | One board or plank | One tool haft | 8 |
+| Cut shafts | One board or plank | Two shafts | 8 |
+| Cut bow stave | One squared beam | One bow stave | 8 |
+| Shape staff | One squared beam | One staff blank | 8 |
+| Carve fittings | One board or plank | Two carved fittings | 10 |
+| String bow | One bow stave and three string | One functional bow | 14 |
+
+All operations preserve species identity; no wood mass is created and no
+operation turns components back into higher-volume timber. The 16 wood
+families (ten vanilla, six magic) each have eight distinct inventory
+products: 112 intermediate components and 16 real bows. The four
+woodworking kits and one bench are also registered. Species-specific
+building boards can convert to plain matching planks; shafts with flint
+and feather can make ordinary arrows. These vanilla conversions intentionally
+end the graded chain and do not train Woodworking, so they cannot be used
+as reversible XP loops. Shafts, hafts, beams, staff blanks, staves and
+fittings are tagged for future Smithing, carpentry, Artificing, and magic.
+
+### Material inheritance and active equipment effects
+
+Workmanship is a separately versioned, banded value. It is derived from
+Woodworking level, the kit's precision ceiling and familiarity, operation
+difficulty, and the preceding component's workmanship (if any). Each
+processing step may preserve or reduce quality but never increases the
+source timber grade or improves an existing component by reshaping it.
+A valid source's species identity, grade and magical traits follow the
+material through successive operations. An ungraded source stays ungraded;
+incompatible material metadata is not propagated. Naturally graded magic
+wood retains its arcane traits even on the finished bow.
+
+Each bow is a real `BowItem` with its own original held/draw art, ordinary
+vanilla ammunition and bow enchantment compatibility tags. Actual maximum
+durability is set on the crafted item from the species' flexibility,
+toughness and density, retained material quality and workmanship. Flexible
+Moonwillow, for example, can make a more durable bow than dense Hushwood.
+Ungraded input is treated conservatively for durability, never assigned a
+fabricated high quality. The bow does not gain bonus projectile damage,
+spellcasting or active suppression yet; those belong to later skills.
+
+Quality, inherited traits, workmanship, species flexibility and actual bow
+durability appear in item tooltips. The intrinsic material properties
+query now recognizes ordinary timbers and all woodworking products.
+The six magical families retain their distinct material characteristics
+and are not a linear tier ladder. Physical kit durability and material
+ratings are provisional balancing choices.
+
+### Authority, multiplayer, and persistence
+
+The client sends only a requested operation button index to the active
+vanilla container. The server revalidates ownership, proximity, active
+bench, real Survival/Adventure actor, item IDs, amounts, current kit
+durability, the current UUID skill, and exact output stack compatibility.
+No client provides XP, quality, recipes, counts or material identity.
+The output is prepared and checked before consuming input, binder or
+tool wear. Only after the operation has completed does the existing
+ledger award one configurable action (with linked Strength/Dexterity XP);
+collecting output or converting items in vanilla recipes awards nothing.
+Repeated valid requests consume fresh stock every time. A disabled
+progression action continues to permit crafting without XP. Creative
+players can inspect or obtain components but actual workshop operations
+train only in Survival/Adventure; fake players are rejected.
+
+Existing worlds automatically append the new skill and five action
+definitions, with `progression.rules.pre-woodworking.bak` backup. Existing
+XP, customized curves and actions remain unchanged. The migration does
+not re-add deliberately removed entries after its marker is installed.
+Both client and server require matching mod versions (protocol 10).
+The pure planner and skill ledger are shared for player and NPC UUIDs;
+the actual NPC work order adapter remains a later milestone.
+
+### Acceptance
+
+150/150 pure Java tests pass, including all timber families, recipe mass
+conservation, malformed settings, low-level tool eligibility, durability,
+material and workmanship inheritance, output capacity, player/NPC parity,
+rule migration and resource presence. The independent resource validator
+checks 128 product definitions/model sets, four kits, a bench, 22 ordinary
+starter/conversion recipes and 184 unique 16×16 original artwork textures,
+including 48 bow drawing frames. [View the artwork atlas](docs/woodworking-artwork-atlas.png).
+
+```bash
+python3 scripts/generate-woodworking-content.py --check
+python3 scripts/validate-woodworking-content.py
+python3 scripts/generate-magic-tree-content.py --check
+python3 scripts/generate-material-content.py --check
+python3 scripts/generate-forestry-content.py --check
+python3 scripts/validate-material-content.py
+bash scripts/test-core.sh
+./gradlew --console=plain build
+./gradlew --console=plain runClient
+```
+
+In a disposable or backed-up world, craft the bench and a flint kit.
+Open it in Survival, insert graded oak or magical logs plus the kit,
+and run the eight operations using the appropriate intermediate input.
+See the Woodworking skill in the K sheet and the normal XP HUD. Compare
+an ungraded log, a graded natural log, and a creative-source plain log.
+Check stage-to-stage quality and traits, kit wear, button previews,
+shift-click transfer and cleanup on close, logout or bench destruction.
+Try wrong inputs, too little string, near-broken tools, a full output,
+and fast repeated clicks. Verify no XP or item duplication from failed
+operations. Craft and shoot several different bows, confirming pulling
+frames, durability, repair/enchantment behavior (if using vanilla
+enchantments), and that ordinary magic behavior is not present yet.
+Check existing-world startup and saved XP. Actual NeoForge build,
+UI, item transaction, wood growth and gameplay validation remain pending
+because the Gradle distribution is inaccessible in the agent environment.
+
+Next major skill milestone: **Smithing**. Use the extensive ore/metal
+catalog and the actual woodworking haft, shaft and fittings components
+for functional modular metal equipment.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -1941,6 +2093,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.8 Woodworking | 150/150 cumulative standalone tests; 16 timber families, 128 products, 4 kits, bench, 184 original textures, live workshop plan and bow durability; actual Minecraft validation pending. |
 | Phase 2.7a Magical forestry | 138/138 cumulative standalone tests, 6 magic species, 42 blocks, 6 resins, 48 original textures, natural generation and regrowth resources. Full client acceptance pending. |
 | Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |
 | Phase 2.5a–b live rock Prospecting | 134/134 cumulative tests; novice bearings and elevation hidden; field discovery, distance/direction/trace reports, live mapped ore detection, focused query and persistent field journal; user-side full build and runtime acceptance pending. |
@@ -1954,7 +2107,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Woodcutting is the latest major skill; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Smithing, Blades and Farming remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Woodworking is the latest major skill (Phase 2.8); the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Smithing, Blades and Farming remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

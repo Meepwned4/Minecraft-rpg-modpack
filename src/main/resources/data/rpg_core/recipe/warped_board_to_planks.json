@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:warped_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:warped_planks",
+    "count": 1
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_squared_beam",
+    "rpg_core:spruce_squared_beam",
+    "rpg_core:birch_squared_beam",
+    "rpg_core:jungle_squared_beam",
+    "rpg_core:acacia_squared_beam",
+    "rpg_core:dark_oak_squared_beam",
+    "rpg_core:mangrove_squared_beam",
+    "rpg_core:cherry_squared_beam",
+    "rpg_core:crimson_squared_beam",
+    "rpg_core:warped_squared_beam",
+    "rpg_core:leywood_squared_beam",
+    "rpg_core:aetherbloom_squared_beam",
+    "rpg_core:hushwood_squared_beam",
+    "rpg_core:emberbark_squared_beam",
+    "rpg_core:moonwillow_squared_beam",
+    "rpg_core:blightwood_squared_beam"
+  ]
+}

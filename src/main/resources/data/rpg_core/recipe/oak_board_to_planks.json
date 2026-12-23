@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:oak_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:oak_planks",
+    "count": 1
+  }
+}

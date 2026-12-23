@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_staff_blank",
+    "rpg_core:spruce_staff_blank",
+    "rpg_core:birch_staff_blank",
+    "rpg_core:jungle_staff_blank",
+    "rpg_core:acacia_staff_blank",
+    "rpg_core:dark_oak_staff_blank",
+    "rpg_core:mangrove_staff_blank",
+    "rpg_core:cherry_staff_blank",
+    "rpg_core:crimson_staff_blank",
+    "rpg_core:warped_staff_blank",
+    "rpg_core:leywood_staff_blank",
+    "rpg_core:aetherbloom_staff_blank",
+    "rpg_core:hushwood_staff_blank",
+    "rpg_core:emberbark_staff_blank",
+    "rpg_core:moonwillow_staff_blank",
+    "rpg_core:blightwood_staff_blank"
+  ]
+}

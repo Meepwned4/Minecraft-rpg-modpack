@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "tag": "rpg_core:woodworking_shafts"
+    },
+    {
+      "item": "minecraft:flint"
+    },
+    {
+      "item": "minecraft:feather"
+    }
+  ],
+  "result": {
+    "id": "minecraft:arrow",
+    "count": 4
+  }
+}

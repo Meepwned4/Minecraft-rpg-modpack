@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_carved_fitting",
+    "rpg_core:spruce_carved_fitting",
+    "rpg_core:birch_carved_fitting",
+    "rpg_core:jungle_carved_fitting",
+    "rpg_core:acacia_carved_fitting",
+    "rpg_core:dark_oak_carved_fitting",
+    "rpg_core:mangrove_carved_fitting",
+    "rpg_core:cherry_carved_fitting",
+    "rpg_core:crimson_carved_fitting",
+    "rpg_core:warped_carved_fitting",
+    "rpg_core:leywood_carved_fitting",
+    "rpg_core:aetherbloom_carved_fitting",
+    "rpg_core:hushwood_carved_fitting",
+    "rpg_core:emberbark_carved_fitting",
+    "rpg_core:moonwillow_carved_fitting",
+    "rpg_core:blightwood_carved_fitting"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:jungle_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:jungle_planks",
+    "count": 1
+  }
+}

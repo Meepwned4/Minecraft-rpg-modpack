@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:aetherbloom_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:aetherbloom_planks",
+    "count": 1
+  }
+}

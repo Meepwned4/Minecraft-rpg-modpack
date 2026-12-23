@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_sawn_board",
+    "rpg_core:spruce_sawn_board",
+    "rpg_core:birch_sawn_board",
+    "rpg_core:jungle_sawn_board",
+    "rpg_core:acacia_sawn_board",
+    "rpg_core:dark_oak_sawn_board",
+    "rpg_core:mangrove_sawn_board",
+    "rpg_core:cherry_sawn_board",
+    "rpg_core:crimson_sawn_board",
+    "rpg_core:warped_sawn_board",
+    "rpg_core:leywood_sawn_board",
+    "rpg_core:aetherbloom_sawn_board",
+    "rpg_core:hushwood_sawn_board",
+    "rpg_core:emberbark_sawn_board",
+    "rpg_core:moonwillow_sawn_board",
+    "rpg_core:blightwood_sawn_board"
+  ]
+}

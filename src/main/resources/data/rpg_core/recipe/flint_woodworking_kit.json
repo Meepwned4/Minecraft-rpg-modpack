@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "MM ",
+    " MS",
+    " S "
+  ],
+  "key": {
+    "M": {
+      "item": "minecraft:flint"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "rpg_core:flint_woodworking_kit",
+    "count": 1
+  }
+}

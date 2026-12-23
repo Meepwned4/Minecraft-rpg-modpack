@@ -1,0 +1,20 @@
+# Woodworking: basis points (10000 = 100%); quality bands are bounded.
+# Skill ceiling at level 1, before operation difficulty and tool familiarity.
+version 1
+novice 6800
+band 500
+unfamiliar 1600
+# tool <id> <familiar level on 1-100 scale> <precision ceiling> <extra wear while unfamiliar>
+tool rpg_core:flint_woodworking_kit 1 6500 0
+tool rpg_core:bronze_woodworking_kit 18 8000 1
+tool rpg_core:iron_woodworking_kit 38 9000 1
+tool rpg_core:steel_woodworking_kit 65 10000 1
+# operation <stable operation enum> <novice difficulty loss> <base wear>
+operation SAW 200 1
+operation SQUARE 400 1
+operation HAFT 600 1
+operation SHAFT 300 1
+operation STAVE 1000 2
+operation STAFF 800 2
+operation FITTINGS 1200 2
+operation BOW 1400 2

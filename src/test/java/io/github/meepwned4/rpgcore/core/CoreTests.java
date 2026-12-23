@@ -178,6 +178,20 @@ public final class CoreTests {
         test("magical forestry migration preserves customized and disabled world rules", CoreTests::magicMigration);
         test("species-specific resin is conserved without converting vanilla carry or crossing species", CoreTests::magicResin);
         test("magic tree resources include renewable growth, world generation, assets and recipes", () -> magicAssets(defaultRules.getParent()));
+        String woodRules=Files.readString(defaultRules.resolveSibling("rpg_woodworking.rules"));
+        var workshop=Woodworking.Settings.parse(new StringReader(woodRules));
+        test("woodworking catalog recognizes every native and magical timber and component", CoreTests::woodCatalog);
+        test("workshop rules reject incomplete, duplicate or excessive balance definitions", () -> woodInvalid(woodRules));
+        test("all woodworking operations conserve wood mass and preserve species", () -> woodConservation(workshop));
+        test("workshop rejects missing/wrong materials, kits, strings and insufficient durability", () -> woodReject(workshop));
+        test("woodworking quality and magic traits survive multi-stage processing", () -> woodInheritance(workshop));
+        test("foreign or absent material data cannot fabricate a quality or convert traits", () -> woodUngraded(workshop));
+        test("workmanship of an intermediate is never raised by later crafting", () -> woodWorkmanship(workshop));
+        test("all kits are usable at level one with mastery-driven precision and wear", () -> woodMastery(workshop));
+        test("finished bows have meaningful bounded species and quality-dependent durability", () -> woodBow(workshop));
+        test("output capacity checks reject every incompatible or overflowing stack", CoreTests::woodCapacity);
+        test("woodworking player and NPC skill parity, linked awards, and old rule migration", () -> woodUpgrade(workshop));
+        test("workshop resource coverage includes every component, bow draw state, kit and bench", () -> woodAssets(defaultRules.getParent()));
         String prospectingDefaults = Files.readString(defaultRules.resolveSibling("rpg_prospecting.rules"));
         var search = ProspectingSearch.Settings.parse(new StringReader(prospectingDefaults));
         test("rock survey settings scale range and precision", () -> rockSurveySettings(search, prospectingDefaults));
@@ -199,7 +213,7 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/138 RPG Core tests");
+        System.out.println("PASS: " + passed + "/150 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -544,7 +558,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(15, rules.tracks().size());
+        equal(16, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -738,8 +752,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(13, initial.entries().size());
-        equal(7L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(14, initial.entries().size());
+        equal(8L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1822,7 +1836,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(13, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(14, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));
@@ -2572,6 +2586,206 @@ public final class CoreTests {
                 Files.writeString(file, text); expect(IOException.class, () -> ForestryRecords.load(file));
             }
         } finally { Files.deleteIfExists(file); }
+    }
+    private static Woodworking.Input woodInput(String item, int quality, int work) {
+        var species=Woodworking.stock(item).orElseThrow().species();
+        var grade=quality<0?null:new MaterialQuality.Value(species.material(),quality);
+        var magic=MagicTreeCatalog.forTimber(species.material()).map(MagicTreeCatalog.Tree::traits).orElse(null);
+        return new Woodworking.Input(item,1,grade,magic,work);
+    }
+    private static Woodworking.Result woodPlan(Woodworking.Settings s,Track.Progress p,Woodworking.Input i,Woodworking.Operation op) {
+        return Woodworking.plan(s,p,i,"rpg_core:steel_woodworking_kit",100,64,op).orElseThrow();
+    }
+    private static void woodCatalog() {
+        equal(16,Woodworking.SPECIES.size());equal(8,Woodworking.PRODUCTS.size());
+        Set<String> items=new HashSet<>();
+        for(var species:Woodworking.SPECIES){
+            String namespace=Forestry.VANILLA_SPECIES.contains(species.id())?"minecraft:":"rpg_core:";
+            boolean fungus=Set.of("crimson","warped").contains(species.id());
+            for(String prefix:List.of("","stripped_"))
+                for(String suffix:fungus?List.of("_stem","_hyphae"):List.of("_log","_wood")){
+                    String item=namespace+prefix+species.id()+suffix;
+                    equal(Woodworking.Form.LOG,Woodworking.stock(item).orElseThrow().form());
+                    equal(true,Woodworking.acceptsStock(item));
+                }
+            equal(Woodworking.Form.PLANK,Woodworking.stock(namespace+species.id()+"_planks").orElseThrow().form());
+            for(var form:Woodworking.PRODUCTS){
+                String id=species.product(form);
+                equal(true,items.add(id));
+                equal(new Woodworking.Stock(species,form),Woodworking.stock(id).orElseThrow());
+                equal(Optional.of(species.properties()),MaterialProperties.forItem(id));
+            }
+        }
+        equal(128,items.size());
+        equal(false,Woodworking.acceptsStock("rpg_core:leywood_resin"));
+        equal(false,Woodworking.acceptsStock("minecraft:bamboo"));
+        equal(false,Woodworking.acceptsStock("rpg_core:oak_bow"));
+        equal(false,Woodworking.acceptsStock("rpg_core:oak_tool_haft"));
+    }
+    private static void woodInvalid(String config) throws Exception {
+        for(String bad:List.of("version 2","version 1",config+"\nband 500",config.replace("novice 6800","novice -1"),
+                config.replace("band 500","band 333"),config.replace("unfamiliar 1600","unfamiliar 9000"),
+                config.replace("operation SAW 200 1","operation SAW 200 0"),
+                config.replace("operation BOW 1400 2","operation XYZ 1400 2"),
+                config.replace("tool rpg_core:flint_woodworking_kit 1 6500 0",""),
+                config.replace("tool rpg_core:iron_woodworking_kit 38 9000 1","tool rpg_core:iron_woodworking_kit 38 10001 1")))
+            expect(IOException.class,()->Woodworking.Settings.parse(new StringReader(bad)));
+    }
+    private static void woodConservation(Woodworking.Settings s) {
+        var master=rules.track(Woodworking.TRACK).progress(Long.MAX_VALUE);
+        for(var species:Woodworking.SPECIES)for(var op:Woodworking.Operation.values()){
+            for(var form:op.inputs()){
+                String prefix=Forestry.VANILLA_SPECIES.contains(species.id())?"minecraft:":"rpg_core:";
+                String id=switch(form){
+                    case LOG->prefix+species.id()+(Set.of("crimson","warped").contains(species.id())?"_stem":"_log");
+                    case PLANK->prefix+species.id()+"_planks";
+                    default->species.product(form);
+                };
+                var result=woodPlan(s,master,woodInput(id,8500,-1),op);
+                equal(species.product(op.output()),result.item());equal(op.count(),result.count());
+                equal(true,result.count()*op.output().mass()<=form.mass());
+                equal(true,op.output()!=form);
+                equal(species.material(),result.grade().material());
+                equal(true,Woodworking.ACTIONS.contains(op.action()));
+            }
+        }
+    }
+    private static void woodReject(Woodworking.Settings s) {
+        var novice=rules.track(Woodworking.TRACK).progress(0);
+        var input=woodInput("minecraft:oak_log",8000,-1);
+        equal(Optional.empty(),Woodworking.plan(s,novice,input,"minecraft:iron_axe",100,64,Woodworking.Operation.SAW));
+        equal(Optional.empty(),Woodworking.plan(s,novice,input,"rpg_core:steel_woodworking_kit",0,64,Woodworking.Operation.SAW));
+        equal(Optional.empty(),Woodworking.plan(s,novice,input,"rpg_core:steel_woodworking_kit",100,64,Woodworking.Operation.BOW));
+        equal(Optional.empty(),Woodworking.plan(s,novice,woodInput("rpg_core:oak_bow_stave",8000,-1),
+                "rpg_core:flint_woodworking_kit",100,2,Woodworking.Operation.BOW));
+        equal(Optional.empty(),Woodworking.plan(s,novice,input,"rpg_core:steel_woodworking_kit",1,64,Woodworking.Operation.SAW));
+        equal(Optional.empty(),Woodworking.plan(s,rules.track(MINING).progress(0),input,
+                "rpg_core:flint_woodworking_kit",20,64,Woodworking.Operation.SAW));
+        equal(Optional.empty(),Woodworking.Operation.button(-1));equal(Optional.empty(),Woodworking.Operation.button(8));
+        equal(Optional.of(Woodworking.Operation.BOW),Woodworking.Operation.button(7));
+    }
+    private static void woodInheritance(Woodworking.Settings s) {
+        var p=rules.track(Woodworking.TRACK).progress(Long.MAX_VALUE);
+        for(var species:MagicTreeCatalog.TREES){
+            var beam=woodPlan(s,p,woodInput("rpg_core:"+species.id()+"_log",9000,-1),Woodworking.Operation.SQUARE);
+            var stave=woodPlan(s,p,new Woodworking.Input(beam.item(),beam.count(),beam.grade(),beam.traits(),beam.workmanship()),Woodworking.Operation.STAVE);
+            var bow=woodPlan(s,p,new Woodworking.Input(stave.item(),stave.count(),stave.grade(),stave.traits(),stave.workmanship()),Woodworking.Operation.BOW);
+            equal(new MaterialQuality.Value(species.timber(),9000),bow.grade());
+            equal(species.traits(),bow.traits());
+            equal(10000,bow.workmanship());equal(true,bow.durability()>0);
+        }
+        var low=woodPlan(s,p,woodInput("minecraft:oak_log",2350,-1),Woodworking.Operation.SAW);
+        equal(2000,low.grade().quality());
+    }
+    private static void woodUngraded(Woodworking.Settings s) {
+        var p=rules.track(Woodworking.TRACK).progress(Long.MAX_VALUE);
+        var raw=woodInput("rpg_core:leywood_log",-1,-1);
+        var noGrade=woodPlan(s,p,raw,Woodworking.Operation.SAW);
+        equal(null,noGrade.grade());equal(null,noGrade.traits());equal(10000,noGrade.workmanship());
+        var wrong=new Woodworking.Input("rpg_core:leywood_log",1,new MaterialQuality.Value("rpg_core:copper",10000),
+                new MaterialTraits(9000,1),-1);
+        var result=woodPlan(s,p,wrong,Woodworking.Operation.SAW);
+        equal(null,result.grade());equal(null,result.traits());
+        var plank=woodPlan(s,p,woodInput("minecraft:oak_planks",-1,-1),Woodworking.Operation.FITTINGS);
+        equal(null,plank.grade());equal(null,plank.traits());
+    }
+    private static void woodWorkmanship(Woodworking.Settings s) {
+        var novice=rules.track(Woodworking.TRACK).progress(0);
+        var master=rules.track(Woodworking.TRACK).progress(Long.MAX_VALUE);
+        var beam=woodPlan(s,novice,woodInput("minecraft:oak_log",9000,-1),Woodworking.Operation.SQUARE);
+        var stave=woodPlan(s,master,new Woodworking.Input(beam.item(),1,beam.grade(),beam.traits(),beam.workmanship()),Woodworking.Operation.STAVE);
+        equal(beam.grade(),stave.grade());equal(beam.workmanship(),stave.workmanship());
+        var noSource=woodPlan(s,master,woodInput("rpg_core:oak_bow_stave",-1,1500),Woodworking.Operation.BOW);
+        equal(1500,noSource.workmanship());equal(null,noSource.grade());
+    }
+    private static void woodMastery(Woodworking.Settings s) {
+        Track track=rules.track(Woodworking.TRACK);
+        var input=woodInput("minecraft:oak_log",10000,-1);
+        for(String tool:Woodworking.TOOLS){
+            int prior=-1,wear=100;
+            for(int level=1;level<=100;level++){
+                var r=Woodworking.plan(s,track.progress(track.xpForLevel(level)),input,tool,100,64,Woodworking.Operation.SQUARE).orElseThrow();
+                equal(true,r.workmanship()>=prior);equal(true,r.wear()<=wear);
+                prior=r.workmanship();wear=r.wear();
+            }
+            equal(s.tools().get(tool).ceiling(),prior);
+        }
+        var novice=track.progress(0);
+        var flint=Woodworking.plan(s,novice,input,Woodworking.TOOLS.get(0),100,64,Woodworking.Operation.SQUARE).orElseThrow();
+        var steel=Woodworking.plan(s,novice,input,Woodworking.TOOLS.get(3),100,64,Woodworking.Operation.SQUARE).orElseThrow();
+        equal(true,flint.workmanship()>steel.workmanship());
+        equal(true,flint.wear()<steel.wear());
+    }
+    private static void woodBow(Woodworking.Settings s) {
+        var master=rules.track(Woodworking.TRACK).progress(Long.MAX_VALUE);
+        var moon=woodPlan(s,master,woodInput("rpg_core:moonwillow_bow_stave",10000,-1),Woodworking.Operation.BOW);
+        var hush=woodPlan(s,master,woodInput("rpg_core:hushwood_bow_stave",10000,-1),Woodworking.Operation.BOW);
+        equal(true,moon.durability()>hush.durability());
+        var low=woodPlan(s,master,woodInput("rpg_core:moonwillow_bow_stave",1000,-1),Woodworking.Operation.BOW);
+        var unknown=woodPlan(s,master,woodInput("rpg_core:moonwillow_bow_stave",-1,-1),Woodworking.Operation.BOW);
+        equal(true,moon.durability()>low.durability());equal(true,low.durability()>unknown.durability());
+        for(var species:Woodworking.SPECIES)for(int grade=0;grade<=10000;grade+=500){
+            int life=Woodworking.bowDurability(species,new MaterialQuality.Value(species.material(),grade),grade);
+            equal(true,life>0&&life<1000);
+        }
+    }
+    private static void woodCapacity() {
+        for(int capacity:List.of(1,16,64))for(int existing=0;existing<=capacity+1;existing++)
+            for(int count:List.of(0,1,2,4,64))for(boolean same:List.of(false,true))
+                equal(existing<=capacity&&count>0&&count<=capacity-existing&&(existing==0||same),
+                        Woodworking.canFit(existing,count,capacity,same));
+    }
+    private static void woodUpgrade(Woodworking.Settings s) throws Exception {
+        var store=new ProgressionStore();
+        UUID actor=UUID.randomUUID(),npc=UUID.randomUUID();
+        for(var op:Woodworking.Operation.values()){
+            // Completed operation, not number of output items, controls the action amount.
+            equal(store.award(actor,rules,op.action()),store.award(npc,rules,op.action()));
+        }
+        equal(store.snapshot(actor),store.snapshot(npc));
+        equal(70L,store.totalXp(actor,Woodworking.TRACK));
+        var input=woodInput("rpg_core:leywood_log",8000,-1);
+        equal(woodPlan(s,store.progress(actor,rules,Woodworking.TRACK),input,Woodworking.Operation.SAW),
+                woodPlan(s,store.progress(npc,rules,Woodworking.TRACK),input,Woodworking.Operation.SAW));
+        var dir=Files.createTempDirectory("rpg-wood-upgrade");
+        try{
+            var file=dir.resolve("progression.rules");
+            String old="version 1\ntrack skill rpg_core:woodcutting 100 4000 600 28\ntrack skill rpg_core:woodworking 20 4000 600 28\naction rpg_core:saw_timber rpg_core:woodworking=3\n";
+            Files.writeString(file,old);
+            equal(true,RulesFileUpgrade.enableWoodworking(file,currentDefaults));
+            equal(old,Files.readString(dir.resolve("progression.rules.pre-woodworking.bak")));
+            var merged=Files.readString(file);
+            var upgraded=Rules.parse(new StringReader(merged));
+            equal(20,upgraded.track(Woodworking.TRACK).maxLevel());
+            equal(Map.of(Woodworking.TRACK,3L),upgraded.awardsFor(Woodworking.Operation.SAW.action()));
+            equal(Map.of(Woodworking.TRACK,14L),upgraded.awardsFor(Woodworking.Operation.BOW.action()));
+            for(String actionId:Woodworking.ACTIONS) equal(true,upgraded.hasAction(actionId));
+            equal(false,RulesFileUpgrade.enableWoodworking(file,currentDefaults));
+            Files.writeString(file,merged.lines().filter(l->!l.startsWith("action rpg_core:assemble_wooden_bow")).collect(java.util.stream.Collectors.joining("\n")));
+            equal(false,RulesFileUpgrade.enableWoodworking(file,currentDefaults));
+            equal(false,Rules.parse(new StringReader(Files.readString(file))).hasAction(Woodworking.Operation.BOW.action()));
+        }finally{
+            try(var files=Files.list(dir)){for(var f:files.toList())Files.deleteIfExists(f);}Files.deleteIfExists(dir);
+        }
+    }
+    private static void woodAssets(Path resources) throws Exception {
+        Path asset=resources.resolve("assets/rpg_core"),data=resources.resolve("data/rpg_core");
+        for(var species:Woodworking.SPECIES)for(var form:Woodworking.PRODUCTS){
+            String id=species.product(form).substring("rpg_core:".length());
+            equal(true,Files.size(asset.resolve("models/item/"+id+".json"))>0);
+            equal(true,Files.size(asset.resolve("textures/item/"+id+".png"))>60);
+            if(form==Woodworking.Form.BOW)for(int i=0;i<3;i++){
+                equal(true,Files.size(asset.resolve("models/item/"+id+"_draw_"+i+".json"))>0);
+                equal(true,Files.size(asset.resolve("textures/item/"+id+"_draw_"+i+".png"))>60);
+            }
+        }
+        for(String kit:Woodworking.TOOLS){
+            String id=kit.substring("rpg_core:".length());
+            equal(true,Files.size(asset.resolve("textures/item/"+id+".png"))>60);
+            equal(true,Files.size(data.resolve("recipe/"+id+".json"))>0);
+        }
+        equal(true,Files.size(asset.resolve("blockstates/woodworking_bench.json"))>0);
+        equal(true,Files.size(data.resolve("recipe/woodworking_bench.json"))>0);
     }
     private static void magicCatalog() throws Exception {
         String extension = String.join("\n", MagicTreeCatalog.TREES.stream().map(MagicTreeCatalog.Tree::rule).toList());

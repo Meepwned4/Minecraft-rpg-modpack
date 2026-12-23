@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_tool_haft",
+    "rpg_core:spruce_tool_haft",
+    "rpg_core:birch_tool_haft",
+    "rpg_core:jungle_tool_haft",
+    "rpg_core:acacia_tool_haft",
+    "rpg_core:dark_oak_tool_haft",
+    "rpg_core:mangrove_tool_haft",
+    "rpg_core:cherry_tool_haft",
+    "rpg_core:crimson_tool_haft",
+    "rpg_core:warped_tool_haft",
+    "rpg_core:leywood_tool_haft",
+    "rpg_core:aetherbloom_tool_haft",
+    "rpg_core:hushwood_tool_haft",
+    "rpg_core:emberbark_tool_haft",
+    "rpg_core:moonwillow_tool_haft",
+    "rpg_core:blightwood_tool_haft"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "MM ",
+    " MS",
+    " S "
+  ],
+  "key": {
+    "M": {
+      "item": "rpg_core:bronze_ingot"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "rpg_core:bronze_woodworking_kit",
+    "count": 1
+  }
+}

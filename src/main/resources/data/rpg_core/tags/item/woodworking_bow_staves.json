@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_bow_stave",
+    "rpg_core:spruce_bow_stave",
+    "rpg_core:birch_bow_stave",
+    "rpg_core:jungle_bow_stave",
+    "rpg_core:acacia_bow_stave",
+    "rpg_core:dark_oak_bow_stave",
+    "rpg_core:mangrove_bow_stave",
+    "rpg_core:cherry_bow_stave",
+    "rpg_core:crimson_bow_stave",
+    "rpg_core:warped_bow_stave",
+    "rpg_core:leywood_bow_stave",
+    "rpg_core:aetherbloom_bow_stave",
+    "rpg_core:hushwood_bow_stave",
+    "rpg_core:emberbark_bow_stave",
+    "rpg_core:moonwillow_bow_stave",
+    "rpg_core:blightwood_bow_stave"
+  ]
+}

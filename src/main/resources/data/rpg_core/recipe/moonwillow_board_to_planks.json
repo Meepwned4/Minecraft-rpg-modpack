@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:moonwillow_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:moonwillow_planks",
+    "count": 1
+  }
+}

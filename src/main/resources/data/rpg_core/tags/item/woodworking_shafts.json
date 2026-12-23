@@ -1,0 +1,21 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:oak_shaft",
+    "rpg_core:spruce_shaft",
+    "rpg_core:birch_shaft",
+    "rpg_core:jungle_shaft",
+    "rpg_core:acacia_shaft",
+    "rpg_core:dark_oak_shaft",
+    "rpg_core:mangrove_shaft",
+    "rpg_core:cherry_shaft",
+    "rpg_core:crimson_shaft",
+    "rpg_core:warped_shaft",
+    "rpg_core:leywood_shaft",
+    "rpg_core:aetherbloom_shaft",
+    "rpg_core:hushwood_shaft",
+    "rpg_core:emberbark_shaft",
+    "rpg_core:moonwillow_shaft",
+    "rpg_core:blightwood_shaft"
+  ]
+}

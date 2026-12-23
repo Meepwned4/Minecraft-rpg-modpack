@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "building",
+  "ingredients": [
+    {
+      "item": "rpg_core:acacia_sawn_board"
+    }
+  ],
+  "result": {
+    "id": "minecraft:acacia_planks",
+    "count": 1
+  }
+}

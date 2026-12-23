@@ -6,6 +6,8 @@ import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
 import io.github.meepwned4.rpgcore.core.MaterialProperties;
+import io.github.meepwned4.rpgcore.core.Woodworking;
+import io.github.meepwned4.rpgcore.item.WoodworkingItems;
 import io.github.meepwned4.rpgcore.network.SkillsNetwork;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -91,7 +93,20 @@ public final class ClientSkills {
             for (var trait : properties.traits()) event.getToolTip().add(Component.literal(trait.label())
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
         });
-        MaterialProperties.forItem(BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString())
+        String itemId=BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
+        int workmanship=WoodworkingItems.workmanship(event.getItemStack());
+        if(workmanship>=0)event.getToolTip().add(Component.literal("Woodworking workmanship: "+MiningProficiency.speedLabel(workmanship))
+                .withStyle(ChatFormatting.GOLD));
+        Woodworking.stock(itemId).ifPresent(stock -> {
+            event.getToolTip().add(Component.literal("Wood flexibility: "+stock.species().flexibility()).withStyle(ChatFormatting.GRAY));
+            if(Woodworking.PRODUCTS.contains(stock.form())&&MaterialQualityItems.read(event.getItemStack()).isEmpty())
+                event.getToolTip().add(Component.literal("Ungraded source timber").withStyle(ChatFormatting.GRAY));
+            if(stock.form()==Woodworking.Form.BOW)
+                event.getToolTip().add(Component.literal("Bow durability: "+(event.getItemStack().getMaxDamage()-event.getItemStack().getDamageValue())
+                        +"/"+event.getItemStack().getMaxDamage()).withStyle(ChatFormatting.GRAY));
+        });
+        if(Woodworking.TOOLS.contains(itemId))event.getToolTip().add(Component.literal("Use in a Woodworking Bench").withStyle(ChatFormatting.GRAY));
+        MaterialProperties.forItem(itemId)
                 .ifPresent(properties -> {
                     event.getToolTip().add(Component.literal("Material: hardness " + properties.hardness()
                             + " | toughness " + properties.toughness() + " | density " + properties.density()
