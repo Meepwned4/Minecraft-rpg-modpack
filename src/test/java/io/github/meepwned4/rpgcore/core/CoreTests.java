@@ -194,7 +194,7 @@ public final class CoreTests {
         test("workshop resource coverage includes every component, bow draw state, kit and bench", () -> woodAssets(defaultRules.getParent()));
         String smithRules=Files.readString(defaultRules.resolveSibling("rpg_smithing.rules"));
         var smith=Smithing.Settings.parse(new StringReader(smithRules));
-        test("smithing covers 35 metals, 16 alloys, 455 products and material properties", CoreTests::smithCatalog);
+        test("smithing covers 35 metals, 16 alloys, 490 products and material properties", CoreTests::smithCatalog);
         test("smithing rejects invalid balance and invalid heat", ()->smithInvalid(smithRules));
         test("all raw metals refine with matching grade; ancient debris maps to scrap", ()->smithRefine(smith));
         test("all sixteen alloys consume exact configured ratios", ()->smithAlloys(smith));
@@ -208,6 +208,18 @@ public final class CoreTests {
         test("forged pickaxes and axes inherit configured proficiency", CoreTests::smithProficiency);
         test("smithing migration retains original curves, rates, disabled tracks and backups", CoreTests::smithUpgrade);
         test("smithing model and station resource coverage", ()->smithAssets(defaultRules.getParent()));
+        test("progressive smithing starts portable unstackable stock and cannot award on setup", ()->workpieceStart(smith));
+        test("progressive smithing requires all geometry before awarding or consuming a finished workpiece", ()->workpieceFinish(smith));
+        test("hammer impacts consume heat and wear, enforce recovery, and reject completed geometry", ()->workpieceImpact(smith));
+        test("light taps and turning stock avoid defects; heavy overshoot creates irreversible strain", ()->workpiecePrecision(smith));
+        test("dressing removes surface flaws but cannot erase permanent strain or raise provenance", ()->workpieceDress(smith));
+        test("workpiece reheating consumes fuel and preserves shape, quality and prior defects", ()->workpieceReheat(smith));
+        test("all 245 metal/shape combinations can be planned and completed by NPCs using the same operations", ()->workpieceAll(smith));
+        test("player and NPC UUIDs receive identical completed awards, with no intermediate awards", ()->workpieceParity(smith));
+        test("progressive smithing accepts legacy rules and validates new tuning directives", ()->workpieceLegacy(smithRules));
+        test("workpiece state rejects invalid geometry, hit history and unsupported goals", CoreTests::workpieceMalformed);
+        test("NPC order planner completes every modular tool from ingots through heat, shaping and assembly", ()->smithOrderComplete(smith));
+        test("order planner reports missing supplies, incompatible stock and recovery without mutation", ()->smithOrderBlocked(smith));
         String prospectingDefaults = Files.readString(defaultRules.resolveSibling("rpg_prospecting.rules"));
         var search = ProspectingSearch.Settings.parse(new StringReader(prospectingDefaults));
         test("rock survey settings scale range and precision", () -> rockSurveySettings(search, prospectingDefaults));
@@ -229,7 +241,7 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/164 RPG Core tests");
+        System.out.println("PASS: " + passed + "/176 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -3196,7 +3208,7 @@ public final class CoreTests {
             String id=m.product(f);equal(true,ids.add(id));equal(m.properties(),MaterialProperties.forItem(id).orElseThrow());
             equal(new Smithing.Stock(m,f),Smithing.stock(id).orElseThrow());
         }
-        equal(455,ids.size());equal(6,Smithing.operations(Smithing.Station.FORGE).size());equal(9,Smithing.operations(Smithing.Station.ANVIL).size());
+        equal(490,ids.size());equal(6,Smithing.operations(Smithing.Station.FORGE).size());equal(16,Smithing.operations(Smithing.Station.ANVIL).size());
     }
     private static void smithInvalid(String config)throws Exception{
         for(String bad:List.of(config.replace("cooling 4","cooling 0"),config.replace("band 500","band 333"),
@@ -3258,7 +3270,7 @@ public final class CoreTests {
             if(op.form()==null)continue;
             var good=sm(m.product(Smithing.Form.HOT),op.input(),m.material(),8000,8000,null,new Smithing.Heat(Smithing.workHeat(m)+100,100),0,0);
             var out=smPlan(s,op,100,100,good,null,null,null,hammer(0)).orElseThrow();
-            equal(m.product(op.form()),out.item());equal(op.input(),out.costs().first());equal(op.count(),out.count());equal(good.grade(),out.grade());
+            equal(m.product(Smithing.Form.WORKPIECE),out.item());equal(op.input(),out.costs().first());equal(1,out.count());equal(good.grade(),out.grade());equal(op,out.workpiece().recipe());equal(null,out.awardAction());
             equal(Optional.empty(),smPlan(s,op,100,10000,good,null,null,null,hammer(0)));
             equal(Optional.empty(),smPlan(s,op,100,100,good,null,null,null,hammer(100)));
             equal(Optional.empty(),smPlan(s,op,100,100,sm(m.ingot(),3),null,null,null,hammer(0)));
@@ -3320,6 +3332,158 @@ public final class CoreTests {
             equal(true,Files.size(assets.resolve("models/item/"+m.product(form).substring(9)+".json"))>0);
         for(String id:List.of("smithing_forge","smithing_anvil","forge_coke","stone_smithing_hammer","bronze_smithing_hammer","iron_smithing_hammer","steel_smithing_hammer"))
             equal(true,Files.size(recipes.resolve(id+".json"))>0);
+    }
+
+    /** The simulated inventory adapter applies the exact same pure plans as the real station adapter. */
+    private static Smithing.Input workInput(Smithing.Plan p){
+        return new Smithing.Input(p.item(),p.count(),p.grade(),p.traits(),p.work(),p.heat(),0,0,p.workpiece());
+    }
+    private static Smithing.Plan startWork(Smithing.Settings s,SmithingCatalog.Metal m,Smithing.Operation recipe,int level,int quantity){
+        return smPlan(s,recipe,level,0,sm(m.product(Smithing.Form.HOT),quantity,m.material(),9500,-1,new MaterialTraits(7000,5),
+                new Smithing.Heat(Math.min(2200,Smithing.workHeat(m)+400),0),0,0),null,null,null,hammer(0)).orElseThrow();
+    }
+    private static Smithing.Plan step(Smithing.Settings s,Smithing.Input in,Smithing.Operation op,int level,long now){
+        return smPlan(s,op,level,now,in,null,null,null,hammer(0)).orElseThrow();
+    }
+    private static void workpieceStart(Smithing.Settings s){
+        var m=Smithing.metal("steel").orElseThrow();
+        var a=startWork(s,m,Smithing.Operation.BLADE,50,2);
+        equal(true,a.inPlace());equal(1,a.count());equal(2,a.costs().first());equal(m.product(Smithing.Form.WORKPIECE),a.item());
+        equal(null,a.awardAction());equal(false,a.workpiece().complete());equal(0,a.workpiece().hits());
+        var b=startWork(s,m,Smithing.Operation.BLADE,50,3);equal(false,b.inPlace());equal(2,b.costs().first());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.FINISH,100,0,workInput(a),null,null,null,hammer(0)));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.ASSEMBLE,100,0,workInput(a),sm("rpg_core:oak_tool_haft",1),null,null,hammer(0)));
+    }
+    private static void workpieceFinish(Smithing.Settings s){
+        var m=Smithing.metal("copper").orElseThrow();
+        var result=finishWork(s,m,Smithing.Operation.FITTING,100);
+        equal(m.product(Smithing.Form.FITTING),result.item());equal(2,result.count());equal(1,result.costs().first());
+        equal("rpg_core:forge_item",result.awardAction());equal(null,result.workpiece());equal(null,result.heat());
+        equal(new MaterialQuality.Value(m.material(),9500),result.grade());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.FINISH,100,10000,workInput(result),null,null,null,hammer(0)));
+    }
+    private static void workpieceImpact(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var start=workInput(startWork(s,m,Smithing.Operation.BLADE,1,2));
+        var hit=step(s,start,Smithing.Operation.DRAW,1,0);equal(2,hit.workpiece().length());
+        equal(true,hit.costs().wear()>0);equal(true,hit.heat().initial()<start.heat().initial());equal(null,hit.awardAction());equal(true,hit.inPlace());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.DRAW,1,0,workInput(hit),null,null,null,hammer(0)));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.PUNCH,1,10,workInput(hit),null,null,null,hammer(0)));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.DRAW,1,100000,workInput(hit),null,null,null,hammer(0)));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.DRAW,1,10,workInput(hit),null,null,null,hammer(100)));
+    }
+    private static void workpiecePrecision(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var in=workInput(startWork(s,m,Smithing.Operation.SHOVEL_HEAD,100,1));
+        // Three unit heavy draw reaches length; repeated face creates flaws on spread.
+        var hit=step(s,in,Smithing.Operation.DRAW,100,0);
+        equal(3,hit.workpiece().length());
+        var wrong=step(s,workInput(hit),Smithing.Operation.SPREAD,100,10);
+        equal(2,wrong.workpiece().defects());
+        var turn=step(s,workInput(hit),Smithing.Operation.TURN,100,10);
+        var correct=step(s,workInput(turn),Smithing.Operation.SPREAD,100,10);
+        equal(0,correct.workpiece().defects());
+        var flipped=step(s,workInput(correct),Smithing.Operation.TURN,100,20);
+        var overshoot=step(s,workInput(flipped),Smithing.Operation.SPREAD,100,20);
+        equal(1,overshoot.workpiece().strain());equal(2,overshoot.workpiece().defects());
+        var light=step(s,workInput(flipped),Smithing.Operation.FORCE,100,20);
+        var exact=step(s,workInput(light),Smithing.Operation.SPREAD,100,20);
+        equal(0,exact.workpiece().strain());equal(0,exact.workpiece().defects());equal(4,exact.workpiece().width());
+    }
+    private static void workpieceDress(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var in=workInput(startWork(s,m,Smithing.Operation.SHOVEL_HEAD,100,1));
+        var hit=step(s,in,Smithing.Operation.DRAW,100,0);
+        var wrong=step(s,workInput(hit),Smithing.Operation.PUNCH,100,10);
+        equal(1,wrong.workpiece().strain());equal(3,wrong.workpiece().defects());
+        var dressed=step(s,workInput(wrong),Smithing.Operation.DRESS,100,20);
+        equal(0,dressed.workpiece().defects());equal(1,dressed.workpiece().strain());equal(wrong.grade(),dressed.grade());equal(wrong.traits(),dressed.traits());
+        equal(wrong.workpiece().ceiling(),dressed.workpiece().ceiling());equal(null,dressed.awardAction());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.DRESS,100,30,workInput(dressed),null,null,null,hammer(0)));
+    }
+    private static void workpieceReheat(Smithing.Settings s){
+        var m=Smithing.metal("tungsten").orElseThrow();var a=startWork(s,m,Smithing.Operation.PICKAXE_HEAD,100,3);
+        var hit=step(s,workInput(a),Smithing.Operation.DRAW,100,0);
+        var in=workInput(hit);
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_ONE,100,1000,in,null,null,sm("rpg_core:forge_coke",1),null));
+        var reheated=smPlan(s,Smithing.Operation.HEAT_ONE,100,10000,in,null,null,sm("rpg_core:forge_coke",2),null).orElseThrow();
+        equal(2,reheated.costs().fuel());equal(hit.workpiece(),reheated.workpiece());equal(hit.grade(),reheated.grade());equal(hit.traits(),reheated.traits());equal(null,reheated.awardAction());
+        equal(true,reheated.heat().initial()>=Smithing.workHeat(m)+100);
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.COOL,100,10000,in,null,null,null,null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_TWO,100,10000,in,null,null,sm("rpg_core:forge_coke",4),null));
+    }
+    private static Smithing.Plan finishWork(Smithing.Settings s,SmithingCatalog.Metal m,Smithing.Operation recipe,int level){
+        var p=startWork(s,m,recipe,level,recipe.input());long now=0;
+        for(int n=0;n<256;n++){
+            var in=workInput(p);var next=SmithingWork.recommend(s,in,hammer(0),level,now).orElseThrow();
+            if(next==Smithing.Operation.HEAT_ONE)
+                p=smPlan(s,next,level,now,in,null,null,sm("rpg_core:forge_coke",8),null).orElseThrow();
+            else p=step(s,in,next,level,now);
+            if(next==Smithing.Operation.FINISH){equal("rpg_core:forge_item",p.awardAction());return p;}
+            equal(null,p.awardAction());
+            now+=s.workRules().cadence();
+        }
+        throw new AssertionError("Planner failed to finish "+recipe+" "+m.id());
+    }
+    private static void workpieceAll(Smithing.Settings s){
+        for(var m:SmithingCatalog.METALS)for(var op:SmithingWork.DEFAULT_TARGETS.keySet()){
+            var novice=finishWork(s,m,op,1);var master=finishWork(s,m,op,100);
+            equal(m.product(op.form()),novice.item());equal(novice.item(),master.item());equal(op.count(),master.count());
+            equal(true,master.work()>=novice.work());equal(novice.grade(),master.grade());equal(novice.traits(),master.traits());
+        }
+    }
+    private static void workpieceParity(Smithing.Settings s)throws Exception{
+        var m=Smithing.metal("bronze").orElseThrow();
+        var p=finishWork(s,m,Smithing.Operation.AXE_HEAD,38);var n=finishWork(s,m,Smithing.Operation.AXE_HEAD,38);
+        equal(p,n);var store=new ProgressionStore();var player=UUID.randomUUID();var npc=UUID.randomUUID();
+        earn(store,player,p.awardAction());earn(store,npc,n.awardAction());
+        equal(store.progress(player,rules,Smithing.TRACK),store.progress(npc,rules,Smithing.TRACK));
+        equal(10L,store.progress(player,rules,Smithing.TRACK).totalXp());
+    }
+    private static void workpieceLegacy(String config)throws Exception{
+        String legacy=config.lines().filter(l->!l.startsWith("work_cadence")&&!l.startsWith("impact_heat")&&!l.startsWith("defect_penalty")
+                &&!l.startsWith("target ")&&!Arrays.stream(Smithing.Operation.values()).filter(SmithingWork::workOperation).anyMatch(op->l.startsWith("operation "+op.name()+" "))).reduce("",(a,b)->a+b+"\n");
+        equal(SmithingWork.defaults(),Smithing.Settings.parse(new StringReader(legacy)).workRules());
+        for(String bad:List.of(config.replace("work_cadence 8","work_cadence 0"),config.replace("impact_heat 12","impact_heat 101"),
+                config.replace("target BLADE 8 3 0","target BLADE 99 3 0"),config+"\ntarget BLADE 1 2 3"))
+            expect(IOException.class,()->Smithing.Settings.parse(new StringReader(bad)));
+    }
+    private static void workpieceMalformed()throws Exception{
+        var target=new SmithingWork.Target(8,3,0);
+        expect(IllegalArgumentException.class,()->new SmithingWork.State(Smithing.Operation.BLADE,target,9,0,0,0,0,true,0,0,4,5000,0));
+        expect(IllegalArgumentException.class,()->new SmithingWork.State(Smithing.Operation.BLADE,target,8,3,0,0,0,true,0,0,1,5000,0));
+        expect(IllegalArgumentException.class,()->new SmithingWork.State(Smithing.Operation.REPAIR,target,0,0,0,0,-1,true,0,0,0,5000,0));
+    }
+
+    private static void smithOrderComplete(Smithing.Settings s){
+        for(var m:SmithingCatalog.METALS)for(var form:Smithing.Form.values()){
+            if(!form.equipment())continue;
+            var order=new SmithingOrder.Order(m.id(),form);
+            int mass=SmithingWork.DEFAULT_TARGETS.keySet().stream().filter(o->o.form().assembled()==form).findFirst().orElseThrow().input();
+            var stock=sm(m.ingot(),mass,m.material(),8500,-1,null,null,0,0);
+            var fuel=sm("rpg_core:forge_coke",64);var haft=sm("rpg_core:oak_tool_haft",1,"rpg_core:oak_timber",7500,7000,null,null,0,0);
+            int awards=0;long now=0;
+            for(int i=0;i<256;i++){
+                var choice=SmithingOrder.next(s,order,stock,fuel,hammer(0),haft,38,now);
+                if(choice.status()==SmithingOrder.Status.COMPLETE)break;
+                equal(SmithingOrder.Status.READY,choice.status());
+                var op=choice.operation();
+                var plan=op.station()==Smithing.Station.FORGE?smPlan(s,op,38,now,stock,null,null,fuel,null).orElseThrow():
+                        smPlan(s,op,38,now,stock,op==Smithing.Operation.ASSEMBLE?haft:null,null,null,hammer(0)).orElseThrow();
+                if(plan.awardAction()!=null)awards++;
+                stock=workInput(plan);now+=s.workRules().cadence();
+            }
+            equal(m.product(form),stock.item());equal(2,awards);
+        }
+    }
+    private static void smithOrderBlocked(Smithing.Settings s){
+        var order=new SmithingOrder.Order("iron",Smithing.Form.PICKAXE);
+        var fuel=sm("rpg_core:forge_coke",8);var m=Smithing.metal("iron").orElseThrow();
+        equal(SmithingOrder.Status.NEED_STOCK,SmithingOrder.next(s,order,sm(m.ingot(),2),fuel,hammer(0),null,1,0).status());
+        equal(SmithingOrder.Status.NEED_FUEL,SmithingOrder.next(s,order,sm(m.ingot(),3),null,hammer(0),null,1,0).status());
+        equal(SmithingOrder.Status.INCOMPATIBLE_STOCK,SmithingOrder.next(s,order,sm("minecraft:gold_ingot",3),fuel,hammer(0),null,1,0).status());
+        equal(SmithingOrder.Status.NEED_HAFT,SmithingOrder.next(s,order,sm(m.product(Smithing.Form.PICKAXE_HEAD),1),fuel,hammer(0),null,1,0).status());
+        var in=workInput(startWork(s,m,Smithing.Operation.PICKAXE_HEAD,1,3));
+        var hit=step(s,in,Smithing.Operation.DRAW,1,0);
+        equal(SmithingOrder.Status.WAIT_FOR_RECOVERY,SmithingOrder.next(s,order,workInput(hit),fuel,hammer(0),null,1,0).status());
+        equal(SmithingOrder.Status.NEED_HAMMER,SmithingOrder.next(s,order,sm(m.product(Smithing.Form.PICKAXE_HEAD),1),fuel,null,sm("rpg_core:oak_tool_haft",1),1,0).status());
     }
 
     private static void test(String name, Checked action) throws Exception {

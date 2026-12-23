@@ -30,3 +30,22 @@ operation PLATE 350 2
 operation FITTING 250 1
 operation ASSEMBLE 200 1
 operation REPAIR 0 1
+# Progressive shaping: action cadence in game ticks, heat lost per light strike,
+# final workmanship penalty per flaw, length/width/socket targets.
+work_cadence 8
+impact_heat 12
+defect_penalty 180
+operation DRAW 0 1
+operation SPREAD 0 1
+operation PUNCH 0 1
+operation TURN 0 0
+operation FORCE 0 0
+operation DRESS 0 1
+operation FINISH 0 0
+target BLADE 8 3 0
+target AXE_HEAD 3 6 3
+target PICKAXE_HEAD 7 2 3
+target SHOVEL_HEAD 3 4 2
+target HOE_HEAD 5 3 2
+target PLATE 4 6 0
+target FITTING 2 2 3

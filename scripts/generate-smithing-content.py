@@ -51,8 +51,8 @@ java+=['    );','}']
 write(ROOT/'src/main/java/io/github/meepwned4/rpgcore/core/SmithingCatalog.java','\n'.join(java)+'\n')
 # Gray luminance masks are tinted by the server's item identity; the independent handle
 # layer uses the species of actual woodworking haft. All artwork is newly drawn.
-forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe']
-equipment=forms[-5:]
+forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe','workpiece']
+equipment=['sword','axe','pickaxe','shovel','hoe']
 def sprite(form):
     im=Image.new('RGBA',(16,16));d=ImageDraw.Draw(im)
     a='#363636';b='#7d7d7d';c='#bfbfbf';h='#f4f4f4';g='#a5a5a5'
@@ -60,6 +60,11 @@ def sprite(form):
         d.polygon([(1,8),(5,4),(13,4),(15,8),(12,12),(2,12)],fill=a)
         d.polygon([(2,8),(5,5),(13,5),(14,8),(11,10),(2,10)],fill=c)
         d.polygon([(2,10),(11,10),(14,8),(12,11),(2,11)],fill=b);d.line((4,7,12,7),fill=h)
+    elif form=='workpiece':
+        d.polygon([(1,11),(2,7),(5,6),(9,2),(13,3),(15,6),(12,9),(9,10),(6,14),(3,14)],fill=a)
+        d.polygon([(2,10),(4,7),(6,7),(10,3),(13,4),(14,6),(11,8),(8,9),(5,13),(3,13)],fill=c)
+        d.line([(5,8),(10,4),(13,5)],fill=h);d.line([(4,12),(7,9),(10,8)],fill=b)
+        for x,y in [(4,9),(8,7),(10,6),(6,11)]:d.point((x,y),fill=b)
     elif form in ('sword_blade','sword'):
         d.polygon([(3,9),(11,1),(15,0),(14,4),(6,12)],fill=a)
         d.polygon([(4,9),(12,2),(14,1),(13,4),(6,11)],fill=c)
@@ -198,9 +203,9 @@ js(lp,dict(sorted(lang.items())))
 def tint(im,color):
     rgb=tuple(int(color[i:i+2],16) for i in (0,2,4));out=Image.new('RGBA',im.size)
     out.putdata([(r*rgb[0]//255,g*rgb[1]//255,b*rgb[2]//255,a) for r,g,b,a in im.getdata()]);return out
-atlas=Image.new('RGB',(1075,65+len(metal)*38),'#292324');ad=ImageDraw.Draw(atlas);font=ImageFont.load_default()
+atlas=Image.new('RGB',(1144,65+len(metal)*38),'#292324');ad=ImageDraw.Draw(atlas);font=ImageFont.load_default()
 ad.text((12,12),'SMITHING / ORIGINAL METAL MASKS + MATERIAL TINTS + INDEPENDENT HAFT LAYERS',font=font,fill='#ecd9bf')
-for j,f in enumerate(forms):ad.text((163+j*69,35),human(f).replace(' Head','').replace(' Blade',''),font=font,fill='#bcd0d7')
+for j,f in enumerate(forms):ad.text((163+j*69,35),human(f),font=font,fill='#bcd0d7')
 for i,(id,_,_,color) in enumerate(metal):
     y=59+i*38;ad.text((12,y+9),human(id),font=font,fill='#fff0d9')
     for j,f in enumerate(forms):

@@ -26,6 +26,21 @@ public final class SmithingItems {
         if(!r.contains("heat",Tag.TAG_INT)||!r.contains("tick",Tag.TAG_LONG))return null;
         try{return new Smithing.Heat(r.getInt("heat"),r.getLong("tick"));}catch(IllegalArgumentException e){return null;}
     }
+    /** Strict schema; malformed, legacy or incomplete progress never creates usable work. */
+    public static Optional<SmithingWork.State> workpiece(ItemStack stack){
+        var r=record(stack).getCompound("workpiece");
+        if(!r.contains("version",Tag.TAG_INT)||r.getInt("version")!=SmithingWork.VERSION||
+                !r.contains("recipe",Tag.TAG_STRING)||!r.contains("ready",Tag.TAG_LONG))return Optional.empty();
+        for(String field:new String[]{"tl","tw","ts","length","width","socket","face","last","heavy","defects","strain","hits","ceiling"})
+            if(!r.contains(field,Tag.TAG_INT))return Optional.empty();
+        if(r.getInt("heavy")<0||r.getInt("heavy")>1)return Optional.empty();
+        try{
+            return Optional.of(new SmithingWork.State(Smithing.Operation.valueOf(r.getString("recipe")),
+                    new SmithingWork.Target(r.getInt("tl"),r.getInt("tw"),r.getInt("ts")),r.getInt("length"),r.getInt("width"),
+                    r.getInt("socket"),r.getInt("face"),r.getInt("last"),r.getInt("heavy")==1,r.getInt("defects"),
+                    r.getInt("strain"),r.getInt("hits"),r.getInt("ceiling"),r.getLong("ready")));
+        }catch(IllegalArgumentException e){return Optional.empty();}
+    }
     public static Optional<Smithing.Handle> handle(ItemStack stack){
         var r=record(stack).getCompound("handle");
         if(!r.contains("species",Tag.TAG_STRING)||!r.contains("quality",Tag.TAG_INT)||!r.contains("work",Tag.TAG_INT))return Optional.empty();
@@ -38,13 +53,14 @@ public final class SmithingItems {
         if(stack.isEmpty()||stack.getCount()>99)return null;
         String id=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
         int w=Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()?WoodworkingItems.workmanship(stack):workmanship(stack);
-        return new Smithing.Input(id,stack.getCount(),MaterialQualityItems.read(stack).orElse(null),MaterialQualityItems.readTraits(stack).orElse(null),
-                w,heat(stack),stack.getDamageValue(),stack.getMaxDamage());
+        try{return new Smithing.Input(id,stack.getCount(),MaterialQualityItems.read(stack).orElse(null),MaterialQualityItems.readTraits(stack).orElse(null),
+                w,heat(stack),stack.getDamageValue(),stack.getMaxDamage(),workpiece(stack).orElse(null));}
+        catch(IllegalArgumentException malformed){return null;}
     }
     public static ItemStack output(Smithing.Plan plan,ItemStack original){
         if(plan.repairDamage()>=0){var copy=original.copyWithCount(1);copy.setDamageValue(plan.repairDamage());return copy;}
         var stack=new ItemStack(SmithingContent.resolve(plan.item()),plan.count());
-        if(plan.work()>=0||plan.heat()!=null||plan.handle()!=null)CustomData.update(DataComponents.CUSTOM_DATA,stack,root->{
+        if(plan.work()>=0||plan.heat()!=null||plan.handle()!=null||plan.workpiece()!=null)CustomData.update(DataComponents.CUSTOM_DATA,stack,root->{
             var r=new CompoundTag();r.putInt("version",Smithing.VERSION);
             if(plan.work()>=0)r.putInt("work",plan.work());
             if(plan.heat()!=null){r.putInt("heat",plan.heat().initial());r.putLong("tick",plan.heat().tick());}
@@ -52,6 +68,13 @@ public final class SmithingItems {
                 var h=plan.handle();var tag=new CompoundTag();tag.putString("species",h.species());tag.putInt("quality",h.quality());tag.putInt("work",h.work());
                 if(h.traits()!=null){tag.putInt("affinity",h.traits().affinity());tag.putInt("flags",h.traits().flags());}
                 r.put("handle",tag);
+            }
+            if(plan.workpiece()!=null){
+                var w=plan.workpiece();var tag=new CompoundTag();tag.putInt("version",SmithingWork.VERSION);
+                tag.putString("recipe",w.recipe().name());tag.putInt("tl",w.target().length());tag.putInt("tw",w.target().width());tag.putInt("ts",w.target().socket());
+                tag.putInt("length",w.length());tag.putInt("width",w.width());tag.putInt("socket",w.socket());tag.putInt("face",w.face());
+                tag.putInt("last",w.lastFace());tag.putInt("heavy",w.heavy()?1:0);tag.putInt("defects",w.defects());tag.putInt("strain",w.strain());
+                tag.putInt("hits",w.hits());tag.putInt("ceiling",w.ceiling());tag.putLong("ready",w.readyAt());r.put("workpiece",tag);
             }
             root.put(KEY,r);
         });

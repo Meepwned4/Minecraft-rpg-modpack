@@ -3,6 +3,8 @@ package io.github.meepwned4.rpgcore.menu;
 import io.github.meepwned4.rpgcore.core.*;
 import io.github.meepwned4.rpgcore.item.*;
 import io.github.meepwned4.rpgcore.server.RpgCoreApi;
+import io.github.meepwned4.rpgcore.server.SmithingStationActions;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
@@ -13,7 +15,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import java.util.*;
 
 public final class SmithingMenu extends AbstractContainerMenu {
-    public static final int WIDTH=230,HEIGHT=217,OUTPUT=5,PLAYER_START=6,HOTBAR_START=33,END=42;
+    public static final int WIDTH=230,HEIGHT=264,OUTPUT=5,PLAYER_START=6,HOTBAR_START=33,END=42;
     private final SimpleContainer work=new SimpleContainer(6);
     private final ContainerLevelAccess access;
     private final Player owner;
@@ -21,6 +23,8 @@ public final class SmithingMenu extends AbstractContainerMenu {
     private final List<Smithing.Operation> operations;
     private final DataSlot enabled=DataSlot.standalone(),level=DataSlot.standalone(),heat=DataSlot.standalone(),required=DataSlot.standalone();
     private final DataSlot[] grade,finish,wear,durability,resultMetal,resultCount;
+    // recipe, geometry, targets, face, force, last face, flaws, strain, ready ticks, impact size.
+    private final DataSlot[] shape=new DataSlot[14];
     private boolean returned;
     public SmithingMenu(int id,Inventory inv,Smithing.Station station){this(id,inv,station,ContainerLevelAccess.NULL);}
     public SmithingMenu(int id,Inventory inv,Smithing.Station station,ContainerLevelAccess access){
@@ -35,10 +39,11 @@ public final class SmithingMenu extends AbstractContainerMenu {
                 @Override public int getMaxStackSize(){return index==4?1:super.getMaxStackSize();}
             });
         }
-        for(int row=0;row<3;row++)for(int column=0;column<9;column++)addSlot(new Slot(inv,column+row*9+9,35+column*18,136+row*18));
-        for(int column=0;column<9;column++)addSlot(new Slot(inv,column,35+column*18,194));
+        for(int row=0;row<3;row++)for(int column=0;column<9;column++)addSlot(new Slot(inv,column+row*9+9,35+column*18,183+row*18));
+        for(int column=0;column<9;column++)addSlot(new Slot(inv,column,35+column*18,241));
         addDataSlot(enabled);addDataSlot(level);addDataSlot(heat);addDataSlot(required);
         grade=data(-1);finish=data(-1);wear=data(0);durability=data(0);resultMetal=data(-1);resultCount=data(0);
+        for(int i=0;i<shape.length;i++){shape[i]=addDataSlot(DataSlot.standalone());shape[i].set(i==0?-1:0);}
     }
     private DataSlot[] data(int initial){
         var arr=new DataSlot[operations.size()];
@@ -47,6 +52,11 @@ public final class SmithingMenu extends AbstractContainerMenu {
     }
     public Smithing.Station station(){return station;}
     public List<Smithing.Operation> operations(){return operations;}
+    public boolean hasWorkpiece(){return shape[0].get()>=0;}
+    public String workpieceName(){int i=shape[0].get();return i>=0&&i<Smithing.Operation.values().length?Smithing.Operation.values()[i].label():"";}
+    public int geometry(int i){return shape[1+i].get();} public int target(int i){return shape[4+i].get();}
+    public int face(){return shape[7].get();} public boolean heavy(){return shape[8].get()!=0;} public int lastFace(){return shape[9].get();}
+    public int defects(){return shape[10].get();} public int strain(){return shape[11].get();} public int readyTicks(){return shape[12].get();} public int impactSize(){return shape[13].get();}
     public int level(){return level.get();} public int heat(){return heat.get();} public int required(){return required.get();}
     public boolean active(int i){return i>=0&&i<operations.size()&&(enabled.get()&(1<<i))!=0;}
     public int quality(int i){return grade[i].get();} public int workmanship(int i){return finish[i].get();}
@@ -64,7 +74,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
             return true;
         }
         if(station==Smithing.Station.FORGE)return Smithing.forgeInput(id);
-        if(i==0)return Smithing.stock(id).filter(s->s.form()==Smithing.Form.HOT||s.form().assembled()!=null||s.form().equipment()).isPresent();
+        if(i==0)return Smithing.stock(id).filter(s->s.form()==Smithing.Form.HOT||s.form()==Smithing.Form.WORKPIECE||s.form().assembled()!=null||s.form().equipment()).isPresent();
         return Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()||Smithing.inputMetal(id).isPresent();
     }
     @Override public boolean stillValid(Player player){
@@ -74,34 +84,30 @@ public final class SmithingMenu extends AbstractContainerMenu {
         return sp==owner&&sp.containerMenu==this&&!(sp instanceof FakePlayer)&&!sp.isCreative()&&!sp.isSpectator()&&sp.isAlive()
                 &&stillValid(sp)&&RpgCoreApi.isReady(sp.serverLevel().getServer());
     }
-    private List<Smithing.Input> inputs(){
-        List<Smithing.Input> list=new ArrayList<>();
-        for(int i=0;i<5;i++){
-            ItemStack stack=work.getItem(i);
-            if(!stack.isEmpty()&&stack.getCount()>99)return null;
-            list.add(SmithingItems.input(stack));
-        }
-        return list;
-    }
     private Optional<Smithing.Plan> plan(ServerPlayer sp,Smithing.Operation op){
-        var input=inputs();if(input==null)return Optional.empty();
-        var server=sp.serverLevel().getServer();var p=RpgCoreApi.smithingProgress(server,sp.getUUID());
-        return Smithing.plan(RpgCoreApi.smithing(server),op,input,p==null?0:p.level(),server.overworld().getGameTime());
+        return access.evaluate((world,pos)->world instanceof ServerLevel sl
+                ?SmithingStationActions.preview(sp,sl,pos,station,work,op):Optional.<Smithing.Plan>empty(),Optional.empty());
     }
-    private boolean fits(ItemStack produced){
-        ItemStack old=work.getItem(OUTPUT);
-        return !produced.isEmpty()&&(old.isEmpty()||ItemStack.isSameItemSameComponents(old,produced))&&old.getCount()+produced.getCount()<=produced.getMaxStackSize();
+    private boolean fits(Smithing.Plan plan){
+        return SmithingStationActions.fits(work,plan,SmithingItems.output(plan,work.getItem(0)));
     }
     private void refresh(ServerPlayer sp){
         int mask=0;var server=sp.serverLevel().getServer();
         boolean allowed=permitted(sp);
         var p=RpgCoreApi.isReady(server)?RpgCoreApi.smithingProgress(server,sp.getUUID()):null;
         level.set(p==null?0:p.level());heat.set(0);required.set(0);
+        for(int i=0;i<shape.length;i++)shape[i].set(i==0?-1:0);
         if(allowed){
             var stack=work.getItem(0);var h=SmithingItems.heat(stack);
-            Smithing.stock(id(stack)).filter(s->s.form()==Smithing.Form.HOT).ifPresent(s->{
+            Smithing.stock(id(stack)).filter(s->s.form()==Smithing.Form.HOT||s.form()==Smithing.Form.WORKPIECE).ifPresent(s->{
                 required.set(Smithing.workHeat(s.metal()));
                 if(h!=null)heat.set(h.current(server.overworld().getGameTime(),RpgCoreApi.smithing(server)));
+                SmithingItems.workpiece(stack).ifPresent(w->{
+                    int[] fields={w.recipe().ordinal(),w.length(),w.width(),w.socket(),w.target().length(),w.target().width(),w.target().socket(),
+                            w.face(),w.heavy()?1:0,w.lastFace(),w.defects(),w.strain(),(int)Math.min(100,Math.max(0,w.readyAt()-server.overworld().getGameTime())),
+                            SmithingWork.impactSize(w,s.metal(),heat.get(),level.get())};
+                    for(int i=0;i<fields.length;i++)shape[i].set(fields[i]);
+                });
             });
         }
         for(int i=0;i<operations.size();i++){
@@ -112,7 +118,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
             grade[i].set(r.grade()==null?-1:r.grade().quality());finish[i].set(r.work());wear[i].set(r.costs().wear());
             durability[i].set(r.stats()==null?0:r.stats().durability());resultCount[i].set(r.count());
             resultMetal[i].set(Smithing.inputMetal(r.item()).map(SmithingCatalog.METALS::indexOf).orElse(-1));
-            if(fits(SmithingItems.output(r,work.getItem(0))))mask|=1<<i;
+            if(fits(r))mask|=1<<i;
         }
         enabled.set(mask);
     }
@@ -121,17 +127,9 @@ public final class SmithingMenu extends AbstractContainerMenu {
     }
     @Override public boolean clickMenuButton(Player player,int button){
         if(!(player instanceof ServerPlayer sp)||!permitted(sp)||button<0||button>=operations.size())return false;
-        var maybe=plan(sp,operations.get(button));if(maybe.isEmpty())return false;
-        var r=maybe.get();var result=SmithingItems.output(r,work.getItem(0));if(!fits(result))return false;
-        for(int i=0;i<4;i++)if(r.costs().slot(i)>0)work.removeItem(i,r.costs().slot(i));
-        if(r.costs().wear()>0){
-            var hammer=work.getItem(4);hammer.hurtAndBreak(r.costs().wear(),sp.serverLevel(),sp,ignored->{});
-            if(hammer.isEmpty())work.setItem(4,ItemStack.EMPTY);
-        }
-        var old=work.getItem(OUTPUT);if(old.isEmpty())work.setItem(OUTPUT,result);else old.grow(result.getCount());
-        work.setChanged();var server=sp.serverLevel().getServer();
-        if(RpgCoreApi.smithingAwardEnabled(server,r.operation().action()))RpgCoreApi.awardCompletedAction(server,sp.getUUID(),r.operation().action());
-        broadcastChanges();return true;
+        boolean done=access.evaluate((world,pos)->world instanceof ServerLevel sl&&
+                SmithingStationActions.execute(sp,sl,pos,station,work,operations.get(button)).isPresent(),false);
+        if(done)broadcastChanges();return done;
     }
     @Override public ItemStack quickMoveStack(Player player,int index){
         if(index<0||index>=slots.size()||returned||player!=owner)return ItemStack.EMPTY;

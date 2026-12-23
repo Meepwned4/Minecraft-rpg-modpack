@@ -9,8 +9,8 @@ r=root/'src/main/resources'
 a=r/'assets/rpg_core'
 manifest=json.loads((root/'scripts/material_catalog.json').read_text())
 metals=['copper','iron','gold']+[o['id'] for o in manifest['ores'] if o['kind'] in ('metal','fantasy_metal')]+[m['id'] for m in manifest['alloys']]+['netherite']
-forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe']
-equipment=forms[-5:]
+forms=['hot_billet','sword_blade','axe_head','pickaxe_head','shovel_head','hoe_head','plate','fitting','sword','axe','pickaxe','shovel','hoe','workpiece']
+equipment=['sword','axe','pickaxe','shovel','hoe']
 lang=json.loads((a/'lang/en_us.json').read_text())
 def read(p):return json.loads(p.read_text())
 def image(name):
@@ -40,4 +40,4 @@ for id in ['smithing_forge','smithing_anvil','forge_coke','stone_smithing_hammer
     assert recipe['result']['id']=='rpg_core:'+id
 assert len(manifest['alloys'])+1==16
 subprocess.run(['python3',str(root/'scripts/generate-smithing-content.py'),'--check'],check=True)
-print('PASS: 35 metals, 455 item models, 175 equipment identities, 16 alloy formulas, both stations, 7 recipes, and texture references.')
+print('PASS: 35 metals, 490 item models, 175 equipment identities, 16 alloy formulas, both stations, 7 recipes, and texture references.')

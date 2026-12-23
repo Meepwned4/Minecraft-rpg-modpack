@@ -111,6 +111,13 @@ public final class ClientSkills {
             if(w>=0)event.getToolTip().add(Component.literal("Smithing workmanship: "+MiningProficiency.speedLabel(w)).withStyle(ChatFormatting.GOLD));
             if(stock.form()==io.github.meepwned4.rpgcore.core.Smithing.Form.HOT)
                 event.getToolTip().add(Component.literal("Billet heat is shown at the Smithing stations.").withStyle(ChatFormatting.GRAY));
+            if(stock.form()==io.github.meepwned4.rpgcore.core.Smithing.Form.WORKPIECE)
+                io.github.meepwned4.rpgcore.item.SmithingItems.workpiece(event.getItemStack()).ifPresent(w->{
+                    event.getToolTip().add(Component.literal("Unfinished: "+w.recipe().label()).withStyle(ChatFormatting.GOLD));
+                    event.getToolTip().add(Component.literal("Length "+w.length()+"/"+w.target().length()+" | Width "+w.width()+"/"+w.target().width()+
+                            " | Socket "+w.socket()+"/"+w.target().socket()).withStyle(ChatFormatting.GRAY));
+                    event.getToolTip().add(Component.literal("Flaws "+w.defects()+" | Strain "+w.strain()).withStyle(ChatFormatting.GRAY));
+                });
             if(stock.form().equipment()){
                 event.getToolTip().add(Component.literal("Harvest tier: "+io.github.meepwned4.rpgcore.core.Smithing.capability(stock.metal()).name().toLowerCase(java.util.Locale.ROOT)).withStyle(ChatFormatting.GRAY));
                 io.github.meepwned4.rpgcore.item.SmithingItems.handle(event.getItemStack()).ifPresent(h->{

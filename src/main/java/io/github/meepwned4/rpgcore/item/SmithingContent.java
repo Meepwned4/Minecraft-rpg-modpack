@@ -60,7 +60,7 @@ public final class SmithingContent {
                 stats.attack()/100f-1f,harvest.getEnchantmentValue(),()->Ingredient.of(resolve(metal.ingot())));
     }
     private static Item create(SmithingCatalog.Metal metal,Smithing.Form form){
-        if(!form.equipment())return new Item(new Item.Properties());
+        if(!form.equipment())return new Item(form==Smithing.Form.WORKPIECE?new Item.Properties().stacksTo(1):new Item.Properties());
         var stats=Smithing.stats(metal,form,-1,0,null);var tier=tier(metal,stats);
         var properties=new Item.Properties().durability(stats.durability());
         float speed=stats.rate()/100f-4f;
@@ -82,6 +82,7 @@ public final class SmithingContent {
         if(event.getTabKey().equals(CreativeModeTabs.INGREDIENTS))event.accept(COKE.get());
         for(var e:PRODUCTS.entrySet()){
             var f=Smithing.stock(e.getKey()).orElseThrow().form();
+            if(f==Smithing.Form.WORKPIECE)continue;
             if(event.getTabKey().equals(f==Smithing.Form.SWORD?CreativeModeTabs.COMBAT:f.equipment()?CreativeModeTabs.TOOLS_AND_UTILITIES:CreativeModeTabs.INGREDIENTS))event.accept(e.getValue().get());
         }
     }
