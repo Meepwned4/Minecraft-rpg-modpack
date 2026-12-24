@@ -238,6 +238,9 @@ public final class CoreTests {
         test("rock survey detects live mapped vanilla and custom deposit families", () -> rockSurveyMapping(defaultRules.getParent()));
         test("rock survey reveals closest direction and containing distance bands", () -> rockSurveyDirections(search));
         test("rock survey direction sectors improve with mastery", () -> rockSurveyCompass(search));
+        test("field readout exposes only trace percentages and unlocked coarse directions", () -> rockSurveyReadout(search));
+        test("field readout preserves visible empty and incomplete samples, focus and trace limits", () -> rockSurveyReadoutLimits(search));
+        test("exposed survey readout reports estimated composition without geological diagnostics", CoreTests::prospectingCompositionReadout);
         test("novice rock reports reveal no bearing or elevation, including focused surveys", () -> rockSurveyNoviceNoDirection(search));
         test("novice prospectors locate a real deposit by comparing multiple samples", () -> rockSurveyNoviceTriangulation(search));
         test("rock survey range and precision improve without fake detections", () -> rockSurveyRanks(search));
@@ -360,7 +363,7 @@ public final class CoreTests {
         test("NPC harvesting work scales with actual tool speed, hardness and shared skill", CoreTests::npcHarvest);
         test("NPC work area and scheduler bounds remain small for large populations", CoreTests::npcBounds);
         test("NPC smithing commissions use actual existing metal and form planner", CoreTests::npcSmith);
-        System.out.println("PASS: " + passed + "/289 RPG Core tests");
+        System.out.println("PASS: " + passed + "/292 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -600,8 +603,12 @@ public final class CoreTests {
                     && report.purity().upper() >= assessment.deposit().purity());
             int width = report.purity().upper() - report.purity().lower();
             equal(true, width <= prior); prior = width;
-            equal(tier >= 2, !report.secondaries().isEmpty());
-            equal(tier >= 3, report.secondaries().values().stream().anyMatch(Optional::isPresent));
+            equal(assessment.deposit().secondary().keySet(), report.secondaries().keySet());
+            report.secondaries().forEach((id, estimate) -> {
+                var amount = estimate.orElseThrow();
+                int actual = assessment.deposit().secondary().get(id);
+                equal(true, amount.lower() <= actual && amount.upper() >= actual);
+            });
             equal(tier >= 3, report.environment().containsKey("Ley strength"));
         }
     }
@@ -3125,9 +3132,50 @@ public final class CoreTests {
         var diagonal = Map.of(new Offset(3,0,-4),IRON_CELL);
         equal("N", only(liveScan(search,2,diagonal)).horizontal());
         equal("NE", only(liveScan(search,3,diagonal)).horizontal());
-        equal("NNE", only(liveScan(search,4,world)).horizontal());
-        equal("slightly above", only(liveScan(search,4,world)).vertical());
-        equal("steeply below", only(liveScan(search,4,Map.of(new Offset(-1,-6,1),IRON_CELL))).vertical());
+        equal("N", only(liveScan(search,4,world)).horizontal());
+        equal("above", only(liveScan(search,4,world)).vertical());
+        equal("below", only(liveScan(search,4,Map.of(new Offset(-1,-6,1),IRON_CELL))).vertical());
+    }
+    private static void rockSurveyReadout(ProspectingSearch.Settings search) {
+        var world = Map.of(new Offset(2,0,0), IRON_CELL,
+                new Offset(0,0,-5), ProspectingSearch.Cell.deposit("rpg_core:gold",false));
+        equal(List.of("Gold: 0.009%", "Iron: 0.04%"),
+                ProspectingReadout.field(liveScan(search,1,world),null));
+        equal(List.of("Gold: 0.0085% — N", "Iron: 0.035% — E"),
+                ProspectingReadout.field(liveScan(search,2,world),null));
+        var nearest = liveScan(search,4,Map.of(new Offset(0,-2,0),IRON_CELL,
+                new Offset(6,0,0),IRON_CELL));
+        var lines = ProspectingReadout.field(nearest,null);
+        equal(1,lines.size());
+        equal(true,lines.getFirst().endsWith(" — directly below"));
+        var a = ProspectingReadout.field(liveScan(search,1,Map.of(new Offset(7,0,0),IRON_CELL)),null);
+        var b = ProspectingReadout.field(liveScan(search,1,Map.of(new Offset(1,0,0),IRON_CELL)),null);
+        equal(List.of("Iron: 0.005%"),a);
+        equal(List.of("Iron: 0.04%"),b);
+    }
+    private static void rockSurveyReadoutLimits(ProspectingSearch.Settings search) {
+        equal(List.of("No mineral traces detected."),ProspectingReadout.field(liveScan(search,1,Map.of()),null));
+        equal(List.of("No Iron traces detected."),
+                ProspectingReadout.field(liveScan(search,1,Map.of()),"rpg_core:iron"));
+        var partial = ProspectingSearch.scan(search,1,(x,y,z) -> x > 0 ? ProspectingSearch.Cell.MISSING
+                : x == -1 && y == 0 && z == 0 ? IRON_CELL : EMPTY_CELL);
+        equal(List.of("Iron: 0.04%", "Incomplete sample."),ProspectingReadout.field(partial,null));
+        var map = new HashMap<Offset,ProspectingSearch.Cell>();
+        for (int x=1;x<=8;x++) map.put(new Offset(x,0,0),
+                ProspectingSearch.Cell.deposit("rpg_core:test_"+x,false));
+        var report = liveScan(search,1,map);
+        equal(5,ProspectingReadout.field(report,null).size());
+        equal(true,ProspectingReadout.field(report,null).stream().allMatch(line->line.endsWith("%")));
+        var focus = ProspectingSearch.scan(search,1,(x,y,z)->map.getOrDefault(new Offset(x,y,z),EMPTY_CELL),"rpg_core:test_8");
+        equal(1,ProspectingReadout.field(focus,"rpg_core:test_8").size());
+    }
+    private static void prospectingCompositionReadout() {
+        var assessment = environment.assess(geology, 8675309L, traceDeposit(5200), STONE_SAMPLE);
+        for (int tier=1;tier<=4;tier++) {
+            var lines=ProspectingReadout.composition(Prospecting.survey(assessment,tier));
+            equal(assessment.deposit().secondary().size()+1,lines.size());
+            equal(true,lines.stream().allMatch(line->line.matches("[A-Z][^:]*: [0-9]+(\\.[0-9]+)?%")));
+        }
     }
     private static void rockSurveyNoviceNoDirection(ProspectingSearch.Settings search) {
         // Identical distance and abundance, in any direction, must yield identical

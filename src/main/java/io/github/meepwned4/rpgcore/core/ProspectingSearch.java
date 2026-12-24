@@ -176,8 +176,7 @@ public final class ProspectingSearch {
         if (tier == 1 || (x == 0 && z == 0)) return "";
         String[] rose = switch (tier) {
             case 2 -> new String[]{"N","E","S","W"};
-            case 3 -> new String[]{"N","NE","E","SE","S","SW","W","NW"};
-            default -> new String[]{"N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"};
+            default -> new String[]{"N","NE","E","SE","S","SW","W","NW"};
         };
         double angle = Math.atan2(x, -z);
         int sector = (int) Math.round(angle / (2 * Math.PI) * rose.length);
@@ -189,13 +188,7 @@ public final class ProspectingSearch {
         if (tier == 1) return "";
         if (x == 0 && z == 0) return y > 0 ? "directly above" : "directly below";
         if (y == 0) return "level";
-        String direction = y > 0 ? "above" : "below";
-        if (tier >= 3) {
-            double horizontal = Math.hypot(x,z);
-            if (Math.abs(y) >= horizontal * 1.5) return "steeply " + direction;
-            if (Math.abs(y) <= horizontal / 3) return "slightly " + direction;
-        }
-        return direction;
+        return y > 0 ? "above" : "below";
     }
 
     public record FieldKey(String dimension, int spacing, int x, int y, int z) {

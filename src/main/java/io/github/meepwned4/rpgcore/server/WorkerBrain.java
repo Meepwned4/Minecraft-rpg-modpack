@@ -266,11 +266,11 @@ public final class WorkerBrain {
             if(observation.status()==RpgCoreApi.FieldStatus.BUSY){nextAction=now+20;return;}
             if(observation.status()==RpgCoreApi.FieldStatus.OK){
                 if(sampled.size()<NpcWork.MAX_CANDIDATES*NpcWork.MAX_ORDERS)sampled.add(p.asLong());if(observation.newObservation()){completed++;lastWork=now;}
-                var report=observation.report();
-                w.lastSurvey("Rock "+p.toShortString()+" | "+report.coveragePercent()+"% coverage | "+report.totalSignals()+" signals: "+
-                        String.join("; ",report.signals().stream().map(signal->signal.material()+" | "+signal.tracePpm().label()+" ppm | "+signal.distance().label()+
-                                (signal.hasDirection()?" | "+signal.direction():"")).toList()));
-                w.status("Survey: "+report.totalSignals()+" signals; "+(observation.newObservation()?"new observation":"known"));
+                // Keep the sampled rock position so a worker's employer can compare samples.
+                // Do not disclose the target ore's coordinates or internal search metrics.
+                w.lastSurvey("Sample at "+p.toShortString()+": "+
+                        String.join("; ",ProspectingReadout.field(observation.report(),null)));
+                w.status(observation.report().complete()?"Sampled rock":"Incomplete sample");
             }else forget(l,p,"Survey: "+observation.status());
             target=null;nextAction=now+20;return;
         }
@@ -392,7 +392,9 @@ public final class WorkerBrain {
         root.then(Commands.literal("status").then(Commands.argument("worker",EntityArgument.entity()).executes(ctx->{
             var w=worker(new CommandContextAdapter(ctx));if(w==null)return 0;var source=ctx.getSource();var server=source.getServer();
             source.sendSuccess(()->Component.literal(w.getName().getString()+" | "+w.job()+" "+w.spec()+" | "+w.status()+" | order "+(w.orderCursor()+1)+"/"+w.orderCount()+" | cargo slots free "+WorkerInventory.cargoFree(w)),false);
-            if(!w.lastSurvey().isEmpty())source.sendSuccess(()->Component.literal(w.lastSurvey()),false);
+            // Retain old saved observations, but do not expose their obsolete detailed readouts.
+            if(!w.lastSurvey().isEmpty())source.sendSuccess(()->Component.literal(
+                    w.lastSurvey().startsWith("Sample at ")?w.lastSurvey():"Sample again for the updated trace report."),false);
             if(RpgCoreApi.isReady(server))for(var track:RpgCoreApi.tracks(server).values()){
                 var progress=RpgCoreApi.progress(server,w.getUUID(),track.id());if(progress!=null&&progress.totalXp()>0)
                     source.sendSuccess(()->Component.literal(track.id()+" Lv. "+progress.level()+" | "+progress.totalXp()+" XP"),false);

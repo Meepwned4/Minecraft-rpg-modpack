@@ -2,6 +2,7 @@ package io.github.meepwned4.rpgcore.server;
 
 import io.github.meepwned4.rpgcore.core.CompletedBlockActions;
 import io.github.meepwned4.rpgcore.core.ProspectingSearch;
+import io.github.meepwned4.rpgcore.core.ProspectingReadout;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import io.github.meepwned4.rpgcore.core.MiningCategory;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
@@ -301,24 +302,8 @@ final class MiningActions {
                     : "No eligible exposed deposit or natural host rock to survey."));
             return 0;
         }
-        var observation = result.get();
-        var report = observation.report();
-        actor.sendSystemMessage(Component.literal("Survey: " + report.material().replace("rpg_core:", "")
-                + " | Purity " + report.purity().label() + " | Stability " + report.stability().label()
-                + " | Affinity " + report.affinity().label()));
-        if (!report.secondaries().isEmpty()) {
-            String minerals = String.join(", ", report.secondaries().entrySet().stream()
-                    .map(e -> e.getKey().replace("rpg_core:", "") + e.getValue().map(v -> " " + v.label()).orElse(""))
-                    .toList());
-            actor.sendSystemMessage(Component.literal("Detected traces: " + minerals));
-        }
-        actor.sendSystemMessage(Component.literal(String.join(" | ", report.environment().entrySet().stream()
-                .map(e -> e.getKey() + " " + e.getValue().label()).toList())));
-        if (!observation.warnings().isEmpty())
-            actor.sendSystemMessage(Component.literal("Potential extraction hazards: " + String.join(", ",
-                    observation.warnings().stream().sorted().map(Enum::name).map(name -> name.toLowerCase(java.util.Locale.ROOT)).toList())));
-        actor.sendSystemMessage(Component.literal(observation.newObservation()
-                ? "New observation recorded." : "Already surveyed at this detail."));
+        for (String line : ProspectingReadout.composition(result.get().report()))
+            actor.sendSystemMessage(Component.literal(line));
         return 1;
     }
 
@@ -340,40 +325,10 @@ final class MiningActions {
             }), true);
             return 0;
         }
-        var report = observation.report();
-        actor.sendSystemMessage(Component.literal((focus == null ? "Rock survey: " : "Rock survey (" + materialName(focus) + "): ") + report.totalSignals() + " mineral signal"
-                + (report.totalSignals() == 1 ? "" : "s") + " within " + report.radius() + " blocks of the sampled face"));
-        if (!report.complete()) actor.sendSystemMessage(Component.literal("Partial survey (" + report.coveragePercent()
-                + "% coverage); unloaded terrain was not checked. No observation XP."));
-        if (report.signals().isEmpty()) {
-            actor.sendSystemMessage(Component.literal(report.complete() ? "No detectable mineral traces in range."
-                    : "No traces in the checked terrain; the rest is unknown."));
-        } else {
-            for (var signal : report.signals()) {
-                actor.sendSystemMessage(Component.literal(materialName(signal.material()) + " | Trace " + signal.tracePpm().label()
-                        + " ppm | " + signal.distance().label() + " blocks"
-                        + (signal.hasDirection() ? " | " + signal.direction() : "")));
-            }
-            if (report.omittedSignals() > 0) {
-                String others = String.join(", ", report.otherMaterials().stream().map(MiningActions::materialName).toList());
-                int unlisted = report.omittedSignals() - report.otherMaterials().size();
-                actor.sendSystemMessage(Component.literal("Further traces: " + others
-                        + (unlisted > 0 ? " and " + unlisted + " more" : "") + ". Use /prospect focus <material> for a specific signal."));
-            }
-            boolean directional = report.signals().stream().anyMatch(ProspectingSearch.Signal::hasDirection);
-            actor.sendSystemMessage(Component.literal(directional
-                    ? "Follow the direction from this rock face; compare trace strength at the next sample."
-                    : "Sample several different rock faces. Compare trace strength and distance to locate the deposit."));
-        }
-        if (report.complete()) actor.sendSystemMessage(Component.literal(observation.newObservation()
-                ? "New field observation recorded." : "Field observation already recorded at this detail."));
+        for (String line : ProspectingReadout.field(observation.report(), focus))
+            actor.sendSystemMessage(Component.literal(line));
         return 1;
     }
-    private static String materialName(String id) {
-        String path = id.substring(id.indexOf(':') + 1).replace('_', ' ');
-        return path.isEmpty() ? id : Character.toUpperCase(path.charAt(0)) + path.substring(1);
-    }
-
     static MiningCategory categoryOf(BlockState state) {
         return MiningCategory.classify(category -> state.is(TRAINING_TAGS.get(category)));
     }

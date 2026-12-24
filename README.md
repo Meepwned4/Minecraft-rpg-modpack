@@ -28,6 +28,7 @@ The user reported the preceding combined Mining/catalog update was good (individ
 Phase 2.5a (after 2.7) revises Prospecting following user feedback: sample natural rock
 for live nearby trace, distance and directional clues rather than requiring exposed ore.
 Phase 2.5b removes directional clues from novice field surveys so beginners must compare samples.
+Phase 2.5c simplifies all player and NPC survey readouts to estimated trace percentages and level-appropriate coarse bearings, with no shown distance bands or scan statistics; 292/292 standalone tests pass.
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art. Phase 2.7b improves their growth with 18 irregular, species-specific crown forms chosen at random.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
@@ -1331,8 +1332,8 @@ respectively, at most five seconds per harvest. No random rolls, direct
 damage, fire, block destruction or collapse. Ordinary stone, salvage,
 renewable crystals, and invalid harvests do not trigger the effects.
 Mining mastery and Precise extraction reduce duration; Precise hidden
-familiarity mitigates further. Prospecting shows the underlying warning
-before committing to a break. Actual hazard frequency and duration need
+familiarity mitigates further. Geological warnings remain internal; the simplified
+Prospecting readout no longer exposes them (Phase 2.5c). Actual hazard frequency and duration need
 play-balancing.
 
 World config: `rpg_core/mining-hazards.rules` controls enablement, thresholds,
@@ -1360,18 +1361,15 @@ and stable deposit key, not per block or tool. Existing worlds receive a
 backed-up additive rule migration; custom compatible definitions are kept,
 and an explicit migration marker preserves deliberate disablement.
 
-| Default level | Survey detail |
-|---:|---|
-| 1 | 25-point purity, stability, affinity, heat and corruption bands; hazard warnings |
-| 26 | 15-point bands, secondary identities |
-| 51 | 10-point bands, secondary quantity estimates, pressure and ley indications |
-| 76 | 5-point bands, narrower secondary estimates |
-
-Tier thresholds scale with a custom skill cap. Reports are bounded
-observations, not perfect values; the operator-only `/rpgdeposit` diagnostic
-remains unchanged. No always-on map, sample-assay station or knowledge
-sharing yet. The newly requested field survey adds bounded rock-based detection. The same immutable survey, recovery and receipt policies use
-UUIDs and shared advancement rules; an actual NPC adapter remains future work.
+Exposed-deposit inspection now displays estimated primary and secondary
+composition percentages at all levels (Phase 2.5c). Higher tiers narrow the
+estimate intervals; ordinary players no longer receive stability, affinity,
+environmental values or hazard diagnostics in their survey chat.
+Tier thresholds scale with a custom skill cap. Reports are bounded observations,
+not perfect values; the operator-only `/rpgdeposit` diagnostic remains unchanged.
+No always-on map, sample-assay station or knowledge sharing yet. The same
+immutable survey, recovery and receipt policies use UUIDs and shared
+advancement rules.
 
 ### Phase 2.5a — Prospecting: live rock sampling
 
@@ -1383,7 +1381,7 @@ The Survey Lens now has two complementary uses:
   diorite, andesite, tuff, calcite, basalt, blackstone, netherrack, end stone,
   sandstone, terracotta, obsidian and other tagged host rock within five
   blocks. `/prospect` uses the same visible targeting and field report.
-- Right-click an exposed ore for the existing purity/secondary composition
+- Right-click an exposed ore for the compact primary and secondary composition
   assessment. Sneak + right-click or `/prospect inspect` explicitly uses
   that assessment, including on mapped minerals that are also host rock
   (calcite and obsidian).
@@ -1397,46 +1395,54 @@ the loaded terrain, not conjectured procedural ore coordinates. Both vanilla
 and the expanded catalog's stone, deepslate and rich variants are resolved
 through the world's geological material mappings. One mineral family is
 grouped into one signal, with its approximate simulated trace concentration
-in parts per million (ppm) and nearest distance band. Experienced prospectors
-also receive compass and vertical clues. Novice reports include **no direction,
-including above/below/level**. For example, a level-one report could read:
+shown as a single estimated percentage (Phase 2.5c).
+Novices see no direction or distance. Experienced prospectors see only the
+general compass bearing and above/below indication of the nearest real source
+of each mineral. For example:
 
 ```
-Rock survey: 3 mineral signals within 8 blocks of the sampled face
-Iron | Trace 400–600 ppm | 1–4 blocks
-Tin | Trace 100–300 ppm | 4–8 blocks
-Silver | Trace 20–40 ppm | 4–8 blocks
+Iron: 0.04%
+Silver: 0.009%
 ```
 
-All distances and directions originate at the **sampled rock block**, not
-the player's eye or starting position. Trace concentration is a deterministic
-gameplay signal: each nearby real matching block contributes inverse-distance
-weighted trace mass, rich blocks contribute twice as much, and the sum is
-capped at 50,000 ppm. It is not exact chemical composition or additional
-extractable material. Closer/more abundant sources generally give stronger
-signals; distance and direction describe the nearest source of each family,
-whereas trace strength combines the in-range sources. Moving through tunnels
-and sampling again narrows the location. Previously mined/depleted blocks
-immediately stop contributing. No coordinates, ore outlines, chunk-wide map,
-or client-supplied locations are sent. Other material names beyond the detailed
-report cap are listed, and the focus query can investigate any one of them.
+At level 26 or above:
 
-| Default level | Search radius | Distance interval | Directional detail | Detailed signals |
-| ---: | ---: | ---: | --- | ---: |
-| 1–25 | 8 blocks | 4 blocks | None | 5 |
-| 26–50 | 10 blocks | 3 blocks | N/E/S/W and above/below/level | 7 |
-| 51–75 | 12 blocks | 2 blocks | 8 compass sectors, inclination | 9 |
-| 76–100 | 16 blocks | 1 block | 16 compass sectors, inclination | 12 |
+```
+Iron: 0.035% — E, below
+Silver: 0.0085% — N
+```
 
-Phase 2.5b: players at levels 1–25 find the location by comparing trace
-strength and distance at multiple rock faces. Direction is absent from the
-authoritative novice report itself, including focused and partial surveys
-and directly vertical deposits. Level 26 unlocks coarse horizontal and
-vertical guidance, and higher tiers refine it. The existing range, trace
-bands, distance bands, focus command and XP journal are unchanged. Trace bands
-narrow from 200 ppm (20 ppm for faint traces) to 20 ppm (2 ppm for faint
-traces). Actual radius and precision scale with the existing Prospecting level
-tiers; configuration is in new world-local `rpg_core/prospecting.rules`.
+Directions originate at the **sampled rock block**, not the player's eye or
+starting position. Trace concentration is a deterministic gameplay signal:
+each nearby real matching block contributes inverse-distance weighted trace
+mass, rich blocks contribute twice as much, and the sum is capped at 5%.
+It is not exact chemical composition or additional extractable material.
+The displayed estimate is the midpoint of the existing skill-bounded trace
+interval, converted from ppm to percent. Closer/more abundant sources
+generally give stronger signals. Moving through tunnels and sampling again
+narrows the location. Previously mined/depleted blocks immediately stop
+contributing. No coordinates, nearest-distance bands, scan radius, signal
+counts, coverage percentages, ore outlines, chunk-wide map, or client-supplied
+locations are shown in the normal report. Capped results are listed
+alphabetically rather than by distance; the focus query still works for any
+mapped material.
+
+| Default level | Internal search radius | Displayed direction | Detailed signals |
+| ---: | ---: | --- | ---: |
+| 1–25 | 8 blocks | None | 5 |
+| 26–50 | 10 blocks | N/E/S/W and above/below | 7 |
+| 51–75 | 12 blocks | 8 compass sectors and above/below | 9 |
+| 76–100 | 16 blocks | 8 compass sectors and above/below | 12 |
+
+Phase 2.5b originally removed novice bearings. Phase 2.5c also removes
+distance and range from the public report, so low-level prospectors have to
+compare percentages at different rock faces. Level 26 unlocks coarse bearing;
+higher tiers retain the improved range and trace precision without exact
+bearing or inclination. Internally, trace bands, search radius, distance bands,
+focus, the XP journal and load safeguards continue to operate. Configuration
+is in the existing world-local `rpg_core/prospecting.rules`; no migration is
+needed. NPCs use the same compact readout at their own skill level and retain
+their sample location so their employer can compare samples.
 A reload is required for changes. The host-rock block tag is
 `rpg_core:prospecting_host_rocks`; a host must also belong to the existing
 natural Mining categories so placement provenance is tracked. This preserves
@@ -1449,7 +1455,7 @@ share the earlier provenance limitations. The sampled material itself
 The server scans a bounded sphere using only already loaded full chunk
 references, up to radius 20 (at most 33,400 off-center block reads).
 It never loads or generates chunks for a survey. Missing coverage is
-explicitly indicated; an incomplete survey can show real detected signals
+indicated with a short `Incomplete sample.` notice; an incomplete survey can show real detected signals
 but earns no XP. No periodic world scans or background ore tracking. A
 server workload guard accepts at most one field scan per tick and defaults to
 a 10-tick per-actor debounce. This is an anti-spam guard, not a gameplay timer.
@@ -1465,7 +1471,8 @@ and pocket observations, and writes a v2 extension only once there are field
 observations. Back up before downgrading to older mod versions, which do not
 support this new field record.
 
-**Validation:** 19 field-survey standalone tests pass (134/134 cumulative),
+**Validation:** Phase 2.5c adds three compact report regressions (292/292 cumulative).
+The prior 19 field-survey standalone tests also pass,
 including novice orientation invariance, multi-sample discovery, and covering
 sphere bounds, actual catalog mappings, distances and compass/vertical
 directions, skill tiers, trace strength, live removals, incomplete reads,
@@ -3107,8 +3114,9 @@ and all non-farmland planting geometries remain later work.
 
 Prospecting uses the held lens and existing rock-sample API; only actual loaded
 host rock and genuine new observation receipts can award practice. It samples
-distinct reachable faces and reports only the normal trace/distance/direction
-fields the actor earned, not coordinates of underground deposits. Autonomous
+distinct reachable faces and reports the same trace percentages and unlocked
+coarse directions as a player, plus the sampled rock location, not coordinates
+of underground deposits. Autonomous
 triangulation and choosing a mining target from a sequence of samples are not
 yet implemented. Combat uses genuine melee strikes (Blades, Heavy Weapons,
 Polearms and Unarmed), consumed native arrows and bow wear (Archery), real
@@ -3268,7 +3276,7 @@ worlds or ledgers.
 | Phase 2.8 Woodworking | 150/150 cumulative standalone tests; 16 timber families, 128 products, 4 kits, bench, 184 original textures, live workshop plan and bow durability; actual Minecraft validation pending. |
 | Phase 2.7a Magical forestry | 138/138 cumulative standalone tests, 6 magic species, 42 blocks, 6 resins, 48 original textures, natural generation and regrowth resources. Full client acceptance pending. |
 | Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |
-| Phase 2.5a–b live rock Prospecting | 134/134 cumulative tests; novice bearings and elevation hidden; field discovery, distance/direction/trace reports, live mapped ore detection, focused query and persistent field journal; user-side full build and runtime acceptance pending. |
+| Phase 2.5a–c live rock Prospecting | 292/292 cumulative tests; percentage-only traces at novice level, coarse directions from level 26, no public distance or scan metrics, shared NPC report, live mapped ore detection, focused query and persistent field journal; full build and runtime acceptance pending. |
 | Dedicated server and performance | Pending |
 
 The parity tests use two distinct UUID records, not an actual loaded Minecraft

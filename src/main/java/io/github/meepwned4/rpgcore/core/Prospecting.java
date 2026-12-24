@@ -38,8 +38,10 @@ public final class Prospecting {
         var d = assessment.deposit();
         int band = switch (tier) { case 1 -> 2500; case 2 -> 1500; case 3 -> 1000; default -> 500; };
         var secondary = new TreeMap<String, Optional<Estimate>>();
-        if (tier >= 2) d.secondary().forEach((id, amount) ->
-                secondary.put(id, tier >= 3 ? Optional.of(estimate(amount, tier == 3 ? 500 : 250)) : Optional.empty()));
+        // Every surveyor gets a rough percentage; experience refines the estimate.
+        int traceBand = switch (tier) { case 1 -> 250; case 2 -> 100; case 3 -> 50; default -> 25; };
+        d.secondary().forEach((id, amount) ->
+                secondary.put(id, Optional.of(estimate(amount, traceBand))));
         var environment = new TreeMap<String, Estimate>();
         // Risk indications available to all surveyors, not hidden until mastery.
         var conditions = assessment.conditions();
