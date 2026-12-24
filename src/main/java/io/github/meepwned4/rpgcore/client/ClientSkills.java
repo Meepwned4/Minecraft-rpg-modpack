@@ -104,6 +104,7 @@ public final class ClientSkills {
             event.getToolTip().add(Component.literal("Cooking quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GOLD));
             if(batch.nutrition()>0)event.getToolTip().add(Component.literal(String.format(java.util.Locale.ROOT,"Hunger: %d | Saturation: %.1f",batch.nutrition(),2*batch.nutrition()*batch.saturation()/10000.0)).withStyle(ChatFormatting.GREEN));
         });
+        for(var infusion:CookingItems.enchantments(event.getItemStack()))event.getToolTip().add(Component.literal(infusion.description()).withStyle(ChatFormatting.LIGHT_PURPLE));
         if(itemId.equals("rpg_core:cooking_station"))event.getToolTip().add(Component.literal("Prepare and cook graded ingredients and meals").withStyle(ChatFormatting.GRAY));
         var farmingBatch=FarmItems.read(event.getItemStack());
         farmingBatch.ifPresent(batch->{

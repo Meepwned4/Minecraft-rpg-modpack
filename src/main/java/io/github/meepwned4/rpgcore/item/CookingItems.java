@@ -8,6 +8,7 @@ import net.minecraft.nbt.*;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.CustomData;
 import java.util.Optional;
+import java.util.List;
 
 /** Versioned, identity-checked recipe batches. Vanilla consumption uses the actual FOOD component. */
 public final class CookingItems {
@@ -28,6 +29,13 @@ public final class CookingItems {
                     ||(!r.edible()&&(batch.nutrition()!=0||batch.saturation()!=0)))return Optional.empty();
             return Optional.of(batch);
         }catch(IllegalArgumentException bad){return Optional.empty();}
+    }
+    /** Item identity + stored grade is the canonical infusion; ungraded creative food gets minimum duration. */
+    public static List<EnchantedCuisine.Effect> enchantments(ItemStack stack){
+        if(stack.isEmpty()||!stack.has(DataComponents.FOOD))return List.of();
+        var recipe=CookingCatalog.product(id(stack)).orElse(null);
+        if(recipe==null||!recipe.enchanted())return List.of();
+        return EnchantedCuisine.effects(recipe,read(stack).orElse(null));
     }
     public static Cooking.Input input(ItemStack stack){
         if(stack.isEmpty()||stack.getCount()>99)return null;

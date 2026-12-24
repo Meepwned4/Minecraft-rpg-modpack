@@ -285,7 +285,7 @@ public final class CoreTests {
         test("farming player and NPC progression use identical action and disabled rules", ()->farmXp(farm));
         test("farm crop resource graph includes seed, produce, stages, wild loot and ingredient tags", ()->farmAssets(defaultRules.getParent()));
         var kitchen=Cooking.Settings.parse(Files.newBufferedReader(defaultRules.resolveSibling("rpg_cooking.rules")));
-        test("cooking catalog has 60 unique recipes, outputs, valid ingredient chains and all culinary crops", CoreTests::cookingCatalog);
+        test("cooking catalog has 72 unique recipes, outputs, valid ingredient chains and all culinary crops", CoreTests::cookingCatalog);
         test("every kitchen recipe is executable with its actual ingredient counts and fuel", ()->cookingAll(kitchen));
         test("cooking allocation splits stacks and ignores unrelated leftovers", ()->cookingSplit(kitchen));
         test("overlapping alternatives use a capacitated match without consuming a unit twice", ()->cookingOverlap(kitchen));
@@ -301,7 +301,18 @@ public final class CoreTests {
         test("cooking rule migration preserves custom rates/XP and intentional removal", CoreTests::cookingMigration);
         test("cooking disabled actions and absent tracks prevent work", ()->cookingDisabled(kitchen));
         test("cooking asset graph includes all custom products, station, role tags and model references", ()->cookingAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/232 RPG Core tests");
+        test("enchanted meals cover all six magical crop identities and six distinct pairings", CoreTests::cuisineCatalog);
+        test("culinary infusion lengths are deterministic, bounded and quality-scaled", CoreTests::magicDuration);
+        test("novice and master can cook genuine enchanted meals, with different potency duration", ()->magicQuality(kitchen));
+        test("dual infused food costs both exact crops and trades off duration", ()->magicPair(kitchen));
+        test("magical tea costs and returns actual containers", ()->magicContainers(kitchen));
+        test("enchanted recipes reject missing or ungraded reagents, vanilla outputs and invalid identity", CoreTests::magicInvalid);
+        test("wards only reduce matching non-bypassing damage without stacking", CoreTests::magicWards);
+        test("normal meals never acquire infusion from an unused magical crop", ()->magicOrdinary(kitchen));
+        test("unchanged recipe identity and saved batch quality reconstruct exactly the same effects", ()->magicSavedBatch(kitchen));
+        test("player and NPC enchanted recipe planning and effects are equal at equal practice", ()->magicParity(kitchen));
+        test("enchanted tag, translated effects, HUD sprites and arcane damage tag exist", ()->cuisineAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/243 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -4086,7 +4097,7 @@ public final class CoreTests {
         var d=Cooking.advise(s,cookSkill(master),r,inputs,fuel);equal(Cooking.Status.READY,d.status());return d.plan();
     }
     private static void cookingCatalog(){
-        equal(60,CookingCatalog.RECIPES.size());equal(51L,CookingCatalog.RECIPES.stream().filter(r->r.output().startsWith("rpg_core:")).count());
+        equal(72,CookingCatalog.RECIPES.size());equal(63L,CookingCatalog.RECIPES.stream().filter(r->r.output().startsWith("rpg_core:")).count());
         Set<String> ids=new HashSet<>(),products=new HashSet<>(),available=new HashSet<>();
         for(var r:CookingCatalog.RECIPES){equal(true,ids.add(r.id()));equal(true,products.add(r.output()));
             equal(r,CookingCatalog.recipe(r.id()).orElseThrow());equal(r,CookingCatalog.product(r.output()).orElseThrow());
@@ -4096,12 +4107,12 @@ public final class CoreTests {
             for(var i:r.ingredients())for(var item:i.ids())if(!products.contains(item))available.add(item);
         }
         // Iterative reachability catches circular-only intermediate chains.
-        for(int pass=0;pass<60;pass++)for(var r:CookingCatalog.RECIPES)
+        for(int pass=0;pass<CookingCatalog.RECIPES.size();pass++)for(var r:CookingCatalog.RECIPES)
             if(r.ingredients().stream().allMatch(i->i.ids().stream().anyMatch(available::contains)))available.add(r.output());
         equal(true,available.containsAll(products));
         for(var crop:FarmCustomCatalog.CROPS){
             if(crop.roles().contains("cooking"))equal(true,CookingCatalog.accepts(crop.produce()));
-            if(crop.family()==FarmCatalog.Family.ARCANE)equal(false,CookingCatalog.accepts(crop.produce()));
+            if(crop.family()==FarmCatalog.Family.ARCANE)equal(true,CookingCatalog.accepts(crop.produce()));
         }
     }
     private static void cookingAll(Cooking.Settings s){
@@ -4242,6 +4253,143 @@ public final class CoreTests {
         for(String side:List.of("front","side","top"))equal(true,Files.size(a.resolve("textures/block/cooking_station_"+side+".png"))>80);
         equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/pickaxe.json")).contains("rpg_core:cooking_station"));
         equal(true,Files.readString(d.resolve("tags/entity_type/cooking_actors.json")).contains("minecraft:villager"));
+    }
+
+    private static List<Cooking.Recipe> enchanted(){return CookingCatalog.RECIPES.stream().filter(Cooking.Recipe::enchanted).toList();}
+    private static List<Cooking.Input> magicInputs(Cooking.Recipe r,int quality){
+        return cinputs(r.ingredients().stream().map(x->ci(x.ids().getFirst(),x.count(),quality)).toArray(Cooking.Input[]::new));
+    }
+    private static void cuisineCatalog(){
+        equal(12,enchanted().size());equal(6L,enchanted().stream().filter(r->r.magic().size()==1).count());
+        equal(6L,enchanted().stream().filter(r->r.magic().size()==2).count());
+        Set<Set<EnchantedCuisine.Kind>> pairs=new HashSet<>();
+        for(var r:enchanted()){
+            equal(true,r.edible());equal(true,r.output().startsWith("rpg_core:"));
+            Set<EnchantedCuisine.Kind> kinds=new HashSet<>();
+            for(var m:r.magic()){
+                equal(true,kinds.add(m.kind()));
+                equal(1L,r.ingredients().stream().filter(i->i.grade()&&i.count()==1&&i.ids().equals(List.of(m.kind().reagent()))).count());
+            }
+            equal(true,pairs.add(kinds));
+        }
+        for(var k:EnchantedCuisine.Kind.values()){
+            equal(1L,enchanted().stream().filter(r->r.magic().size()==1&&r.magic().getFirst().kind()==k).count());
+            equal(true,FarmCustomCatalog.CROPS.stream().anyMatch(c->c.produce().equals(k.reagent())&&c.family()==FarmCatalog.Family.ARCANE));
+            equal(false,CookingCatalog.RECIPES.stream().anyMatch(r->!r.enchanted()&&r.ingredients().stream().anyMatch(i->i.accepts(k.reagent()))));
+        }
+        equal(true,CookingCatalog.RECIPES.subList(0,60).stream().noneMatch(Cooking.Recipe::enchanted));
+    }
+    private static void magicDuration()throws Exception{
+        for(var r:enchanted())for(var m:r.magic()){
+            equal(m.minimumSeconds(),m.durationSeconds(0));equal(m.maximumSeconds(),m.durationSeconds(Cooking.UNIT));
+            int last=0;
+            for(int q=0;q<=Cooking.UNIT;q+=500){
+                var e=EnchantedCuisine.effects(r,q).stream().filter(x->x.kind()==m.kind()).findFirst().orElseThrow();
+                equal(m.durationSeconds(q)*20,e.durationTicks());equal(0,e.amplifier());equal(m.durationSeconds(q),e.seconds());
+                equal(true,e.seconds()>=last);last=e.seconds();
+            }
+            expect(IllegalArgumentException.class,()->m.durationSeconds(-1));
+            expect(IllegalArgumentException.class,()->m.durationSeconds(10001));
+        }
+    }
+    private static void magicQuality(Cooking.Settings s){
+        for(var r:enchanted()){
+            var novice=cp(s,r,magicInputs(r,1000),coal(),false).batch();
+            var skilled=cp(s,r,magicInputs(r,10000),coal(),true).batch();
+            equal(true,skilled.quality()>novice.quality());
+            var a=EnchantedCuisine.effects(r,novice);var b=EnchantedCuisine.effects(r,skilled);
+            for(int i=0;i<a.size();i++)equal(true,b.get(i).durationTicks()>a.get(i).durationTicks());
+            equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,cinputs(),coal()).status());
+            if(r.heat()>0)equal(Cooking.Status.NEED_FUEL,Cooking.advise(s,cookSkill(false),r,magicInputs(r,5000),null).status());
+        }
+    }
+    private static void magicPair(Cooking.Settings s){
+        for(var r:enchanted())if(r.magic().size()==2){
+            var slots=magicInputs(r,5000);
+            for(var m:r.magic()){
+                var single=enchanted().stream().filter(x->x.magic().size()==1&&x.magic().getFirst().kind()==m.kind()).findFirst().orElseThrow().magic().getFirst();
+                equal(true,m.maximumSeconds()<single.maximumSeconds());
+                var incomplete=new ArrayList<>(slots);
+                for(int i=0;i<incomplete.size();i++)if(incomplete.get(i)!=null&&incomplete.get(i).item().equals(m.kind().reagent()))incomplete.set(i,null);
+                equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,incomplete,coal()).status());
+            }
+            equal(2,EnchantedCuisine.effects(r,cp(s,r,slots,coal(),false).batch()).size());
+        }
+    }
+    private static void magicContainers(Cooking.Settings s){
+        for(var r:enchanted())if(r.bottle()){
+            equal(false,r.bowl());equal(1,r.count());equal("minecraft:bucket",r.remainder());equal(1,r.remainderCount());
+            var inputs=magicInputs(r,5000);for(int i=0;i<inputs.size();i++)if(inputs.get(i)!=null&&inputs.get(i).item().equals("minecraft:glass_bottle"))inputs.set(i,null);
+            equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,inputs,coal()).status());
+        }
+        equal(2L,enchanted().stream().filter(Cooking.Recipe::bottle).count());
+        equal("minecraft:glass_bottle",cr("sunbloom_honey_cake").remainder());
+    }
+    private static void magicInvalid()throws Exception{
+        var kind=EnchantedCuisine.Kind.NIGHT_VISION;
+        var m=new EnchantedCuisine.Infusion(kind,10,20);
+        var reagent=new Cooking.Ingredient("Moonleaf",List.of(kind.reagent()),1,true);
+        var ungraded=new Cooking.Ingredient("Moonleaf",List.of(kind.reagent()),1,false);
+        var other=new Cooking.Ingredient("Wheat",List.of("minecraft:wheat"),1,true);
+        expect(IllegalArgumentException.class,()->new EnchantedCuisine.Infusion(kind,0,20));
+        expect(IllegalArgumentException.class,()->new EnchantedCuisine.Infusion(kind,10,301));
+        expect(IllegalArgumentException.class,()->new EnchantedCuisine.Infusion(kind,20,10));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,3,1000,0,0,List.of(other),false,null,false,List.of(m)));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,3,1000,0,0,List.of(ungraded),false,null,false,List.of(m)));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,3,1000,0,0,List.of(reagent),false,null,false,List.of(m,m)));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"minecraft:apple",1,3,1000,0,0,List.of(reagent),false,null,false,List.of(m)));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,0,0,0,0,List.of(reagent),false,null,false,List.of(m)));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,3,1000,0,0,List.of(other),false,null,true,List.of()));
+        expect(IllegalArgumentException.class,()->new Cooking.Recipe("rpg_core:test","Test",Cooking.Method.MIX,"rpg_core:food",1,3,1000,0,0,List.of(reagent),false,null));
+        expect(IllegalArgumentException.class,()->EnchantedCuisine.effects(cr("moonleaf_tea"),new Cooking.Batch("rpg_core:other",5000,3,1000)));
+    }
+    private static void magicWards(){
+        equal(2000,EnchantedCuisine.reduction(true,false,false,0,-1));
+        equal(2000,EnchantedCuisine.reduction(false,true,false,-1,0));
+        equal(0,EnchantedCuisine.reduction(true,false,false,-1,0));
+        equal(0,EnchantedCuisine.reduction(false,true,false,0,-1));
+        equal(0,EnchantedCuisine.reduction(false,false,false,4,4));
+        equal(0,EnchantedCuisine.reduction(true,true,true,4,4));
+        equal(3000,EnchantedCuisine.reduction(true,true,false,0,1));
+        equal(4000,EnchantedCuisine.wardReduction(Integer.MAX_VALUE));equal(0,EnchantedCuisine.wardReduction(-1));
+        equal(8f,EnchantedCuisine.defend(10f,true,false,false,0,-1));
+        equal(10f,EnchantedCuisine.defend(10f,false,false,false,0,0));
+        equal(true,Float.isFinite(EnchantedCuisine.defend(Float.MAX_VALUE,true,false,false,0,0)));
+    }
+    private static void magicOrdinary(Cooking.Settings s){
+        var r=cr("bread");var plan=cp(s,r,cinputs(ci("rpg_core:cook_dough",2,5000),ci("rpg_core:moonleaf",1,10000)),coal(),true);
+        equal(0,plan.consumed().get(1));equal(List.of(),EnchantedCuisine.effects(r,plan.batch()));
+    }
+    private static void magicSavedBatch(Cooking.Settings s){
+        for(var r:enchanted()){
+            var b=cp(s,r,magicInputs(r,7500),coal(),true).batch();
+            var restored=new Cooking.Batch(b.recipe(),b.quality(),b.nutrition(),b.saturation());
+            equal(EnchantedCuisine.effects(r,b),EnchantedCuisine.effects(r,restored));
+            equal(EnchantedCuisine.effects(r,0),EnchantedCuisine.effects(r,(Cooking.Batch)null));
+        }
+    }
+    private static void magicParity(Cooking.Settings s){
+        var p=UUID.randomUUID();var npc=UUID.randomUUID();var store=new ProgressionStore();
+        for(var r:enchanted()){
+            store.award(p,rules,r.method().action());store.award(npc,rules,r.method().action());
+            var before=store.snapshot(p);
+            var a=Cooking.advise(s,store.progress(p,rules,Cooking.TRACK),r,magicInputs(r,8000),coal());
+            var b=Cooking.advise(s,store.progress(npc,rules,Cooking.TRACK),r,magicInputs(r,8000),coal());
+            equal(Cooking.Status.READY,a.status());equal(a,b);
+            equal(EnchantedCuisine.effects(r,a.plan().batch()),EnchantedCuisine.effects(r,b.plan().batch()));
+            equal(before,store.snapshot(p));equal(before,store.snapshot(npc));
+        }
+    }
+    private static void cuisineAssets(Path resources)throws Exception{
+        Path a=resources.resolve("assets/rpg_core"),d=resources.resolve("data/rpg_core");
+        String tag=Files.readString(d.resolve("tags/item/enchanted_meals.json"));
+        for(var r:CookingCatalog.RECIPES)equal(r.enchanted(),tag.contains("\""+r.output()+"\""));
+        String damage=Files.readString(d.resolve("tags/damage_type/arcane_damage.json"));
+        for(String id:List.of("magic","indirect_magic","wither","dragon_breath"))equal(true,damage.contains("\"minecraft:"+id+"\""));
+        for(String id:List.of("frost_ward","ley_ward")){
+            equal(true,Files.size(a.resolve("textures/mob_effect/"+id+".png"))>80);
+            equal(true,Files.readString(a.resolve("lang/en_us.json")).contains("effect.rpg_core."+id));
+        }
     }
 
     private static void test(String name, Checked action) throws Exception {

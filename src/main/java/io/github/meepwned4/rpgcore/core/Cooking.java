@@ -51,15 +51,32 @@ public final class Cooking {
         public boolean accepts(String id){return ids.contains(id);}
     }
     public record Recipe(String id,String label,Method method,String output,int count,int nutrition,int saturation,int heat,int difficulty,
-                         List<Ingredient> ingredients,boolean bowl,String remainder){
+                         List<Ingredient> ingredients,boolean bowl,String remainder,boolean bottle,List<EnchantedCuisine.Infusion> magic){
+        public Recipe(String id,String label,Method method,String output,int count,int nutrition,int saturation,int heat,int difficulty,
+                      List<Ingredient> ingredients,boolean bowl,String remainder){
+            this(id,label,method,output,count,nutrition,saturation,heat,difficulty,ingredients,bowl,remainder,false,List.of());
+        }
         public Recipe{
-            Ids.require(id);Ids.require(output);Objects.requireNonNull(label);Objects.requireNonNull(method);ingredients=List.copyOf(ingredients);
+            Ids.require(id);Ids.require(output);Objects.requireNonNull(label);Objects.requireNonNull(method);ingredients=List.copyOf(ingredients);magic=List.copyOf(magic);
             if(label.isBlank()||count<1||count>8||nutrition<0||nutrition>18||saturation<0||saturation>10000||difficulty<0||difficulty>3000
                     ||ingredients.isEmpty()||ingredients.size()>INPUTS||heat<0||heat>8||method.heated()!=(heat>0)
-                    ||(nutrition==0&&(saturation!=0||bowl)))throw new IllegalArgumentException("Invalid cooking recipe");
+                    ||(nutrition==0&&(saturation!=0||bowl||bottle||!magic.isEmpty()))||(bowl&&bottle)||magic.size()>2)throw new IllegalArgumentException("Invalid cooking recipe");
             if(ingredients.stream().anyMatch(i->i.accepts(output)))throw new IllegalArgumentException("Recipe uses its own output");
             int bowls=ingredients.stream().filter(i->i.ids().equals(List.of("minecraft:bowl"))).mapToInt(Ingredient::count).sum();
             if(bowl?(bowls!=count):bowls!=0)throw new IllegalArgumentException("Invalid bowl cost");
+            int bottles=ingredients.stream().filter(i->i.ids().equals(List.of("minecraft:glass_bottle"))).mapToInt(Ingredient::count).sum();
+            if(bottle?(bottles!=count):bottles!=0)throw new IllegalArgumentException("Invalid bottle cost");
+            if((bowl||bottle)&&count!=1)throw new IllegalArgumentException("Served meals cannot be stacked in a batch");
+            if(!magic.isEmpty()&&!output.startsWith("rpg_core:"))throw new IllegalArgumentException("Magic requires a custom meal");
+            var kinds=new HashSet<EnchantedCuisine.Kind>();
+            for(var infusion:magic){
+                if(!kinds.add(infusion.kind())||ingredients.stream().noneMatch(i->i.grade()&&i.ids().equals(List.of(infusion.kind().reagent()))))
+                    throw new IllegalArgumentException("Magic infusion requires its distinct graded reagent");
+            }
+            for(var input:ingredients)for(String item:input.ids())
+                for(var kind:EnchantedCuisine.Kind.values())if(item.equals(kind.reagent())&&!kinds.contains(kind))
+                    throw new IllegalArgumentException("Raw magical crop has no matching infusion");
+
             Set<String> returned=new HashSet<>();int containers=0;
             for(var i:ingredients)for(String name:i.ids()){
                 String empty=container(name);
@@ -72,6 +89,7 @@ public final class Cooking {
                 throw new IllegalArgumentException("Invalid cooking container return");
         }
         public boolean edible(){return nutrition>0;}
+        public boolean enchanted(){return !magic.isEmpty();}
         public int remainderCount(){
             return ingredients.stream().filter(i->i.ids().size()==1&&container(i.ids().getFirst())!=null).mapToInt(Ingredient::count).sum();
         }

@@ -21,7 +21,7 @@ final class CookingScreen extends AbstractContainerScreen<CookingMenu> {
     private void send(int id){if(minecraft!=null&&minecraft.gameMode!=null)minecraft.gameMode.handleInventoryButtonClick(menu.containerId,id);}
     @Override protected void init(){
         super.init();
-        filter=addRenderableWidget(Button.builder(Component.literal("All recipes"),b->{category=(category+1)%(Cooking.Method.values().length+1);page=0;rebuild();}).bounds(leftPos+8,topPos+21,116,16).build());
+        filter=addRenderableWidget(Button.builder(Component.literal("All recipes"),b->{category=(category+1)%(Cooking.Method.values().length+2);page=0;rebuild();}).bounds(leftPos+8,topPos+21,116,16).build());
         for(int i=0;i<ROWS;i++){
             final int row=i;
             choices[i]=addRenderableWidget(Button.builder(Component.empty(),b->{int j=page*ROWS+row;if(j<filtered.size())send(filtered.get(j));})
@@ -36,28 +36,36 @@ final class CookingScreen extends AbstractContainerScreen<CookingMenu> {
     }
     private void rebuild(){
         var indices=new ArrayList<Integer>();
-        for(int i=0;i<CookingCatalog.RECIPES.size();i++)if(category==0||CookingCatalog.RECIPES.get(i).method()==Cooking.Method.values()[category-1])indices.add(i);
+        for(int i=0;i<CookingCatalog.RECIPES.size();i++)if(category==0||category==1&&CookingCatalog.RECIPES.get(i).enchanted()||category>=2&&CookingCatalog.RECIPES.get(i).method()==Cooking.Method.values()[category-2])indices.add(i);
         filtered=List.copyOf(indices);update();
     }
     @Override protected void containerTick(){super.containerTick();update();}
     private void update(){
         if(filter==null)return;
-        filter.setMessage(Component.literal(category==0?"All recipes":Cooking.Method.values()[category-1].label()));
+        filter.setMessage(Component.literal(category==0?"All recipes":category==1?"Enchanted meals":Cooking.Method.values()[category-2].label()));
         for(int i=0;i<ROWS;i++){
             int j=page*ROWS+i;var b=choices[i];b.visible=j<filtered.size();
             if(!b.visible)continue;
             int index=filtered.get(j);var r=CookingCatalog.RECIPES.get(index);
-            b.active=true;b.setMessage(Component.literal(font.plainSubstrByWidth((index==menu.selected()?"* ":"")+r.label(),106)));
+            b.active=true;b.setMessage(Component.literal(font.plainSubstrByWidth((index==menu.selected()?"* ":"")+(r.enchanted()?"+ ":"")+r.label(),106)));
             StringBuilder tip=new StringBuilder(r.label()).append("\nOutput: ").append(r.count()).append(" x ").append(name(r.output()));
             for(var ingredient:r.ingredients()){
                 tip.append("\n").append(ingredient.count()).append(" x ").append(ingredient.label());
                 if(ingredient.ids().size()>1)tip.append(" (any of: ").append(String.join(", ",ingredient.ids().stream().map(CookingScreen::name).toList())).append(")");
             }
+            for(var infusion:r.magic())tip.append("\n").append(infusion.kind().label()).append(" I: ").append(infusion.minimumSeconds()).append("-").append(infusion.maximumSeconds()).append("s");
             if(r.heat()>0)tip.append("\nHeat: ").append(r.heat()).append(" fuel units");
             b.setTooltip(Tooltip.create(Component.literal(tip.toString())));
         }
         prev.active=page>0;next.active=(page+1)*ROWS<filtered.size();
         cook.active=menu.active();all.active=menu.active();cook.setMessage(Component.literal(menu.recipe().method().label()+" x"+menu.recipe().count()));
+        if(menu.recipe().enchanted()){
+            StringBuilder tip=new StringBuilder("Granted when the meal is consumed");
+            if(menu.quality()>=0)for(var e:EnchantedCuisine.effects(menu.recipe(),menu.quality()))tip.append("\n").append(e.description());
+            else for(var i:menu.recipe().magic())tip.append("\n").append(i.kind().label()).append(" I: ").append(i.minimumSeconds()).append("-").append(i.maximumSeconds()).append("s");
+            cook.setTooltip(Tooltip.create(Component.literal(tip.toString())));
+        }else cook.setTooltip(Tooltip.create(Component.literal("Complete one batch")));
+
     }
     private static String name(String id){return id.substring(id.indexOf(':')+1).replace("cook_","").replace("meal_","").replace('_',' ');}
     @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial){super.render(g,mouseX,mouseY,partial);renderTooltip(g,mouseX,mouseY);}
@@ -85,7 +93,7 @@ final class CookingScreen extends AbstractContainerScreen<CookingMenu> {
         }
         g.drawString(font,"Meal",250,73,MUTED,false);g.drawString(font,"Return",274,73,MUTED,false);
         if(menu.quality()>=0){
-            String q="Quality "+MiningProficiency.speedLabel(menu.quality());g.drawString(font,q,136,113,GREEN,false);
+            String q="Quality "+MiningProficiency.speedLabel(menu.quality())+(r.enchanted()?" | Enchanted":"");g.drawString(font,q,136,113,GREEN,false);
             if(r.edible())g.drawString(font,"Hunger "+menu.nutrition()+" | Sat. "+String.format(Locale.ROOT,"%.1f",2*menu.nutrition()*menu.saturation()/10000.0),136,124,TEXT,false);
             else g.drawString(font,"Prepared ingredient | Fuel "+menu.fuel(),136,124,TEXT,false);
         }else{

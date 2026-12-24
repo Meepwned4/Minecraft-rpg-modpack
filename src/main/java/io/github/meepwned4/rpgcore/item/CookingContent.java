@@ -39,15 +39,16 @@ public final class CookingContent {
     static{
         for(var r:CookingCatalog.RECIPES)if(r.output().startsWith("rpg_core:")){
             PRODUCTS.put(r,ITEMS.register(r.output().substring(9),()->{
-                var props=new Item.Properties();if(r.bowl())props.stacksTo(1);
+                var props=new Item.Properties();if(r.bowl()||r.bottle())props.stacksTo(1);
                 if(r.edible())props.food(food(r,r.nutrition(),r.saturation()));
-                return new Item(props);
+                return r.enchanted()?new EnchantedFoodItem(props,r):new Item(props);
             }));
         }
     }
     public static FoodProperties food(Cooking.Recipe recipe,int nutrition,int saturation){
         var b=new FoodProperties.Builder().nutrition(nutrition).saturationModifier(saturation/10000f);
         if(recipe.bowl())b.usingConvertsTo(Items.BOWL);
+        else if(recipe.bottle())b.usingConvertsTo(Items.GLASS_BOTTLE);
         return b.build();
     }
     public static void register(IEventBus bus){BLOCKS.register(bus);ITEMS.register(bus);MENUS.register(bus);bus.addListener(CookingContent::tabs);}

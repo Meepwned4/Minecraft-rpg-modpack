@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:meal_aurora_panna_cotta",
+    "rpg_core:meal_cinderveil_skewer",
+    "rpg_core:meal_emberroot_stew",
+    "rpg_core:meal_glacial_sorbet",
+    "rpg_core:meal_hearthguard_chowder",
+    "rpg_core:meal_leywort_broth",
+    "rpg_core:meal_moonleaf_tea",
+    "rpg_core:meal_shadowberry_tart",
+    "rpg_core:meal_sunbloom_honey_cake",
+    "rpg_core:meal_twilight_rice_bowl",
+    "rpg_core:meal_wardsong_loaf",
+    "rpg_core:meal_wayfarer_tea"
+  ]
+}

@@ -2393,5 +2393,747 @@
     "accent": "#dba96f",
     "bowl": false,
     "remainder": null
+  },
+  {
+    "id": "moonleaf_tea",
+    "label": "Moonleaf Tea",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_moonleaf_tea",
+    "count": 1,
+    "nutrition": 2,
+    "saturation": 3500,
+    "heat": 1,
+    "difficulty": 300,
+    "ingredients": [
+      {
+        "label": "Moonleaf",
+        "ids": [
+          "rpg_core:moonleaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Glass Bottle",
+        "ids": [
+          "minecraft:glass_bottle"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "drink",
+    "color": "#78bfd1",
+    "accent": "#c6e4e9",
+    "bowl": false,
+    "bottle": true,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "NIGHT_VISION",
+        "min_seconds": 90,
+        "max_seconds": 220
+      }
+    ]
+  },
+  {
+    "id": "emberroot_stew",
+    "label": "Emberroot Stew",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_emberroot_stew",
+    "count": 1,
+    "nutrition": 10,
+    "saturation": 7500,
+    "heat": 3,
+    "difficulty": 500,
+    "ingredients": [
+      {
+        "label": "Emberroot",
+        "ids": [
+          "rpg_core:emberroot"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Beef",
+        "ids": [
+          "minecraft:beef"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#d46532",
+    "accent": "#ffcb70",
+    "bowl": true,
+    "bottle": false,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "FIRE_RESISTANCE",
+        "min_seconds": 35,
+        "max_seconds": 110
+      }
+    ]
+  },
+  {
+    "id": "glacial_sorbet",
+    "label": "Glacial Sorbet",
+    "method": "MIX",
+    "output": "rpg_core:meal_glacial_sorbet",
+    "count": 1,
+    "nutrition": 4,
+    "saturation": 5000,
+    "heat": 0,
+    "difficulty": 300,
+    "ingredients": [
+      {
+        "label": "Frostpetal",
+        "ids": [
+          "rpg_core:frostpetal"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Fruit Mix",
+        "ids": [
+          "rpg_core:cook_fruit_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "sorbet",
+    "color": "#8fcbe8",
+    "accent": "#e8f8ff",
+    "bowl": true,
+    "bottle": false,
+    "remainder": null,
+    "magic": [
+      {
+        "kind": "FROST_WARD",
+        "min_seconds": 90,
+        "max_seconds": 240
+      }
+    ]
+  },
+  {
+    "id": "shadowberry_tart",
+    "label": "Shadowberry Tart",
+    "method": "BAKE",
+    "output": "rpg_core:meal_shadowberry_tart",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 400,
+    "ingredients": [
+      {
+        "label": "Duskblossom",
+        "ids": [
+          "rpg_core:duskblossom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Berry Jam",
+        "ids": [
+          "rpg_core:cook_berry_jam"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "pie",
+    "color": "#865da6",
+    "accent": "#d4a9e1",
+    "bowl": false,
+    "bottle": false,
+    "remainder": null,
+    "magic": [
+      {
+        "kind": "INVISIBILITY",
+        "min_seconds": 25,
+        "max_seconds": 90
+      }
+    ]
+  },
+  {
+    "id": "leywort_broth",
+    "label": "Leywort Broth",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_leywort_broth",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 300,
+    "ingredients": [
+      {
+        "label": "Leywort",
+        "ids": [
+          "rpg_core:leywort"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Brown Mushroom",
+        "ids": [
+          "minecraft:brown_mushroom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#4d9ba6",
+    "accent": "#b2f2cc",
+    "bowl": true,
+    "bottle": false,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "LEY_WARD",
+        "min_seconds": 75,
+        "max_seconds": 210
+      }
+    ]
+  },
+  {
+    "id": "sunbloom_honey_cake",
+    "label": "Sunbloom Honey Cake",
+    "method": "BAKE",
+    "output": "rpg_core:meal_sunbloom_honey_cake",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 400,
+    "ingredients": [
+      {
+        "label": "Sunbloom",
+        "ids": [
+          "rpg_core:sunbloom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Honey Bottle",
+        "ids": [
+          "minecraft:honey_bottle"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cake",
+    "color": "#dca748",
+    "accent": "#ffed9e",
+    "bowl": false,
+    "bottle": false,
+    "remainder": "minecraft:glass_bottle",
+    "magic": [
+      {
+        "kind": "REGENERATION",
+        "min_seconds": 8,
+        "max_seconds": 22
+      }
+    ]
+  },
+  {
+    "id": "twilight_rice_bowl",
+    "label": "Twilight Rice Bowl",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_twilight_rice_bowl",
+    "count": 1,
+    "nutrition": 7,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 700,
+    "ingredients": [
+      {
+        "label": "Moonleaf",
+        "ids": [
+          "rpg_core:moonleaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Duskblossom",
+        "ids": [
+          "rpg_core:duskblossom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Rice",
+        "ids": [
+          "rpg_core:rice"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#7c79b8",
+    "accent": "#bee9ef",
+    "bowl": true,
+    "bottle": false,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "NIGHT_VISION",
+        "min_seconds": 65,
+        "max_seconds": 140
+      },
+      {
+        "kind": "INVISIBILITY",
+        "min_seconds": 20,
+        "max_seconds": 55
+      }
+    ]
+  },
+  {
+    "id": "hearthguard_chowder",
+    "label": "Hearthguard Chowder",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_hearthguard_chowder",
+    "count": 1,
+    "nutrition": 9,
+    "saturation": 7500,
+    "heat": 3,
+    "difficulty": 700,
+    "ingredients": [
+      {
+        "label": "Emberroot",
+        "ids": [
+          "rpg_core:emberroot"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Frostpetal",
+        "ids": [
+          "rpg_core:frostpetal"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cod",
+        "ids": [
+          "minecraft:cod"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#c78e74",
+    "accent": "#99d6e5",
+    "bowl": true,
+    "bottle": false,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "FIRE_RESISTANCE",
+        "min_seconds": 25,
+        "max_seconds": 75
+      },
+      {
+        "kind": "FROST_WARD",
+        "min_seconds": 80,
+        "max_seconds": 180
+      }
+    ]
+  },
+  {
+    "id": "aurora_panna_cotta",
+    "label": "Aurora Panna Cotta",
+    "method": "MIX",
+    "output": "rpg_core:meal_aurora_panna_cotta",
+    "count": 1,
+    "nutrition": 5,
+    "saturation": 5500,
+    "heat": 0,
+    "difficulty": 600,
+    "ingredients": [
+      {
+        "label": "Frostpetal",
+        "ids": [
+          "rpg_core:frostpetal"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sunbloom",
+        "ids": [
+          "rpg_core:sunbloom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cheese",
+        "ids": [
+          "rpg_core:cook_cheese"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Strawberry",
+        "ids": [
+          "rpg_core:strawberry"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "sorbet",
+    "color": "#9bcbd9",
+    "accent": "#eccd78",
+    "bowl": true,
+    "bottle": false,
+    "remainder": null,
+    "magic": [
+      {
+        "kind": "FROST_WARD",
+        "min_seconds": 70,
+        "max_seconds": 175
+      },
+      {
+        "kind": "REGENERATION",
+        "min_seconds": 5,
+        "max_seconds": 14
+      }
+    ]
+  },
+  {
+    "id": "wayfarer_tea",
+    "label": "Wayfarer Tea",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_wayfarer_tea",
+    "count": 1,
+    "nutrition": 2,
+    "saturation": 3500,
+    "heat": 1,
+    "difficulty": 500,
+    "ingredients": [
+      {
+        "label": "Moonleaf",
+        "ids": [
+          "rpg_core:moonleaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Leywort",
+        "ids": [
+          "rpg_core:leywort"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Glass Bottle",
+        "ids": [
+          "minecraft:glass_bottle"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "drink",
+    "color": "#65ab9f",
+    "accent": "#b9dcca",
+    "bowl": false,
+    "bottle": true,
+    "remainder": "minecraft:bucket",
+    "magic": [
+      {
+        "kind": "NIGHT_VISION",
+        "min_seconds": 65,
+        "max_seconds": 150
+      },
+      {
+        "kind": "LEY_WARD",
+        "min_seconds": 60,
+        "max_seconds": 140
+      }
+    ]
+  },
+  {
+    "id": "wardsong_loaf",
+    "label": "Wardsong Loaf",
+    "method": "BAKE",
+    "output": "rpg_core:meal_wardsong_loaf",
+    "count": 1,
+    "nutrition": 7,
+    "saturation": 7000,
+    "heat": 3,
+    "difficulty": 650,
+    "ingredients": [
+      {
+        "label": "Leywort",
+        "ids": [
+          "rpg_core:leywort"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sunbloom",
+        "ids": [
+          "rpg_core:sunbloom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "bread",
+    "color": "#b8a477",
+    "accent": "#64c9b3",
+    "bowl": false,
+    "bottle": false,
+    "remainder": null,
+    "magic": [
+      {
+        "kind": "LEY_WARD",
+        "min_seconds": 60,
+        "max_seconds": 150
+      },
+      {
+        "kind": "REGENERATION",
+        "min_seconds": 5,
+        "max_seconds": 14
+      }
+    ]
+  },
+  {
+    "id": "cinderveil_skewer",
+    "label": "Cinderveil Skewer",
+    "method": "ROAST",
+    "output": "rpg_core:meal_cinderveil_skewer",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7000,
+    "heat": 3,
+    "difficulty": 700,
+    "ingredients": [
+      {
+        "label": "Emberroot",
+        "ids": [
+          "rpg_core:emberroot"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Duskblossom",
+        "ids": [
+          "rpg_core:duskblossom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Mutton",
+        "ids": [
+          "minecraft:mutton"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bell Pepper",
+        "ids": [
+          "rpg_core:bell_pepper"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "skewer",
+    "color": "#c47b60",
+    "accent": "#9c72c2",
+    "bowl": false,
+    "bottle": false,
+    "remainder": null,
+    "magic": [
+      {
+        "kind": "FIRE_RESISTANCE",
+        "min_seconds": 25,
+        "max_seconds": 70
+      },
+      {
+        "kind": "INVISIBILITY",
+        "min_seconds": 20,
+        "max_seconds": 55
+      }
+    ]
   }
 ]

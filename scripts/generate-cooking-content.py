@@ -45,6 +45,21 @@ def icon(r,i):
   poly([(5,2),(10,2),(10,5),(12,6),(12,13),(10,14),(5,14),(3,13),(3,6),(5,5)],'#4e4b49')
   dr.rectangle((4,6,11,12),fill=c[2]);dr.line((5,7,5,11),fill=c[3]);dr.rectangle((5,2,10,4),fill='#a28c68');dr.line((5,2,10,2),fill='#e1d1aa')
   dr.rectangle((6,8,10,10),fill='#dcc791');spot(8,9,z[1])
+ elif kind=='drink':
+  poly([(6,2),(9,2),(9,5),(12,7),(13,12),(11,14),(4,14),(2,12),(3,7),(6,5)],'#334d59')
+  poly([(6,5),(9,5),(11,8),(12,12),(10,13),(5,13),(3,12),(4,8)],c[2])
+  dr.line((5,8,5,11),fill='#e4f1ec');dr.line((6,13,10,13),fill=c[1]);dr.rectangle((6,1,9,3),fill='#b68b57')
+  dr.line((6,1,9,1),fill='#ecd29b');dr.ellipse((7,8,10,11),fill=z[2])
+ elif kind=='sorbet':
+  poly([(3,8),(13,8),(11,13),(9,14),(6,14),(4,12)],'#47362e')
+  dr.ellipse((2,6,13,11),fill='#966d53');dr.ellipse((3,5,12,10),fill=c[0])
+  dr.ellipse((3,3,9,9),fill=c[2]);dr.ellipse((7,2,13,8),fill=z[2])
+  dr.point((5,4),fill=c[3]);dr.point((9,3),fill=z[3]);dr.line((5,11,7,13,10,12),fill='#b1916a')
+ elif kind=='skewer':
+  dr.line((2,14,14,2),fill='#68492f',width=2);dr.line((2,14,14,2),fill='#d5ad76')
+  for x,y in [(5,11),(8,8),(11,5)]:
+   poly([(x-2,y-1),(x,y-3),(x+2,y),(x,y+2)],c[0]);poly([(x-1,y-1),(x,y-2),(x+1,y),(x,y+1)],c[2])
+   spot(x,y-1,c[3]);spot(x+1,y-1,z[2])
  elif kind in ('bowl','plate'):
   if kind=='plate':
    dr.ellipse((1,5,14,14),fill='#5c5953');dr.ellipse((1,4,14,12),fill='#bcbab0');dr.ellipse((3,5,12,11),fill='#77746b')
@@ -91,6 +106,12 @@ def icon(r,i):
  else: # roast portions
   poly([(2,10),(3,7),(7,3),(12,4),(14,8),(12,11),(8,13),(3,13)],c[0]);poly([(3,9),(7,4),(11,5),(13,8),(10,11),(4,12)],c[2]);dr.line((5,7,8,5,10,6),fill=c[3]);dr.line((5,9,10,7),fill=c[1],width=2)
   for x,y in [(4,11),(6,10),(11,9)]:spot(x,y,z[2])
+ if r.get('magic'):
+  # Small coordinated glints distinguish enchanted food without obscuring the food itself.
+  for x,y in [(2,2),(13,2),(14,13)]:
+   if im.getpixel((x,y))[3]==0:
+    dr.point((x,y),fill=z[3]);dr.point((x,y+1),fill=z[2])
+  if im.getpixel((1,2))[3]==0:spot(1,2,z[2])
  return im
 def itemmodel(n,parent='minecraft:item/generated'):
  js(a/'models/item'/f'{n}.json',{'parent':parent,'textures':{'layer0':f'rpg_core:item/{n}'}})
@@ -110,7 +131,7 @@ def texture(name,kind):
   dr.rectangle((0,0,15,15),outline='#433a32',width=2);dr.rectangle((2,2,13,13),fill='#373435')
   for x,y in [(5,5),(11,5),(5,11),(11,11)]:dr.ellipse((x-2,y-2,x+2,y+2),fill='#70665d',outline='#201e1e');dr.point((x,y),fill='#242224')
  png(a/'textures/block'/f'{name}.png',im)
-langpath=a/'lang/en_us.json';lang=json.loads(langpath.read_text());custom=[];entries=[];products=set();ingredients=set();meals=set()
+langpath=a/'lang/en_us.json';lang=json.loads(langpath.read_text());custom=[];enchanted=[];entries=[];products=set();ingredients=set();meals=set()
 for i,r in enumerate(rows):
  output=r['output'];assert output not in products;products.add(output)
  if r['nutrition']:meals.add(output)
@@ -119,11 +140,14 @@ for i,r in enumerate(rows):
   ingredients.update(n['ids']);ids=', '.join(json.dumps(x) for x in n['ids'])
   parts.append(f'new Ingredient({json.dumps(n["label"])}, List.of({ids}), {n["count"]}, {str(n["quality"]).lower()})')
  rem='null' if r['remainder'] is None else json.dumps(r['remainder'])
- entries.append(f'        new Recipe("rpg_core:{r["id"]}", {json.dumps(r["label"])}, Method.{r["method"]}, "{output}", {r["count"]}, {r["nutrition"]}, {r["saturation"]}, {r["heat"]}, {r["difficulty"]}, List.of({", ".join(parts)}), {str(r["bowl"]).lower()}, {rem})')
+ effects=', '.join(f'new EnchantedCuisine.Infusion(EnchantedCuisine.Kind.{e["kind"]}, {e["min_seconds"]}, {e["max_seconds"]})' for e in r.get('magic',[]))
+ extra=f', {str(r.get("bottle",False)).lower()}, List.of({effects})' if r.get('magic') or r.get('bottle') else ''
+ entries.append(f'        new Recipe("rpg_core:{r["id"]}", {json.dumps(r["label"])}, Method.{r["method"]}, "{output}", {r["count"]}, {r["nutrition"]}, {r["saturation"]}, {r["heat"]}, {r["difficulty"]}, List.of({", ".join(parts)}), {str(r["bowl"]).lower()}, {rem}{extra})')
  if not output.startswith('rpg_core:'):continue
  n=output.split(':')[1];im=icon(r,i);png(a/'textures/item'/f'{n}.png',im);itemmodel(n)
  label=n.removeprefix('cook_').removeprefix('meal_').replace('_',' ').title()
  lang[f'item.rpg_core.{n}']=label;custom.append((label,im))
+ if r.get('magic'):enchanted.append((label,im))
 for n,k in [('cooking_station_front',0),('cooking_station_side',1),('cooking_station_top',2)]:texture(n,k)
 tex={face:'rpg_core:block/cooking_station_'+('front' if face=='north' else 'top' if face=='up' else 'side') for face in ['down','up','north','south','east','west']};tex['particle']='rpg_core:block/cooking_station_side'
 js(a/'models/block/cooking_station.json',{'parent':'minecraft:block/cube','textures':tex})
@@ -136,6 +160,21 @@ pick=res/'data/minecraft/tags/block/mineable/pickaxe.json';pickdata=json.loads(p
 js(pick,pickdata)
 for name,values in [('cooking_ingredients',ingredients),('cooking_products',products),('cooking_meals',meals)]:js(d/'tags/item'/f'{name}.json',{'replace':False,'values':sorted(values)})
 js(d/'tags/entity_type/cooking_actors.json',{'replace':False,'values':['minecraft:villager']})
+js(d/'tags/item/enchanted_meals.json',{'replace':False,'values':sorted(r['output'] for r in rows if r.get('magic'))})
+js(d/'tags/damage_type/arcane_damage.json',{'replace':False,'values':['minecraft:magic','minecraft:indirect_magic','minecraft:wither','minecraft:dragon_breath']})
+# Standard status-effect HUD sprites, not decorative item badges.
+for name,color,accent,symbol in [('frost_ward','#518bab','#bdeafa','snow'),('ley_ward','#397e77','#aef6cb','rune')]:
+ im=Image.new('RGBA',(18,18));sh=ImageDraw.Draw(im);c=colors(color);z=colors(accent)
+ sh.polygon([(3,3),(9,1),(15,3),(15,10),(9,16),(3,10)],fill='#263746')
+ sh.polygon([(4,4),(9,2),(14,4),(14,10),(9,15),(4,10)],fill=c[2])
+ sh.line((5,5,9,3,13,5),fill=c[3]);sh.line((5,11,9,14,13,10),fill=c[0])
+ if symbol=='snow':
+  sh.line((9,5,9,12),fill=z[3]);sh.line((6,6,12,11),fill=z[3]);sh.line((6,11,12,6),fill=z[3])
+ else:
+  sh.polygon([(9,5),(12,8),(9,12),(6,8)],outline=z[3]);sh.line((9,6,9,12),fill=z[3])
+ png(a/'textures/mob_effect'/f'{name}.png',im)
+ lang['effect.rpg_core.'+name]=name.replace('_',' ').title()
+
 lang.update({'block.rpg_core.cooking_station':'Cooking Station','screen.rpg_core.cooking':'Kitchen','track.rpg_core.cooking':'Cooking'})
 if check:
  count+=1
@@ -171,4 +210,10 @@ cols=6;w=cols*154;h=40+((len(custom)+cols-1)//cols)*74;atlas=Image.new('RGB',(w,
 for i,(label,im) in enumerate(custom):
  x=(i%cols)*154;y=35+(i//cols)*74;large=im.resize((40,40),Image.Resampling.NEAREST);atlas.paste(large,(x+57,y),large);dr.text((x+77,y+45),label,anchor='mt',font=font,fill='#e6d7bb')
 png(root/'docs/cooking-artwork-atlas.png',atlas)
+magic_atlas=Image.new('RGB',(cols*175,40+((len(enchanted)+cols-1)//cols)*92),'#1a252d');md=ImageDraw.Draw(magic_atlas)
+md.text((12,12),'ENCHANTED CUISINE / TWELVE MAGICAL DISHES',font=font,fill='#cde8e8')
+for i,(label,im) in enumerate(enchanted):
+ x=(i%cols)*175;y=38+(i//cols)*92;large=im.resize((48,48),Image.Resampling.NEAREST)
+ magic_atlas.paste(large,(x+63,y),large);md.text((x+87,y+55),label,anchor='mt',font=font,fill='#ecdbbd')
+png(root/'docs/enchanted-cuisine-atlas.png',magic_atlas)
 print(f'Cooking: {len(rows)} recipes, {len(custom)} custom items, {count} generated files '+('verified' if check else 'written'))

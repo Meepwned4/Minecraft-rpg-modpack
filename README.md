@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. The current standalone engine suite passes 232/232. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. The current standalone engine suite passes 243/243. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -2558,7 +2558,7 @@ ingredients of bowl meals and are returned by the native food-consumption
 mechanism; bowl meals follow vanilla-style single-item stacking. Failed
 operations do not consume ingredients, fuel or award experience.
 
-### 60 recipe catalog (51 new products and nine native food outputs)
+### Original 60 recipe catalog (51 new products and nine native food outputs)
 
 | Group | Examples |
 | --- | --- |
@@ -2615,8 +2615,8 @@ fuel, blocked output/returns, disabled actions or readiness. Automatic job
 assignment, stock transport and NPC meal consumption AI remain separate;
 vanilla villagers are not given a new autonomous kitchen routine by this
 milestone. Herbalism and potion making can later consume the same crop
-quality/role metadata; magical reagent plants have not been turned into
-ordinary culinary ingredients and no new potion effects are added here.
+quality/role metadata. The original ordinary recipes do not accept arcane
+crops; Phase 2.12a uses them in distinct enchanted meals, not ordinary food.
 
 ### Art and validation
 
@@ -2635,6 +2635,65 @@ remain unverified. In a normal dev world: craft the station, grind flour,
 mix dough with a bucket of water, bake bread, compare grades and hunger
 restoration, test insufficient fuel and blocked output, verify the empty
 bucket, then save/reload and verify Cooking XP and the meal's tooltip.
+
+## Phase 2.12a — Enchanted cuisine
+
+The kitchen now has 72 recipes (63 custom products and nine vanilla outputs).
+Twelve magical dishes use actual, graded arcane crops from Farming. None
+requires an arbitrary level gate or a new station; novice cooks may prepare
+them with the correct ingredients and fuel. The existing cooking transactions,
+quality model, XP awards, and NPC work advisor are unchanged. The recipe list
+has an Enchanted filter, and ready previews and food tooltips show durations.
+
+| Signature meal | Reagent | Effect (quality 0–100%) |
+| --- | --- | --- |
+| Moonleaf Tea | Moonleaf | Night Vision I, 90–220 s |
+| Emberroot Stew | Emberroot | Fire Resistance I, 35–110 s |
+| Glacial Sorbet | Frostpetal | Frost Ward I, 90–240 s |
+| Shadowberry Tart | Duskblossom | Invisibility I, 25–90 s |
+| Leywort Broth | Leywort | Ley Ward I, 75–210 s |
+| Sunbloom Honey Cake | Sunbloom | Regeneration I, 8–22 s |
+| Twilight Rice Bowl | Moonleaf + Duskblossom | Night Vision 65–140 s; Invisibility 20–55 s |
+| Hearthguard Chowder | Emberroot + Frostpetal | Fire Resistance 25–75 s; Frost Ward 80–180 s |
+| Aurora Panna Cotta | Frostpetal + Sunbloom | Frost Ward 70–175 s; Regeneration 5–14 s |
+| Wayfarer Tea | Moonleaf + Leywort | Night Vision 65–150 s; Ley Ward 60–140 s |
+| Wardsong Loaf | Leywort + Sunbloom | Ley Ward 60–150 s; Regeneration 5–14 s |
+| Cinderveil Skewer | Emberroot + Duskblossom | Fire Resistance 25–70 s; Invisibility 20–55 s |
+
+Duration interpolates deterministically with the persisted 5%-bin meal quality;
+all culinary effects are rank I. Ungraded dishes receive minimum duration.
+Two-reagent meals require both crops and trade individual duration for variety.
+Effects apply on completed native eating/drinking by living actors, including
+NPCs that actually consume those items; canceled eating is not an award.
+Teas consume an empty bottle and water bucket during cooking, return the
+bucket immediately and the bottle when drunk. Bowl meals return the bowl
+when eaten. Ordinary meals do not inherit magical effects from spare crops in
+the kitchen. Native hunger requirements and effect refresh rules remain in
+place. NPC autonomous eating/job assignment, herbalism, potion crafting,
+and magic-tree resin processing remain future work.
+
+Frost Ward reduces tagged fire damage by 20%; unlike the shorter Fire
+Resistance effect, it does not provide immunity. Ley Ward reduces tagged
+arcane damage by 20% (initially magic, indirect magic, wither and dragon
+breath). Both act on the incoming damage event after ordinary mitigation;
+neither protects against ordinary blunt, blade or arrow attacks, neither
+applies to damage that bypasses effects/resistance, and overlapping wards
+use the strongest matching reduction rather than stacking. The
+`rpg_core:arcane_damage` damage-type tag is extensible by datapacks. These
+are native registered status effects with their own HUD icons.
+
+[View the twelve new meal icons](docs/enchanted-cuisine-atlas.png).
+There are 14 new original game textures (twelve 16×16 meal icons and two
+18×18 ward icons), 68 cooking-related textures total, and 147 generated
+files verified. The 243-test standalone suite adds eleven checks for all
+six reagents, recipe pairs, exact ingredient and container costs,
+quality-based durations, invalid profiles, ward behavior, ordinary meal
+isolation, batch identity, player/NPC parity and resource references.
+Full NeoForge compilation and runtime acceptance remain pending in this
+network-restricted environment. In-game checks should cook low/high-quality
+versions, verify actual status effect timers and the bottle/bowl returns,
+compare fire/arcane damage with and without wards, and save/reload a graded
+meal and active ward.
 
 ## Build and test
 
@@ -2749,6 +2808,7 @@ worlds or ledgers.
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
 | Phase 2.12 Cooking | 232/232 cumulative standalone tests; 60 recipes, five genuine kitchen operations, 51 custom products, quality-aware nourishment, shared NPC kitchen transaction, 54 original textures and 118 generated files checked; Minecraft runtime pending. |
+| Phase 2.12a Enchanted Cuisine | 243/243 cumulative standalone tests; 72 total recipes, twelve magical dishes, six arcane crops, quality-scaled effects, two registered wards and 14 new textures; Minecraft runtime pending. |
 | Phase 2.11 Farming | 216/216 cumulative standalone tests; 40 recognized crop types, 26 new crops, native cultivation, persistent soil/seed quality, shared NPC actions, 210 original textures and 622 generated resources checked; Minecraft runtime pending. |
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
@@ -2768,7 +2828,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming and Phase 2.12 Cooking are implemented (232/232 cumulative standalone tests); Herbalism and potion making remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming, Phase 2.12 Cooking and Phase 2.12a Enchanted Cuisine are implemented (243/243 cumulative standalone tests); Herbalism and potion making remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "rpg_core:item/meal_cinderveil_skewer"
+  }
+}
