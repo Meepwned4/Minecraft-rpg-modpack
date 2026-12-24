@@ -1,0 +1,17 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:glow_berries",
+    "minecraft:nether_wart",
+    "rpg_core:chamomile",
+    "rpg_core:duskblossom",
+    "rpg_core:emberroot",
+    "rpg_core:frostpetal",
+    "rpg_core:ginger",
+    "rpg_core:lavender",
+    "rpg_core:leywort",
+    "rpg_core:mint",
+    "rpg_core:moonleaf",
+    "rpg_core:sunbloom"
+  ]
+}

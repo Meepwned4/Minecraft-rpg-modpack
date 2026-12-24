@@ -14,7 +14,7 @@ track attribute rpg_core:perception 100 4000 600 28
 track attribute rpg_core:intellect 100 4000 600 28
 track attribute rpg_core:willpower 100 4000 600 28
 
-# Completed Mining, Salvaging, Prospecting, Forestry, crafting and combat actions; Farming remains a placeholder.
+# Completed Mining, Salvaging, Prospecting, Forestry, crafting and combat actions; Farming uses completed ripe crop harvests.
 # action <id> <track>=<xp> ...
 action rpg_core:mine_ore rpg_core:mining=12 rpg_core:endurance=3
 action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1

@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:basil",
+    "rpg_core:chamomile",
+    "rpg_core:lavender",
+    "rpg_core:mint",
+    "rpg_core:thyme"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "rpg_core:block/rye_stage_3"
+  },
+  "render_type": "minecraft:cutout"
+}

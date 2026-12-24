@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "#rpg_core:farm_seeds",
+    "#rpg_core:farm_produce",
+    "#minecraft:leaves",
+    "minecraft:short_grass"
+  ]
+}

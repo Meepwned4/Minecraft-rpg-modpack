@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:river",
+    "minecraft:swamp",
+    "minecraft:forest"
+  ],
+  "features": "rpg_core:wild_mint",
+  "step": "vegetal_decoration"
+}

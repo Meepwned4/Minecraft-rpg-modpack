@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:taiga",
+    "minecraft:snowy_plains"
+  ],
+  "features": "rpg_core:wild_turnip",
+  "step": "vegetal_decoration"
+}

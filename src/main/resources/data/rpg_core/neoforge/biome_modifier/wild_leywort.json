@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:flower_forest",
+    "minecraft:meadow"
+  ],
+  "features": "rpg_core:wild_leywort",
+  "step": "vegetal_decoration"
+}

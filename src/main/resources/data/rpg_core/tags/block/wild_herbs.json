@@ -1,0 +1,18 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:garlic_wild",
+    "rpg_core:basil_wild",
+    "rpg_core:mint_wild",
+    "rpg_core:thyme_wild",
+    "rpg_core:chamomile_wild",
+    "rpg_core:lavender_wild",
+    "rpg_core:ginger_wild",
+    "rpg_core:moonleaf_wild",
+    "rpg_core:emberroot_wild",
+    "rpg_core:frostpetal_wild",
+    "rpg_core:duskblossom_wild",
+    "rpg_core:leywort_wild",
+    "rpg_core:sunbloom_wild"
+  ]
+}

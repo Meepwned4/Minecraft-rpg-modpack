@@ -165,6 +165,14 @@ public final class RpgCoreApi {
         return awardActionsScaled(server,actor,List.of(action),scale);
     }
 
+    /** World-local crop/soil rules and shared Farming progression. */
+    public static Farming.Settings farming(MinecraftServer server){return session(server).farming();}
+    static FarmRecords farmRecords(MinecraftServer server){return session(server).farmRecords();}
+    public static Track.Progress farmingProgress(MinecraftServer server,UUID actor){
+        var s=session(server);return Farming.enabled(s.rules(),s.farming())?s.store().progress(actor,s.rules(),Farming.TRACK):null;
+    }
+    static boolean farmingEnabled(MinecraftServer server){var s=session(server);return Farming.enabled(s.rules(),s.farming());}
+
     /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
     public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
         return depositAssessment(level, pos).map(GeologicalEnvironment.Assessment::deposit);
@@ -437,6 +445,7 @@ public final class RpgCoreApi {
         Path prospectingConfig = directory.resolve("prospecting.rules");
         Path smithingConfig = directory.resolve("smithing.rules");
         Path combatConfig = directory.resolve("combat.rules");
+        Path farmingConfig=directory.resolve("farming.rules"),farmData=directory.resolve("farming.dat");
         Path woodworkingConfig = directory.resolve("woodworking.rules");
         try {
             Files.createDirectories(directory);
@@ -596,8 +605,12 @@ public final class RpgCoreApi {
             installDefault(combatConfig,"/rpg_combat.rules");
             Combat.Settings combat;
             try(Reader reader=Files.newBufferedReader(combatConfig,StandardCharsets.UTF_8)){combat=Combat.Settings.parse(reader);}
+            installDefault(farmingConfig,"/rpg_farming.rules");
+            Farming.Settings farming;
+            try(Reader reader=Files.newBufferedReader(farmingConfig,StandardCharsets.UTF_8)){farming=Farming.Settings.parse(reader);}
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat,farming,FarmRecords.load(farmData),farmData));
+            System.out.println("RPG_CORE_FARMING enabled="+farming.enabled()+" crops="+FarmCatalog.ALL.size());
             System.out.println("RPG_CORE_COMBAT enabled="+combat.enabled()+" pvp_training="+combat.trainPvp());
             System.out.println("RPG_CORE_WOODWORKING species=" + Woodworking.SPECIES.size() + " operations=" + Woodworking.Operation.values().length);
             System.out.println("RPG_CORE_PROSPECTING ranges=" + prospectingSearch.tiers().stream().map(ProspectingSearch.Tier::radius).toList());
@@ -656,6 +669,7 @@ public final class RpgCoreApi {
             session.selections().save(session.selectionFile());
             session.fieldRecords().save(session.fieldData());
             session.forestryRecords().save(session.forestryData());
+            session.farmRecords().save(session.farmData());
         }
         catch (IOException e) { throw new UncheckedIOException("Cannot save RPG progression", e); }
     }
@@ -679,5 +693,5 @@ public final class RpgCoreApi {
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
                            MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData,
-                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing, Combat.Settings combat) {}
+                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing, Combat.Settings combat, Farming.Settings farming, FarmRecords farmRecords, Path farmData) {}
 }

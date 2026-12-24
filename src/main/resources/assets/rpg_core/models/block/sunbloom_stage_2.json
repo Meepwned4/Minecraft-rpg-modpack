@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "rpg_core:block/sunbloom_stage_2"
+  },
+  "render_type": "minecraft:cutout"
+}

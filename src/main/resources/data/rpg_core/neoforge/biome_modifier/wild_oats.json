@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:taiga",
+    "minecraft:meadow"
+  ],
+  "features": "rpg_core:wild_oats",
+  "step": "vegetal_decoration"
+}

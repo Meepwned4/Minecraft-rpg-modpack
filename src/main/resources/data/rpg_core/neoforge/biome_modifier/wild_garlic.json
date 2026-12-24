@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:forest",
+    "minecraft:birch_forest"
+  ],
+  "features": "rpg_core:wild_garlic",
+  "step": "vegetal_decoration"
+}

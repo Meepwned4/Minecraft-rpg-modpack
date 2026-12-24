@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "rpg_core:block/bell_pepper_stage_0"
+  },
+  "render_type": "minecraft:cutout"
+}

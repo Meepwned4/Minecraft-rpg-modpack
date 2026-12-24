@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:duskblossom",
+    "rpg_core:emberroot",
+    "rpg_core:frostpetal",
+    "rpg_core:leywort",
+    "rpg_core:moonleaf",
+    "rpg_core:sunbloom"
+  ]
+}

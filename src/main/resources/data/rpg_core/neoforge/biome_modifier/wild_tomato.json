@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:savanna",
+    "minecraft:forest"
+  ],
+  "features": "rpg_core:wild_tomato",
+  "step": "vegetal_decoration"
+}

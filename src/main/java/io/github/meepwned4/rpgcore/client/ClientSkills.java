@@ -3,6 +3,8 @@ package io.github.meepwned4.rpgcore.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.Combat;
+import io.github.meepwned4.rpgcore.core.FarmCatalog;
+import io.github.meepwned4.rpgcore.item.FarmItems;
 import io.github.meepwned4.rpgcore.item.CombatEquipment;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
@@ -97,6 +99,20 @@ public final class ClientSkills {
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
         });
         String itemId=BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
+        var farmingBatch=FarmItems.read(event.getItemStack());
+        farmingBatch.ifPresent(batch->{
+            event.getToolTip().add(Component.literal("Harvest quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GREEN));
+        });
+        FarmCatalog.seed(itemId).filter(FarmCatalog.Crop::plantingTracked).ifPresent(c->{
+            var seed=FarmItems.seed(event.getItemStack(),c);
+            event.getToolTip().add(Component.literal("Seed vigor: "+MiningProficiency.speedLabel(seed.vigor())+" | Generation "+seed.generation()).withStyle(ChatFormatting.GRAY));
+        });
+        FarmCatalog.ingredient(itemId).ifPresent(c->{
+            if(!c.roles().isEmpty())event.getToolTip().add(Component.literal("Ingredient: "+String.join(", ",new java.util.TreeSet<>(c.roles()))).withStyle(ChatFormatting.GRAY));
+            if(!c.essence().equals("none"))event.getToolTip().add(Component.literal("Reagent affinity: "+c.essence().replace('_',' ')).withStyle(ChatFormatting.LIGHT_PURPLE));
+        });
+        if(itemId.equals("rpg_core:soil_tester"))event.getToolTip().add(Component.literal("Inspect cultivated soil and crops").withStyle(ChatFormatting.GRAY));
+        if(itemId.equals("rpg_core:farm_compost"))event.getToolTip().add(Component.literal("Use on farmland or a crop to restore fertility").withStyle(ChatFormatting.GRAY));
         int workmanship=WoodworkingItems.workmanship(event.getItemStack());
         if(workmanship>=0)event.getToolTip().add(Component.literal("Woodworking workmanship: "+MiningProficiency.speedLabel(workmanship))
                 .withStyle(ChatFormatting.GOLD));

@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:snowy_plains",
+    "minecraft:grove",
+    "minecraft:snowy_taiga"
+  ],
+  "features": "rpg_core:wild_frostpetal",
+  "step": "vegetal_decoration"
+}

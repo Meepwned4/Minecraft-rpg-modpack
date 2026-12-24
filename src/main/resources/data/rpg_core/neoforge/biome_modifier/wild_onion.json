@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:meadow",
+    "minecraft:forest"
+  ],
+  "features": "rpg_core:wild_onion",
+  "step": "vegetal_decoration"
+}

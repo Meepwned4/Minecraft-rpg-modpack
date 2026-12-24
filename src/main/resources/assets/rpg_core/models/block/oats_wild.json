@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "rpg_core:block/oats_wild"
+  },
+  "render_type": "minecraft:cutout"
+}

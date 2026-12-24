@@ -72,8 +72,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes thirteen skills and six attributes; twelve skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming remains a registered placeholder. The 31-skill list is a design target, not a promise that each
+The current alpha exposes thirteen skills and six attributes; all thirteen skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming uses native ripe harvests, crop selection, quality, soil, and shared NPC actions. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -2415,6 +2415,101 @@ Recommended local acceptance:
    with `/rpgcombat <entity>`. The tag does not add AI or make it attack.
 5. Verify old world's Smithing/Mining and Blades XP and custom rules survive.
 
+## Phase 2.11 — Farming and renewable ingredient production
+
+Farming is now an actual skill, not a recipe-only profession. The existing Farming
+track and five Farming / one Endurance XP for a confirmed ripe harvest are retained.
+The same persistent UUID progression and coalescing XP HUD apply to players and
+enrolled NPCs. No skill-level gates on planting, separate minigame or custom growth timer.
+
+### Crop catalog and acquisition
+
+| Group | New crops |
+| --- | --- |
+| Grain | Barley, rye, oats, rice, maize |
+| Vegetables and fruit | Onion, garlic, cabbage, tomato, turnip, strawberry, bell pepper |
+| Legumes | Beans, peas |
+| Culinary and herbal plants | Basil, mint, thyme, chamomile, lavender, ginger |
+| Fictional potion reagents | Moonleaf, emberroot, frostpetal, duskblossom, leywort, sunbloom |
+
+Each of the 26 species has a renewable seed and produce item, a native age-0–7
+cultivated crop (five visible growth stages), and a distinct wild plant. Wild
+patches generate in suitable biomes in newly generated chunks. Breaking a wild
+plant yields its seed and produce but does not count as a cultivated harvest.
+Plant seeds by right-clicking prepared farmland. Native lighting, hydration,
+random ticks, bone meal and block survival still apply. Ripe custom crops yield
+two produce and two seeds before proficiency bonuses; immature crops return
+only a seed. Selected raw food crops are directly edible.
+
+The 14 supported native crop identities are wheat, carrot, potato, beetroot,
+nether wart, cocoa, sweet berries, glow berries, melon, pumpkin, sugar cane,
+cactus, kelp and bamboo. Native berry picking works without removing the plant;
+directly placed fruit/column blocks are excluded from harvest training, while
+naturally generated/grown blocks are eligible. Native fruit/stem and column
+crops don't carry selected cultivar lineage through a separate stem or column.
+
+### Soil, output quality and access
+
+- A newly used plot starts with 65% fertility. Ripe farmland harvests draw
+  nutrients; planting the same family repeatedly consumes more. Rotating
+  families helps quality and reduces nutrient cost. Beans and peas restore
+  fertility when rotated. Growth attempts are filtered deterministically by
+  soil fertility and inherited seed vigor; poor soil does not stop farming
+  entirely.
+- Craft **Compost** from three plant materials (crop seeds/produce, leaves, or
+  short grass) and dirt. Right-click a cultivated crop or its farmland to
+  restore up to 30 fertility percentage points; no extra XP for spamming it.
+- Craft a **Soil Tester** from copper ingot, iron ingot and stick arranged
+  vertically. Right-click farmland or a supported plant for fertility, water,
+  previous crop family, maturity and seed vigor.
+- Crop output carries validated quality, vigor and generation stack metadata.
+  Quality reflects moisture, fertility, rotation, parent seed and Farming
+  proficiency. Selected seeds inherit vigor through actual planting and harvest.
+  Output bonuses are deterministic and conserve fractional extra items by
+  actor and crop; default theoretical mastery cap is 1.5 extra items per harvest
+  scaled by quality. Tooltips expose quality and inheritance.
+- K opens the existing skill sheet; /rpgfarming reports proficiency.
+  World-local farming.rules configures fertility, compost, growth and bonus;
+  farming.dat persists plots, lineage and fractional carry across saves.
+  Existing skill XP and unrelated world records remain untouched.
+
+### Downstream professions and original artwork
+
+Crop batch metadata and category tags (farm_cooking, farm_herbal, farm_potion,
+farm_grain, farm_vegetable, farm_fruit and others) are the inputs for future
+Cooking, Herbalism and potion systems. The magical plants have distinct
+fictional reagent affinities. These are ingredient identities, not yet actual
+potion effects, herbal treatments, meals or a brewing station. Raw crop
+nutrition is fixed; downstream professions can consume quality and vigor.
+There are 210 original 16×16 transparent textures (208 crop/seed/produce/wild
+sprites and two utility items). [View the illustrated crop atlas](docs/farming-artwork-atlas.png).
+
+### Player/NPC parity
+
+FarmingActions exposes the same real-world cultivation operations to enrolled
+living NPCs: advisePlot, tillNpc, compostNpc, plantNpc and harvestNpc. The
+adapter requires the actual loaded plot, nearby actor, held tools or supplies,
+successful state changes and native loot; respects mobGriefing. The shared
+planner returns work or resource needs, waiting, planting, harvesting and
+berry picking. No NPC-specific yield or XP shortcut. NPC AI scheduling,
+pathfinding, stock hauling and full colony autonomy are separate milestones;
+the action layer does not automatically give every vanilla villager the new
+farm job routine. Native enrolled mob harvest loot is also checked at tick end when it precedes block removal or replanting. Vanilla villager and custom entity enrollment use
+rpg_core:farming_actors or the rpg_core_farming_actor entity tag.
+
+### Validation and remaining runtime gate
+
+216/216 standalone regression tests pass (14 new Farming checks), covering
+all identities, maturity, strict rules, rotation/depletion, quality,
+inheritance, deterministic growth, receipt eligibility, fractional yield,
+world save/load, corrupted records, NPC planner, player/NPC XP parity and
+resource references. The generator verifies its 622 output files. Full
+NeoForge build and Minecraft worldgen/runtime checks remain pending because
+this environment cannot download the Gradle distribution. In-game acceptance
+should check actual seed discovery in fresh chunks, crop growth, placement and
+harvest/drop attribution, soil probe/compost, inherited seed tooltips and the
+NPC action path.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -2527,6 +2622,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.11 Farming | 216/216 cumulative standalone tests; 40 recognized crop types, 26 new crops, native cultivation, persistent soil/seed quality, shared NPC actions, 210 original textures and 622 generated resources checked; Minecraft runtime pending. |
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
 | Phase 2.9a Progressive Smithing | 176/176 cumulative standalone tests; 35 portable workpiece identities, geometry and defect simulation, shared player/NPC station adapter and order planner; Minecraft runtime pending. |
@@ -2545,7 +2641,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Farming and other skill implementations remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming is implemented (216/216 cumulative standalone tests); Cooking, Herbalism and potion making remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

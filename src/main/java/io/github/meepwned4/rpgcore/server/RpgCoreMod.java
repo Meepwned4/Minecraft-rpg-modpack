@@ -24,10 +24,12 @@ public final class RpgCoreMod {
         WoodworkingContent.register(modBus);
         io.github.meepwned4.rpgcore.item.SmithingContent.register(modBus);
         MaterialContent.register(modBus);
+        io.github.meepwned4.rpgcore.item.FarmingContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();
         new WoodcuttingActions().register();
         new CombatActions().register();
+        new FarmingActions().register();
         NeoForge.EVENT_BUS.addListener(this::onStart);
         NeoForge.EVENT_BUS.addListener(this::onLevelSave);
         NeoForge.EVENT_BUS.addListener(this::onStopping);

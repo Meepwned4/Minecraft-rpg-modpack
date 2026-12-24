@@ -269,7 +269,22 @@ public final class CoreTests {
         test("combat migration preserves custom legacy XP and intentional removals", CoreTests::combatMigration);
         test("combat data tags cover existing weapons and extensible actor/damage types", ()->combatTags(defaultRules.getParent()));
         test("combat advancement survives reload and remains independent by actor/discipline", ()->combatSave(combat));
-        System.out.println("PASS: " + passed + "/202 RPG Core tests");
+        var farm=Farming.Settings.parse(Files.newBufferedReader(defaultRules.resolveSibling("rpg_farming.rules")));
+        test("farming includes all 40 unique crop identities and ingredient mappings", CoreTests::farmCatalog);
+        test("farming maturity handles age, ripe berries, cave vines and placed provenance", CoreTests::farmMaturity);
+        test("cultivation setting bounds and strict world configuration", ()->farmSettings(farm,defaultRules));
+        test("farming soil depletes, compost restores and rotation rewards legumes", ()->farmSoil(farm));
+        test("farm yield quality responds to moisture, skill, seed and fertility", ()->farmQuality(farm));
+        test("seed selection inherits vigor and bounded generation", ()->farmGenes(farm));
+        test("growth filter is deterministic and improves with healthier soil", ()->farmGrowth(farm));
+        test("confirmed crop harvest gate rejects placed, unripe, unproductive and unconfirmed harvest", CoreTests::farmGate);
+        test("farm fractional bonus conserves produce and isolates actor and crop", ()->farmCarry(farm));
+        test("soil, seed, exclusions and carry persist independently across dimensions", ()->farmSave(farm));
+        test("farming malformed records fail closed", CoreTests::farmCorruption);
+        test("NPC plot advisor uses real resources, maturity, soil and existing crops", ()->farmPlan(farm));
+        test("farming player and NPC progression use identical action and disabled rules", ()->farmXp(farm));
+        test("farm crop resource graph includes seed, produce, stages, wild loot and ingredient tags", ()->farmAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/216 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -3890,6 +3905,156 @@ public final class CoreTests {
         equal(0L,loaded.totalXp(player,Combat.Discipline.DEFENSE.track()));
         equal(0L,loaded.totalXp(npc,Combat.Discipline.ARCHERY.track()));
         equal(true,Combat.effect(s,rules,loaded,player,Combat.Discipline.ARCHERY).damage()>s.noviceDamage());
+    }
+
+
+    private static FarmCatalog.Crop fc(String id){return FarmCatalog.crop(id).orElseThrow();}
+    private static void farmCatalog(){
+        equal(40,FarmCatalog.ALL.size());equal(26,FarmCustomCatalog.CROPS.size());
+        var ids=new HashSet<String>();
+        for(var c:FarmCatalog.ALL){
+            equal(true,ids.add(c.id()));equal(c,FarmCatalog.block(c.block()).orElseThrow());
+            equal(c,FarmCatalog.seed(c.seed()).orElseThrow());equal(c,FarmCatalog.ingredient(c.produce()).orElseThrow());
+            if(c.custom()){equal(FarmCatalog.Mode.AGE,c.mode());equal(7,c.matureAge());equal(true,c.roles().size()>0);}
+        }
+        equal(true,FarmCatalog.role("cooking").size()>=25);equal(true,FarmCatalog.role("potion").size()>=8);
+        equal(fc("minecraft:glow_berries"),FarmCatalog.block("minecraft:cave_vines_plant").orElseThrow());
+        equal(fc("minecraft:kelp"),FarmCatalog.block("minecraft:kelp_plant").orElseThrow());
+        equal(Optional.empty(),FarmCatalog.block("rpg_core:moonleaf_wild"));
+    }
+    private static void farmMaturity(){
+        for(var c:FarmCatalog.ALL){
+            if(c.mode()==FarmCatalog.Mode.AGE||c.mode()==FarmCatalog.Mode.BERRY){
+                equal(false,c.ripe(c.matureAge()-1,false));equal(true,c.ripe(c.matureAge(),false));
+            }else if(c.mode()==FarmCatalog.Mode.GLOW){equal(false,c.ripe(0,false));equal(true,c.ripe(0,true));}
+            else{equal(true,c.ripe(0,false));equal(false,c.plantingTracked());}
+        }
+    }
+    private static void farmSettings(Farming.Settings s,Path rulesPath)throws Exception{
+        equal(Farming.Settings.defaults(),s);String raw=Files.readString(rulesPath.resolveSibling("rpg_farming.rules"));
+        for(String bad:List.of(raw.replace("enabled true","enabled yes"), raw.replace("initial_fertility 6500","initial_fertility -1"),
+                raw.replace("minimum_growth 5000","minimum_growth 0"),raw.replace("maximum_bonus 15000","maximum_bonus 30001"),
+                raw.replace("version 1","version 2"),raw+"extra 0\n",raw+"enabled true\n"))
+            expect(IOException.class,()->Farming.Settings.parse(new StringReader(bad)));
+    }
+    private static void farmSoil(Farming.Settings s){
+        var wheat=fc("minecraft:wheat");var beans=fc("rpg_core:bean");var p=Farming.Plot.initial(s);
+        var first=Farming.harvest(s,p,wheat,10000,5000,true);equal(true,first.next().fertility()<p.fertility());
+        var repeat=Farming.harvest(s,first.next(),wheat,10000,5000,true);
+        equal(wheat.soilCost()+s.repeatedCost(),first.next().fertility()-repeat.next().fertility());
+        var rotated=Farming.harvest(s,repeat.next(),beans,10000,5000,true);
+        equal(true,rotated.next().fertility()>repeat.next().fertility());
+        var repeatedBean=Farming.harvest(s,rotated.next(),beans,10000,5000,true);
+        equal(true,repeatedBean.next().fertility()<rotated.next().fertility());
+        equal(10000,Farming.compost(s,Farming.compost(s,p)).fertility());
+        equal(p.fertility(),Farming.harvest(s,p,fc("minecraft:nether_wart"),10000,5000,false).next().fertility());
+    }
+    private static void farmQuality(Farming.Settings s){
+        var c=fc("rpg_core:barley");var poor=new Farming.Plot(0,FarmCatalog.Family.NONE,new Farming.Seed(c.id(),1000,0));
+        var rich=new Farming.Plot(10000,FarmCatalog.Family.ROOT,new Farming.Seed(c.id(),10000,5));
+        var low=Farming.harvest(s,poor,c,0,0,true);var high=Farming.harvest(s,rich,c,10000,10000,true);
+        equal(true,high.batch().quality()>low.batch().quality());equal(0,low.bonusMass());
+        equal(true,high.bonusMass()<=s.maximumBonus());equal(0,high.batch().quality()%500);
+        equal(true,Farming.harvest(s,poor,c,10000,0,true).batch().quality()>low.batch().quality());
+        equal(true,Farming.harvest(s,poor,c,0,10000,true).batch().quality()>low.batch().quality());
+    }
+    private static void farmGenes(Farming.Settings s){
+        var c=fc("rpg_core:rye");var p=new Farming.Plot(10000,FarmCatalog.Family.NONE,new Farming.Seed(c.id(),2000,19));
+        var batch=Farming.harvest(s,p,c,10000,10000,true).batch();
+        equal(20,batch.generation());equal(true,batch.vigor()>2000);equal(0,batch.vigor()%500);
+        var next=Farming.harvest(s,Farming.plant(p,batch.seed()),c,10000,10000,true);equal(20,next.batch().generation());
+        equal(Farming.Seed.stock(fc("rpg_core:oats")),p.seed(fc("rpg_core:oats")));
+        expectNoValidSeed(c);
+    }
+    private static void expectNoValidSeed(FarmCatalog.Crop c){
+        try{new Farming.Seed(c.id(),10001,0);throw new AssertionError("Invalid vigor accepted");}catch(IllegalArgumentException expected){}
+        try{new Farming.Seed("rpg_core:unknown",1000,0);throw new AssertionError("Unknown crop accepted");}catch(IllegalArgumentException expected){}
+    }
+    private static void farmGrowth(Farming.Settings s){
+        var c=fc("rpg_core:barley");var poor=new Farming.Plot(0,FarmCatalog.Family.NONE,new Farming.Seed(c.id(),0,0));
+        var rich=new Farming.Plot(10000,FarmCatalog.Family.NONE,new Farming.Seed(c.id(),10000,1));
+        equal(s.minimumGrowth(),Farming.growthAllowance(s,poor,c));equal(10000,Farming.growthAllowance(s,rich,c));
+        int passed=0;for(int i=0;i<1000;i++){
+            boolean a=Farming.growthPass(s,poor,c,45,i);equal(a,Farming.growthPass(s,poor,c,45,i));
+            equal(true,Farming.growthPass(s,rich,c,45,i));if(a)passed++;
+        }equal(true,passed>400&&passed<600);
+    }
+    private static void farmGate(){
+        equal(true,Farming.eligible(true,true,true,true,false));
+        equal(false,Farming.eligible(false,true,true,true,false));equal(false,Farming.eligible(true,false,true,true,false));
+        equal(false,Farming.eligible(true,true,false,true,false));equal(false,Farming.eligible(true,true,true,false,false));
+        equal(false,Farming.eligible(true,true,true,true,true));
+    }
+    private static void farmCarry(Farming.Settings s){
+        var records=new FarmRecords();var k=new FarmRecords.Key("minecraft:overworld",8);var c=fc("rpg_core:barley");
+        var who=UUID.randomUUID();var other=UUID.randomUUID();int expected=0,extra=0;
+        for(int i=0;i<30;i++){
+            var p=records.plot(s,k);expected+=Farming.harvest(s,p,c,10000,7500,true).bonusMass();
+            extra+=records.harvest(s,k,c,10000,7500,who,true).extra();
+        }
+        equal(expected,extra*Farming.UNIT+records.carry(who,c.id()));equal(0,records.carry(other,c.id()));
+        equal(0,records.carry(who,"rpg_core:rye"));
+    }
+    private static void farmSave(Farming.Settings s)throws Exception{
+        var r=new FarmRecords();var a=new FarmRecords.Key("minecraft:overworld",10);var b=new FarmRecords.Key("minecraft:the_nether",10);
+        var c=fc("rpg_core:moonleaf");var actor=UUID.randomUUID();
+        equal(false,r.dirty());equal(Farming.Plot.initial(s),r.plot(s,a));equal(false,r.dirty());
+        r.plant(s,a,new Farming.Seed(c.id(),7000,4));r.exclude(b);
+        r.harvest(s,a,c,10000,5800,actor,true);r.plant(s,a,new Farming.Seed(c.id(),7500,5));
+        Path dir=Files.createTempDirectory("farm-save"),file=dir.resolve("farming.dat");
+        try{r.save(file);equal(false,r.dirty());var loaded=FarmRecords.load(file);
+            equal(r.plot(s,a),loaded.plot(s,a));equal(Farming.Plot.initial(s),loaded.plot(s,b));
+            equal(true,loaded.placed(b));equal(false,loaded.placed(a));equal(r.carry(actor,c.id()),loaded.carry(actor,c.id()));
+            loaded.allow(b);equal(false,loaded.placed(b));loaded.clearPlant(s,a);equal(null,loaded.plot(s,a).planted());
+        }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir);}
+    }
+    private static void farmCorruption()throws Exception{
+        Path file=Files.createTempFile("farm-invalid",".dat");
+        try{for(String bad:List.of("version 2\n","version 1\nplaced minecraft:overworld 1\nplaced minecraft:overworld 1\n",
+                "version 1\nplot minecraft:overworld 1 -1 NONE - 0 0\n","version 1\nplot minecraft:overworld 1 1 NONE rpg_core:absent 1 1\n")){
+            Files.writeString(file,bad);expect(IOException.class,()->FarmRecords.load(file));}
+        }finally{Files.deleteIfExists(file);}
+    }
+    private static void farmPlan(Farming.Settings s){
+        var c=fc("rpg_core:barley");var p=Farming.Plot.initial(s);
+        equal(Farming.Task.NEED_HOE,Farming.next(s,p,c,null,false,true,false,true,false,true,false));
+        equal(Farming.Task.TILL,Farming.next(s,p,c,null,false,true,false,true,true,true,false));
+        equal(Farming.Task.NEED_SEED,Farming.next(s,p,c,null,false,true,true,false,true,false,false));
+        equal(Farming.Task.PLANT,Farming.next(s,p,c,null,false,true,true,false,true,true,false));
+        equal(Farming.Task.WAIT_GROWTH,Farming.next(s,p,c,c,false,false,true,false,true,true,false));
+        equal(Farming.Task.HARVEST,Farming.next(s,p,c,c,true,false,true,false,true,true,false));
+        equal(Farming.Task.OCCUPIED,Farming.next(s,p,c,fc("rpg_core:rye"),true,false,true,false,true,true,false));
+        var depleted=new Farming.Plot(0,FarmCatalog.Family.GRAIN,null);
+        equal(Farming.Task.FERTILIZE,Farming.next(s,depleted,c,null,false,true,true,false,true,true,true));
+        var berries=fc("minecraft:sweet_berries");equal(Farming.Task.PICK,Farming.next(s,p,berries,berries,true,false,false,true,true,true,false));
+    }
+    private static void farmXp(Farming.Settings s)throws Exception{
+        equal(true,Farming.enabled(rules,s));var store=new ProgressionStore();var player=UUID.randomUUID();var npc=UUID.randomUUID();
+        for(int i=0;i<50;i++){store.award(player,rules,Farming.ACTION);store.award(npc,rules,Farming.ACTION);}
+        equal(250L,store.totalXp(player,Farming.TRACK));equal(store.snapshot(player),store.snapshot(npc));
+        equal(Farming.skill(store.progress(player,rules,Farming.TRACK)),Farming.skill(store.progress(npc,rules,Farming.TRACK)));
+        equal(50L,store.totalXp(npc,"rpg_core:endurance"));
+        var missing=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action "+Farming.ACTION+" ")).toList()));
+        equal(false,Farming.enabled(missing,s));
+        equal(false,Farming.enabled(rules,new Farming.Settings(false,6500,3000,5000,15000,400,200)));
+    }
+    private static void farmAssets(Path res)throws Exception{
+        var a=res.resolve("assets/rpg_core");var d=res.resolve("data/rpg_core");
+        for(var c:FarmCustomCatalog.CROPS){
+            String n=c.id().substring(9);
+            for(int i=0;i<5;i++){
+                equal(true,Files.size(a.resolve("textures/block/"+n+"_stage_"+i+".png"))>80);
+                equal(true,Files.size(a.resolve("models/block/"+n+"_stage_"+i+".json"))>50);
+            }
+            for(String id:List.of(n,n+"_seeds"))equal(true,Files.size(a.resolve("textures/item/"+id+".png"))>80);
+            String variants=Files.readString(a.resolve("blockstates/"+n+"_crop.json"));
+            for(int i=0;i<8;i++)equal(true,variants.contains("age="+i));
+            equal(true,Files.readString(d.resolve("loot_table/blocks/"+n+"_crop.json")).contains("\"age\": \"7\""));
+            equal(true,Files.readString(d.resolve("loot_table/blocks/"+n+"_wild.json")).contains(c.seed()));
+            equal(true,Files.readString(d.resolve("worldgen/configured_feature/wild_"+n+".json")).contains("rpg_core:"+n+"_wild"));
+            equal(true,Files.exists(d.resolve("neoforge/biome_modifier/wild_"+n+".json")));
+            for(String role:c.roles())equal(true,Files.readString(d.resolve("tags/item/farm_"+role+".json")).contains(c.produce()));
+        }
     }
 
     private static void test(String name, Checked action) throws Exception {

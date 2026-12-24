@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:plains",
+    "minecraft:savanna",
+    "minecraft:savanna_plateau"
+  ],
+  "features": "rpg_core:wild_maize",
+  "step": "vegetal_decoration"
+}

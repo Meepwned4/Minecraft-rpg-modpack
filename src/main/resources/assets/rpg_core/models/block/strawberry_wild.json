@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/cross",
+  "textures": {
+    "cross": "rpg_core:block/strawberry_wild"
+  },
+  "render_type": "minecraft:cutout"
+}

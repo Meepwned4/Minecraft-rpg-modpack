@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:flower_forest",
+    "minecraft:meadow",
+    "minecraft:windswept_hills"
+  ],
+  "features": "rpg_core:wild_lavender",
+  "step": "vegetal_decoration"
+}

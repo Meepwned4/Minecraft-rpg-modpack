@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:meadow",
+    "minecraft:windswept_hills",
+    "minecraft:plains"
+  ],
+  "features": "rpg_core:wild_thyme",
+  "step": "vegetal_decoration"
+}

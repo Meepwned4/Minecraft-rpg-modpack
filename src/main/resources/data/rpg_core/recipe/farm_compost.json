@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "tag": "rpg_core:farm_compost_materials"
+    },
+    {
+      "tag": "rpg_core:farm_compost_materials"
+    },
+    {
+      "tag": "rpg_core:farm_compost_materials"
+    },
+    {
+      "item": "minecraft:dirt"
+    }
+  ],
+  "result": {
+    "id": "rpg_core:farm_compost",
+    "count": 1
+  }
+}

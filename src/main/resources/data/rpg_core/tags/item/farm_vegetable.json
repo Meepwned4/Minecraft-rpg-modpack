@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:beetroot",
+    "minecraft:carrot",
+    "minecraft:potato",
+    "minecraft:pumpkin",
+    "rpg_core:bell_pepper",
+    "rpg_core:cabbage",
+    "rpg_core:garlic",
+    "rpg_core:onion",
+    "rpg_core:tomato",
+    "rpg_core:turnip"
+  ]
+}

@@ -1,0 +1,9 @@
+# Hundredths of one percent: 10000 = 100%. Maximum bonus is fruit/item units.
+version 1
+enabled true
+initial_fertility 6500
+compost_restore 3000
+minimum_growth 5000
+maximum_bonus 15000
+rotation_bonus 400
+repeated_cost 200

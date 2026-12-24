@@ -1,0 +1,9 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:dark_forest",
+    "minecraft:swamp"
+  ],
+  "features": "rpg_core:wild_duskblossom",
+  "step": "vegetal_decoration"
+}

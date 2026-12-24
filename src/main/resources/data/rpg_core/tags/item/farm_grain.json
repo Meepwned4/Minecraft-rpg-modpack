@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:wheat",
+    "rpg_core:barley",
+    "rpg_core:maize",
+    "rpg_core:oats",
+    "rpg_core:rice",
+    "rpg_core:rye"
+  ]
+}

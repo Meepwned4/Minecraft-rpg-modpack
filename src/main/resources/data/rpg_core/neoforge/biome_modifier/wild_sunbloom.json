@@ -1,0 +1,10 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": [
+    "minecraft:savanna",
+    "minecraft:sunflower_plains",
+    "minecraft:meadow"
+  ],
+  "features": "rpg_core:wild_sunbloom",
+  "step": "vegetal_decoration"
+}
