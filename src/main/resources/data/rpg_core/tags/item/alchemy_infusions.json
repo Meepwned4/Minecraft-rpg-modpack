@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:potion_leyfarer",
+    "rpg_core:potion_aetherheart",
+    "rpg_core:potion_nullguard",
+    "rpg_core:potion_emberheart",
+    "rpg_core:potion_moonflight",
+    "rpg_core:potion_blight"
+  ]
+}

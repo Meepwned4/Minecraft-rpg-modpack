@@ -1,0 +1,844 @@
+[
+  {
+    "id": "restoration",
+    "name": "Restorative Draught",
+    "color": "#e77278",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_basil_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_sweet_berries_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "HEALING",
+        0,
+        0,
+        7500
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "vigor",
+    "name": "Vigor Tonic",
+    "color": "#de9355",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_thyme_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_ginger_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "STRENGTH",
+        45,
+        150,
+        7500
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "quickstep",
+    "name": "Quickstep Tonic",
+    "color": "#6fcac7",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_ginger_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_cocoa_beans_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "SPEED",
+        50,
+        180,
+        7500
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "delver",
+    "name": "Delver’s Tonic",
+    "color": "#e7bc65",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_cocoa_beans_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_thyme_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "HASTE",
+        45,
+        150,
+        7500
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "guardian",
+    "name": "Guardian Draught",
+    "color": "#bf9e71",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_chamomile_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_garlic_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "RESISTANCE",
+        30,
+        100,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "featherfall",
+    "name": "Featherfall Draught",
+    "color": "#c1addc",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_lavender_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_chamomile_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "SLOW_FALLING",
+        45,
+        150,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "vitality",
+    "name": "Vitality Tonic",
+    "color": "#e3c176",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_garlic_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_mint_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "ABSORPTION",
+        40,
+        140,
+        7500
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "rejuvenation",
+    "name": "Rejuvenation Draught",
+    "color": "#d8758e",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_sweet_berries_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_basil_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "REGENERATION",
+        10,
+        28,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "lantern",
+    "name": "Lantern Draught",
+    "color": "#a3dab1",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_mint_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_glow_berries_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "NIGHT_VISION",
+        60,
+        210,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "gills",
+    "name": "Gills Draught",
+    "color": "#488cbb",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_glow_berries_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_mint_powder",
+        1,
+        true
+      ],
+      [
+        "rpg_core:aquamarine",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "WATER_BREATHING",
+        60,
+        240,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "moonsight",
+    "name": "Moonsight Potion",
+    "color": "#a7bde8",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_moonleaf_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_glow_berries_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "NIGHT_VISION",
+        150,
+        450,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "flameguard",
+    "name": "Flameguard Potion",
+    "color": "#ef7042",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_emberroot_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_emberbark_resin_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "FIRE_RESISTANCE",
+        90,
+        300,
+        -1
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "frostguard",
+    "name": "Frostguard Potion",
+    "color": "#b9e8f8",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_frostpetal_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_moonwillow_resin_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "FROST_WARD",
+        90,
+        300,
+        7500
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "veil",
+    "name": "Veil Potion",
+    "color": "#9c7db6",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_duskblossom_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_hushwood_resin_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "INVISIBILITY",
+        60,
+        210,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "ward",
+    "name": "Ley Ward Potion",
+    "color": "#58baaa",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_leywort_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_leywood_resin_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "LEY_WARD",
+        100,
+        300,
+        7500
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "sunblood",
+    "name": "Sunblood Potion",
+    "color": "#f0ad43",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_sunbloom_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_aetherbloom_resin_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "REGENERATION",
+        18,
+        45,
+        8000
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "cloudstep",
+    "name": "Cloudstep Potion",
+    "color": "#a6b5db",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_moonwillow_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_ginger_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "JUMP_BOOST",
+        50,
+        180,
+        7500
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "venom",
+    "name": "Venom Potion",
+    "color": "#8bc45c",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_duskblossom_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_nether_wart_powder",
+        1,
+        true
+      ],
+      [
+        "minecraft:spider_eye",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "POISON",
+        15,
+        45,
+        8000
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "frailty",
+    "name": "Frailty Potion",
+    "color": "#8e9298",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_hushwood_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_garlic_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "WEAKNESS",
+        30,
+        90,
+        -1
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "rime",
+    "name": "Rime Potion",
+    "color": "#719bbd",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_frostpetal_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_nether_wart_powder",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "SLOWNESS",
+        20,
+        70,
+        8000
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "ruin",
+    "name": "Ruin Potion",
+    "color": "#ac5060",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_blightwood_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_nether_wart_powder",
+        1,
+        true
+      ],
+      [
+        "rpg_core:corrupted_crystal",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "HARMING",
+        0,
+        0,
+        8000
+      ]
+    ],
+    "splash": true
+  },
+  {
+    "id": "deeplight",
+    "name": "Deepwork Potion",
+    "color": "#cd8351",
+    "method": "BREW",
+    "ingredients": [
+      [
+        "rpg_core:herb_nether_wart_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_thyme_powder",
+        1,
+        true
+      ],
+      [
+        "minecraft:redstone",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "HASTE",
+        90,
+        240,
+        7500
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "leyfarer",
+    "name": "Leyfarer Elixir",
+    "color": "#72c5b9",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_leywood_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_moonleaf_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:ley_crystal",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "LEY_WARD",
+        80,
+        230,
+        8000
+      ],
+      [
+        "NIGHT_VISION",
+        90,
+        240,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "aetherheart",
+    "name": "Aetherheart Elixir",
+    "color": "#d3b6ee",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_aetherbloom_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_sunbloom_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:ley_crystal",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "HEALTH_BOOST",
+        60,
+        180,
+        8000
+      ],
+      [
+        "REGENERATION",
+        12,
+        30,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "nullguard",
+    "name": "Nullguard Elixir",
+    "color": "#7a9b9d",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_hushwood_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_leywort_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:null_crystal",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "RESISTANCE",
+        35,
+        110,
+        -1
+      ],
+      [
+        "LEY_WARD",
+        60,
+        180,
+        8000
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "emberheart",
+    "name": "Emberheart Elixir",
+    "color": "#ed9250",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_emberbark_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_emberroot_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:ruby",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "FIRE_RESISTANCE",
+        75,
+        220,
+        -1
+      ],
+      [
+        "STRENGTH",
+        40,
+        120,
+        8000
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "moonflight",
+    "name": "Moonflight Elixir",
+    "color": "#b3b8ed",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_moonwillow_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_moonleaf_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:moonstone",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "JUMP_BOOST",
+        45,
+        130,
+        8000
+      ],
+      [
+        "SLOW_FALLING",
+        50,
+        140,
+        -1
+      ]
+    ],
+    "splash": false
+  },
+  {
+    "id": "blight",
+    "name": "Blight Elixir",
+    "color": "#875b94",
+    "method": "INFUSE",
+    "ingredients": [
+      [
+        "rpg_core:herb_blightwood_resin_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:herb_duskblossom_extract",
+        1,
+        true
+      ],
+      [
+        "rpg_core:corrupted_crystal",
+        1,
+        true
+      ]
+    ],
+    "effects": [
+      [
+        "POISON",
+        15,
+        35,
+        8000
+      ],
+      [
+        "WEAKNESS",
+        20,
+        60,
+        -1
+      ]
+    ],
+    "splash": true
+  }
+]

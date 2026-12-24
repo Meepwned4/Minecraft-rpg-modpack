@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "minecraft:redstone",
+    "minecraft:spider_eye",
+    "rpg_core:aquamarine",
+    "rpg_core:corrupted_crystal",
+    "rpg_core:ley_crystal",
+    "rpg_core:moonstone",
+    "rpg_core:null_crystal",
+    "rpg_core:ruby"
+  ]
+}

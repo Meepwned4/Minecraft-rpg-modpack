@@ -328,7 +328,25 @@ public final class CoreTests {
         test("herbalism disabled and missing actions fail closed", ()->herbalDisabled(herbal));
         test("herbalism migration preserves old progression and intentional removal", CoreTests::herbalMigration);
         test("herbal asset graph includes all reagent models, table, guide, remedy art and tags", ()->herbalAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/258 RPG Core tests");
+        var alchemy=Alchemy.Settings.parse(Files.newBufferedReader(defaultRules.resolveSibling("rpg_alchemy.rules")));
+        test("alchemy catalog has 39 unique real recipes, all 23 sources and all effect kinds", CoreTests::alchemyCatalog);
+        test("all alchemy operations execute with their actual costs at novice skill", ()->alchemyAll(alchemy));
+        test("missing exact extract, catalyst or gunpowder always blocks a recipe", ()->alchemyMissing(alchemy));
+        test("alchemy allocation leaves unused stacks and combines differently graded units", ()->alchemyAllocation(alchemy));
+        test("alchemy consumes extract bottles correctly, recovers second infusion bottle and preserves splash bottle identity", CoreTests::alchemyContainers);
+        test("alchemy quality improves with actual herbal and mineral grade and mastery", ()->alchemyQuality(alchemy));
+        test("all potion durations and permitted amplifiers are bounded, deterministic and monotonic", CoreTests::alchemyEffects);
+        test("instant and binary status effects have correct bounds and wards use existing actual strength formula", CoreTests::alchemyEffectKinds);
+        test("splash conversion preserves exact source grade and effects even for a novice converter", ()->alchemySplash(alchemy));
+        test("two-crop infusions require two distinct extract identities and mineral catalysts", ()->alchemyInfusions(alchemy));
+        test("alchemy source metadata propagates herbal quality from raw herb to powder, extract and potion", ()->alchemyChain(alchemy,herbal));
+        test("alchemy invalid profiles, recipes and batch grades fail closed", CoreTests::alchemyInvalid);
+        test("strict alchemy settings parse and reject malformed values", ()->alchemySettings(alchemy,defaultRules));
+        test("alchemy player and NPC share recipe work, actual action awards and saved independent progression", ()->alchemyParity(alchemy));
+        test("alchemy disabled or removed actions fail closed", ()->alchemyDisabled(alchemy));
+        test("alchemy migration preserves custom XP, curves, opt-in and deliberate disabled actions", CoreTests::alchemyMigration);
+        test("alchemy original asset graph, source catalyst tags, station and all potion variants", ()->alchemyAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/275 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -673,7 +691,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(23, rules.tracks().size());
+        equal(24, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -867,8 +885,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(21, initial.entries().size());
-        equal(15L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(22, initial.entries().size());
+        equal(16L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1951,7 +1969,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(21, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(22, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));
@@ -4598,6 +4616,219 @@ public final class CoreTests {
         equal(true,Files.size(a.resolve("textures/item/herbal_field_guide.png"))>80);
         equal(true,Files.readString(d.resolve("tags/entity_type/herbalism_actors.json")).contains("minecraft:villager"));
         equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/axe.json")).contains("rpg_core:herbalist_table"));
+    }
+
+    private static Alchemy.Recipe ar(String name){return AlchemyCatalog.recipe("rpg_core:"+name).orElseThrow();}
+    private static Track.Progress alchemySkill(boolean master){return rules.track(Alchemy.TRACK).progress(master?Long.MAX_VALUE:0);}
+    private static Alchemy.Input ai(String item,int count,int q){return new Alchemy.Input(item.contains(":")?item:"minecraft:"+item,count,q);}
+    private static List<Alchemy.Input> ainputs(Alchemy.Input... in){
+        var list=new ArrayList<Alchemy.Input>(Arrays.asList(in));while(list.size()<Alchemy.INPUTS)list.add(null);return list;
+    }
+    private static List<Alchemy.Input> ainputs(Alchemy.Recipe r,int grade){
+        return ainputs(r.ingredients().stream().map(x->ai(x.item(),x.count(),grade)).toArray(Alchemy.Input[]::new));
+    }
+    private static Alchemy.Plan ap(Alchemy.Settings s,Alchemy.Recipe r,List<Alchemy.Input> in,boolean master){
+        var d=Alchemy.advise(s,alchemySkill(master),r,in);equal(Alchemy.Status.READY,d.status());return d.plan();
+    }
+    private static void alchemyCatalog(){
+        equal(39,AlchemyCatalog.RECIPES.size());equal(22L,AlchemyCatalog.RECIPES.stream().filter(r->r.method()==Alchemy.Method.BREW).count());
+        equal(6L,AlchemyCatalog.RECIPES.stream().filter(r->r.method()==Alchemy.Method.INFUSE).count());
+        equal(11L,AlchemyCatalog.RECIPES.stream().filter(Alchemy.Recipe::splash).count());
+        var ids=new HashSet<String>();var allIngredients=new HashSet<String>();var kinds=new HashSet<Alchemy.Kind>();
+        for(var r:AlchemyCatalog.RECIPES){
+            equal(true,ids.add(r.id()));equal(r,AlchemyCatalog.product(r.id()).orElseThrow());
+            r.ingredients().forEach(i->{allIngredients.add(i.item());equal(true,AlchemyCatalog.accepts(i.item()));});
+            r.profiles().forEach(p->kinds.add(p.kind()));
+        }
+        for(var source:HerbalCatalog.SOURCES)equal(true,allIngredients.contains(source.powder())||allIngredients.contains(source.extract()));
+        equal(Set.of(Alchemy.Kind.values()),kinds);
+        for(var i:allIngredients)if(i.startsWith("rpg_core:")&&!i.startsWith("rpg_core:herb_")&&!ids.contains(i))
+            equal(true,MaterialCatalog.ITEMS.contains(i.substring(9)));
+        equal(false,AlchemyCatalog.accepts("minecraft:glass_bottle"));equal(false,AlchemyCatalog.accepts("rpg_core:basil"));
+    }
+    private static void alchemyAll(Alchemy.Settings s){
+        for(var r:AlchemyCatalog.RECIPES){
+            var p=ap(s,r,ainputs(r,5000),false);
+            equal(r.id(),p.batch().recipe());equal(0,p.batch().quality()%500);
+            equal(r.ingredients().stream().mapToInt(Alchemy.Ingredient::count).sum(),p.consumed().stream().mapToInt(Integer::intValue).sum());
+            equal(r.profiles().size(),r.effects(p.batch().quality()).size());
+        }
+    }
+    private static void alchemyMissing(Alchemy.Settings s){
+        for(var r:AlchemyCatalog.RECIPES){
+            var correct=ainputs(r,5000);
+            for(int i=0;i<r.ingredients().size();i++){
+                var absent=new ArrayList<>(correct);absent.set(i,null);
+                equal(Alchemy.Status.MISSING_INGREDIENTS,Alchemy.advise(s,alchemySkill(false),r,absent).status());
+                absent.set(i,ai("minecraft:dirt",64,10000));
+                equal(Alchemy.Status.MISSING_INGREDIENTS,Alchemy.advise(s,alchemySkill(true),r,absent).status());
+            }
+        }
+    }
+    private static void alchemyAllocation(Alchemy.Settings s){
+        var r=ar("potion_restoration");
+        var a=ap(s,r,ainputs(ai("rpg_core:herb_sweet_berries_powder",4,5000),ai("rpg_core:herb_basil_extract",3,5000),ai("rpg_core:herb_garlic_powder",1,10000)),false);
+        equal(List.of(1,1,0,0),a.consumed());equal(ap(s,r,ainputs(r,5000),false).batch(),a.batch());
+        var doublePowder=new Alchemy.Recipe("rpg_core:test_potion","Test",Alchemy.Method.BREW,List.of(
+                new Alchemy.Ingredient("rpg_core:herb_basil_extract","Extract",1,true),
+                new Alchemy.Ingredient("rpg_core:herb_sweet_berries_powder","Powder",2,true)),0x123456,List.of(new Alchemy.Profile(Alchemy.Kind.HEALING,0,0,7500)),null);
+        var mixed=ap(s,doublePowder,ainputs(ai("rpg_core:herb_basil_extract",1,5000),ai("rpg_core:herb_sweet_berries_powder",1,0),ai("rpg_core:herb_sweet_berries_powder",1,10000)),false);
+        equal(List.of(1,1,1,0),mixed.consumed());equal(ap(s,doublePowder,ainputs(doublePowder,5000),false).batch(),mixed.batch());
+        equal(Alchemy.Status.UNAVAILABLE,Alchemy.advise(s,alchemySkill(false),r,List.of()).status());
+    }
+    private static void alchemyContainers(){
+        for(var r:AlchemyCatalog.RECIPES){
+            int count=r.ingredients().stream().filter(i->HerbalCatalog.product(i.item()).map(h->h.method()==Herbalism.Method.EXTRACT).orElse(false)).mapToInt(Alchemy.Ingredient::count).sum();
+            equal(r.splash()?0:1+r.returnedBottles(),count);
+            if(r.method()==Alchemy.Method.INFUSE)equal(1,r.returnedBottles());else equal(0,r.returnedBottles());
+            equal(false,r.ingredients().stream().anyMatch(i->i.item().equals("minecraft:glass_bottle")||i.item().equals("minecraft:water_bucket")));
+        }
+    }
+    private static void alchemyQuality(Alchemy.Settings s){
+        for(var r:AlchemyCatalog.RECIPES)if(!r.splash()){
+            var low=ap(s,r,ainputs(r,0),false).batch();var rich=ap(s,r,ainputs(r,10000),false).batch();var high=ap(s,r,ainputs(r,10000),true).batch();
+            equal(true,rich.quality()>low.quality());equal(true,high.quality()>rich.quality());equal(10000,high.quality());
+            equal(ap(s,r,ainputs(r,-1),false).batch(),ap(s,r,ainputs(r,s.ungradedQuality()),false).batch());
+        }
+        var infusion=ar("potion_leyfarer");
+        var lowGem=ainputs(infusion,8000);lowGem.set(2,ai("rpg_core:ley_crystal",1,0));
+        equal(true,ap(s,infusion,ainputs(infusion,8000),true).batch().quality()>ap(s,infusion,lowGem,true).batch().quality());
+    }
+    private static void alchemyEffects(){
+        for(var r:AlchemyCatalog.RECIPES)for(var p:r.profiles()){
+            int lastTicks=0,lastAmp=0;
+            for(int q=0;q<=10000;q+=500){
+                var e=p.at(q);equal(e,p.at(q));equal(true,e.durationTicks()>=lastTicks&&e.amplifier()>=lastAmp);
+                equal(p.kind().instant()?1:20*(p.minimumSeconds()+(p.maximumSeconds()-p.minimumSeconds())*q/10000),e.durationTicks());
+                equal(p.rankTwoQuality()>=0&&q>=p.rankTwoQuality()?1:0,e.amplifier());
+                lastTicks=e.durationTicks();lastAmp=e.amplifier();
+            }
+        }
+    }
+    private static void alchemyEffectKinds(){
+        var heal=ar("potion_restoration").profiles().getFirst();
+        equal(1,heal.at(0).durationTicks());equal(0,heal.at(7000).amplifier());equal(1,heal.at(7500).amplifier());
+        equal(1,ar("potion_ruin").effects(10000).getFirst().durationTicks());
+        for(var r:AlchemyCatalog.RECIPES)for(var p:r.profiles())if(!p.kind().scalable())equal(0,p.at(10000).amplifier());
+        var frost=ar("potion_frostguard").profiles().getFirst();equal(2000,EnchantedCuisine.wardReduction(frost.at(0).amplifier()));
+        equal(3000,EnchantedCuisine.wardReduction(frost.at(10000).amplifier()));
+        var ley=ar("potion_ward").profiles().getFirst();equal(3000,EnchantedCuisine.wardReduction(ley.at(10000).amplifier()));
+    }
+    private static void alchemySplash(Alchemy.Settings s){
+        for(var r:AlchemyCatalog.RECIPES)if(r.splash()){
+            var source=AlchemyCatalog.product(r.sourcePotion()).orElseThrow();equal(false,source.splash());equal(source.profiles(),r.profiles());equal(source.color(),r.color());
+            for(int q=0;q<=10000;q+=500){
+                var in=ainputs(ai(source.id(),1,q),ai("gunpowder",1,10000));
+                var a=ap(s,r,in,false);var b=ap(s,r,in,true);equal(a,b);equal(q,a.batch().quality());
+                equal(source.effects(q),r.effects(a.batch().quality()));
+            }
+            equal(0,ap(s,r,ainputs(ai(source.id(),1,-1),ai("gunpowder",1,10000)),true).batch().quality());
+        }
+    }
+    private static void alchemyInfusions(Alchemy.Settings s){
+        for(var r:AlchemyCatalog.RECIPES)if(r.method()==Alchemy.Method.INFUSE){
+            equal(2,r.profiles().size());equal(3,r.ingredients().size());equal(true,r.ingredients().get(2).graded());
+            var i1=r.ingredients().getFirst();var i2=r.ingredients().get(1);equal(false,i1.item().equals(i2.item()));
+            equal(true,i1.item().endsWith("_extract")&&i2.item().endsWith("_extract"));
+            equal(1,r.returnedBottles());
+            var wrong=ainputs(r,6000);wrong.set(0,ai(i2.item(),2,10000));wrong.set(1,null);
+            equal(Alchemy.Status.MISSING_INGREDIENTS,Alchemy.advise(s,alchemySkill(true),r,wrong).status());
+        }
+    }
+    private static void alchemyChain(Alchemy.Settings s,Herbalism.Settings herbal){
+        var source=HerbalCatalog.raw("rpg_core:moonleaf").orElseThrow();
+        var p=HerbalCatalog.product(source.powder()).orElseThrow();var e=HerbalCatalog.product(source.extract()).orElseThrow();
+        var low=hp(herbal,p,herbInputs(p,1000),false).batch();var high=hp(herbal,p,herbInputs(p,10000),true).batch();
+        var le=hp(herbal,e,herbInputs(e,low.quality()),false).batch();var he=hp(herbal,e,herbInputs(e,high.quality()),true).batch();
+        var r=ar("potion_moonsight");var in=ainputs(r,5000);in.set(0,ai(source.extract(),1,le.quality()));var lowPotion=ap(s,r,in,false).batch();
+        in.set(0,ai(source.extract(),1,he.quality()));var highPotion=ap(s,r,in,true).batch();
+        equal(true,highPotion.quality()>lowPotion.quality());equal(true,r.effects(highPotion.quality()).getFirst().durationTicks()>r.effects(lowPotion.quality()).getFirst().durationTicks());
+        var restored=new Alchemy.Batch(highPotion.recipe(),highPotion.quality());equal(r.effects(highPotion.quality()),r.effects(restored.quality()));
+    }
+    private static void alchemyInvalid()throws Exception{
+        expect(IllegalArgumentException.class,()->new Alchemy.Profile(Alchemy.Kind.NIGHT_VISION,5,10,7500));
+        expect(IllegalArgumentException.class,()->new Alchemy.Profile(Alchemy.Kind.HEALING,1,10,7500));
+        expect(IllegalArgumentException.class,()->new Alchemy.Profile(Alchemy.Kind.POISON,10,601,7500));
+        expect(IllegalArgumentException.class,()->new Alchemy.Profile(Alchemy.Kind.POISON,20,10,-1));
+        expect(IllegalArgumentException.class,()->new Alchemy.Profile(Alchemy.Kind.HEALING,0,0,3000));
+        expect(IllegalArgumentException.class,()->new Alchemy.Batch("rpg_core:potion_test",5501));
+        expect(IllegalArgumentException.class,()->new Alchemy.Batch("rpg_core:potion_test",10500));
+        var extract=new Alchemy.Ingredient("rpg_core:herb_basil_extract","Basil extract",1,true);
+        var powder=new Alchemy.Ingredient("rpg_core:herb_sweet_berries_powder","Sweet berry powder",1,true);
+        var effect=new Alchemy.Profile(Alchemy.Kind.HEALING,0,0,7500);
+        expect(IllegalArgumentException.class,()->new Alchemy.Recipe("rpg_core:potion_test","Test",Alchemy.Method.BREW,List.of(powder),0,List.of(effect),null));
+        expect(IllegalArgumentException.class,()->new Alchemy.Recipe("rpg_core:potion_test","Test",Alchemy.Method.BREW,List.of(extract,extract),0,List.of(effect),null));
+        expect(IllegalArgumentException.class,()->new Alchemy.Recipe("rpg_core:potion_test","Test",Alchemy.Method.BREW,List.of(extract,powder),0,List.of(effect,effect),null));
+        expect(IllegalArgumentException.class,()->new Alchemy.Recipe("rpg_core:potion_test","Test",Alchemy.Method.BREW,List.of(extract,powder,new Alchemy.Ingredient("minecraft:glass_bottle","Bottle",1,false)),0,List.of(effect),null));
+        expect(IllegalArgumentException.class,()->new Alchemy.Recipe("rpg_core:potion_test","Test",Alchemy.Method.SPLASH,List.of(extract,powder),0,List.of(effect),null));
+    }
+    private static void alchemySettings(Alchemy.Settings settings,Path defaults)throws Exception{
+        equal(Alchemy.Settings.defaults(),settings);String raw=Files.readString(defaults.resolveSibling("rpg_alchemy.rules"));
+        for(String bad:List.of(raw.replace("enabled true","enabled yes"),raw.replace("version 1","version 2"),raw.replace("skill_weight 3500","skill_weight 4000"),raw.replace("ungraded_quality 5000","ungraded_quality -1"),raw+"enabled true\n",raw+"unknown 1\n"))
+            expect(IOException.class,()->Alchemy.Settings.parse(new StringReader(bad)));
+    }
+    private static void alchemyParity(Alchemy.Settings s)throws Exception{
+        var player=UUID.randomUUID();var npc=UUID.randomUUID();var store=new ProgressionStore();
+        for(var method:Alchemy.Method.values()){
+            equal(true,Alchemy.enabled(rules,s,method.action()));store.award(player,rules,method.action());store.award(npc,rules,method.action());
+        }
+        equal(store.snapshot(player),store.snapshot(npc));equal(32L,store.totalXp(player,Alchemy.TRACK));
+        equal(0L,store.totalXp(player,Herbalism.TRACK));equal(0L,store.totalXp(player,Cooking.TRACK));
+        for(var r:AlchemyCatalog.RECIPES){
+            var a=Alchemy.advise(s,store.progress(player,rules,Alchemy.TRACK),r,ainputs(r,7500));
+            var b=Alchemy.advise(s,store.progress(npc,rules,Alchemy.TRACK),r,ainputs(r,7500));equal(a,b);
+        }
+        equal(32L,store.totalXp(player,Alchemy.TRACK));
+        store.award(player,rules,Herbalism.Method.PREPARE.action());equal(32L,store.totalXp(player,Alchemy.TRACK));
+        var data=new ByteArrayOutputStream();store.write(data);var restored=ProgressionStore.read(new ByteArrayInputStream(data.toByteArray()));
+        equal(store.snapshot(player),restored.snapshot(player));equal(store.snapshot(npc),restored.snapshot(npc));
+    }
+    private static void alchemyDisabled(Alchemy.Settings s)throws Exception{
+        var noBrew=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action "+Alchemy.Method.BREW.action()+" ")).toList()));
+        equal(false,Alchemy.enabled(noBrew,s,Alchemy.Method.BREW.action()));equal(true,Alchemy.enabled(noBrew,s,Alchemy.Method.INFUSE.action()));
+        var disabled=new Alchemy.Settings(false,5000,1000,5500,3500);var r=ar("potion_restoration");
+        equal(false,Alchemy.enabled(rules,disabled,Alchemy.Method.BREW.action()));
+        equal(Alchemy.Status.DISABLED,Alchemy.advise(disabled,alchemySkill(false),r,ainputs(r,5000)).status());
+        equal(Alchemy.Status.DISABLED,Alchemy.advise(s,null,r,ainputs(r,5000)).status());
+        equal(Alchemy.Status.DISABLED,Alchemy.advise(s,herbSkill(false),r,ainputs(r,5000)).status());
+    }
+    private static void alchemyMigration()throws Exception{
+        String marker="# Phase 2.14 alchemy;";
+        String previous=currentDefaults.substring(0,currentDefaults.indexOf(marker))+"\ntrack skill rpg_core:alchemy 50 4000 600 28\naction rpg_core:brew_potion rpg_core:alchemy=13\n";
+        Path dir=Files.createTempDirectory("alchemy-migration"),file=dir.resolve("progression.rules");
+        try{
+            Files.writeString(file,previous);var old=parse(previous);var store=new ProgressionStore();var who=UUID.randomUUID();
+            store.award(who,old,Alchemy.Method.BREW.action());equal(true,RulesFileUpgrade.enableAlchemy(file,currentDefaults));
+            var upgraded=parse(Files.readString(file));equal(13L,upgraded.awardsFor(Alchemy.Method.BREW.action()).get(Alchemy.TRACK));
+            equal(50,upgraded.track(Alchemy.TRACK).maxLevel());equal(13L,store.totalXp(who,Alchemy.TRACK));
+            equal(previous,Files.readString(dir.resolve("progression.rules.pre-alchemy.bak")));
+            for(String action:Alchemy.ACTIONS)equal(true,Alchemy.enabled(upgraded,Alchemy.Settings.defaults(),action));
+            String removed=String.join("\n",Files.readString(file).lines().filter(l->!l.startsWith("action "+Alchemy.Method.INFUSE.action()+" ")).toList());
+            Files.writeString(file,removed);equal(false,RulesFileUpgrade.enableAlchemy(file,currentDefaults));equal(removed,Files.readString(file));
+            Files.writeString(file,currentDefaults.substring(0,currentDefaults.indexOf(marker)));equal(true,RulesFileUpgrade.enableAlchemy(file,currentDefaults));
+            var noHerbal=currentDefaults.substring(0,currentDefaults.indexOf("# Phase 2.13 herbalism"));
+            Files.writeString(file,noHerbal);equal(false,RulesFileUpgrade.enableAlchemy(file,currentDefaults));equal(noHerbal,Files.readString(file));
+        }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir.resolve("progression.rules.pre-alchemy.bak"));Files.deleteIfExists(dir);}
+    }
+    private static void alchemyAssets(Path resources)throws Exception{
+        Path a=resources.resolve("assets/rpg_core"),d=resources.resolve("data/rpg_core");var seen=new HashSet<String>();
+        String all=Files.readString(d.resolve("tags/item/alchemy_potions.json")),drinks=Files.readString(d.resolve("tags/item/alchemy_drinkables.json")),
+                splash=Files.readString(d.resolve("tags/item/alchemy_splash.json")),infusion=Files.readString(d.resolve("tags/item/alchemy_infusions.json")),
+                catalysts=Files.readString(d.resolve("tags/item/alchemy_catalysts.json")),lang=Files.readString(a.resolve("lang/en_us.json"));
+        for(var r:AlchemyCatalog.RECIPES){
+            String name=r.id().substring(9);var png=a.resolve("textures/item/"+name+".png");
+            equal(true,Files.size(png)>80);equal(true,seen.add(java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(png))));
+            equal(true,Files.readString(a.resolve("models/item/"+name+".json")).contains("rpg_core:item/"+name));
+            equal(true,all.contains("\""+r.id()+"\""));equal(!r.splash(),drinks.contains("\""+r.id()+"\""));
+            equal(r.splash(),splash.contains("\""+r.id()+"\""));equal(r.method()==Alchemy.Method.INFUSE,infusion.contains("\""+r.id()+"\""));
+            equal(true,lang.contains("item.rpg_core."+name));
+            if(!r.splash())for(var i:r.ingredients())if(!i.item().startsWith("rpg_core:herb_"))equal(true,catalysts.contains("\""+i.item()+"\""));
+        }
+        equal(true,Files.exists(a.resolve("blockstates/alchemy_table.json")));equal(true,Files.exists(d.resolve("recipe/alchemy_table.json")));
+        equal(true,Files.exists(d.resolve("loot_table/blocks/alchemy_table.json")));
+        for(String face:List.of("top","side","front"))equal(true,Files.size(a.resolve("textures/block/alchemy_table_"+face+".png"))>80);
+        equal(true,Files.readString(d.resolve("tags/entity_type/alchemy_actors.json")).contains("minecraft:villager"));
+        equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/pickaxe.json")).contains("rpg_core:alchemy_table"));
     }
 
     private static void test(String name, Checked action) throws Exception {

@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:splash_restoration",
+    "rpg_core:splash_vigor",
+    "rpg_core:splash_quickstep",
+    "rpg_core:splash_flameguard",
+    "rpg_core:splash_ward",
+    "rpg_core:splash_sunblood",
+    "rpg_core:splash_venom",
+    "rpg_core:splash_frailty",
+    "rpg_core:splash_rime",
+    "rpg_core:splash_ruin",
+    "rpg_core:splash_blight"
+  ]
+}

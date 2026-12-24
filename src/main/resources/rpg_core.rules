@@ -89,3 +89,9 @@ action rpg_core:gather_herb rpg_core:herbalism=8 rpg_core:perception=2
 action rpg_core:prepare_herb rpg_core:herbalism=5 rpg_core:dexterity=1
 action rpg_core:extract_herb rpg_core:herbalism=9 rpg_core:intellect=1
 action rpg_core:compound_remedy rpg_core:herbalism=10 rpg_core:intellect=1
+
+# Phase 2.14 alchemy; retain marker to intentionally disable the track/actions.
+track skill rpg_core:alchemy 100 4000 600 28
+action rpg_core:brew_potion rpg_core:alchemy=10 rpg_core:intellect=2
+action rpg_core:infuse_elixir rpg_core:alchemy=16 rpg_core:intellect=2 rpg_core:willpower=1
+action rpg_core:make_splash_potion rpg_core:alchemy=6 rpg_core:dexterity=1

@@ -7,6 +7,11 @@ import io.github.meepwned4.rpgcore.core.FarmCatalog;
 import io.github.meepwned4.rpgcore.item.FarmItems;
 import io.github.meepwned4.rpgcore.item.CookingItems;
 import io.github.meepwned4.rpgcore.item.HerbalItems;
+import io.github.meepwned4.rpgcore.item.AlchemyItems;
+import io.github.meepwned4.rpgcore.core.AlchemyCatalog;
+import io.github.meepwned4.rpgcore.item.CuisineEffects;
+import io.github.meepwned4.rpgcore.core.EnchantedCuisine;
+import net.minecraft.core.component.DataComponents;
 import io.github.meepwned4.rpgcore.core.HerbalCatalog;
 import io.github.meepwned4.rpgcore.core.Herbalism;
 import io.github.meepwned4.rpgcore.item.CombatEquipment;
@@ -121,6 +126,18 @@ public final class ClientSkills {
         HerbalCatalog.raw(itemId).filter(r->FarmCatalog.ingredient(itemId).isEmpty()).ifPresent(r->event.getToolTip().add(Component.literal("Herbal reagent: "+r.affinity()).withStyle(ChatFormatting.LIGHT_PURPLE)));
         if(itemId.equals("rpg_core:herbal_field_guide"))event.getToolTip().add(Component.literal("Use on a wild herb to identify its affinity and harvest quality").withStyle(ChatFormatting.GRAY));
         if(itemId.equals("rpg_core:herbalist_table"))event.getToolTip().add(Component.literal("Prepare powders, extracts and field remedies").withStyle(ChatFormatting.GRAY));
+        AlchemyCatalog.product(itemId).ifPresent(r->{
+            var batch=AlchemyItems.read(event.getItemStack());
+            if(batch.isPresent())event.getToolTip().add(Component.literal("Alchemy quality: "+batch.get().grade().label()+" ("+MiningProficiency.speedLabel(batch.get().quality())+")").withStyle(ChatFormatting.GOLD));
+            else event.getToolTip().add(Component.literal("Ungraded alchemical potion").withStyle(ChatFormatting.GRAY));
+            if(r.splash())event.getToolTip().add(Component.literal("Impact strength falls with distance").withStyle(ChatFormatting.GRAY));
+            var contents=event.getItemStack().get(DataComponents.POTION_CONTENTS);
+            if(contents!=null)for(var effect:contents.getAllEffects()){
+                boolean frost=effect.getEffect().equals(CuisineEffects.FROST_WARD),ley=effect.getEffect().equals(CuisineEffects.LEY_WARD);
+                if(frost||ley)event.getToolTip().add(Component.literal((frost?"Frost Ward: ":"Ley Ward: ")+EnchantedCuisine.wardReduction(effect.getAmplifier())/100+"% less "+(frost?"fire":"arcane")+" damage").withStyle(ChatFormatting.LIGHT_PURPLE));
+            }
+        });
+        if(itemId.equals("rpg_core:alchemy_table"))event.getToolTip().add(Component.literal("Brew potions, infuse elixirs and convert splash potions").withStyle(ChatFormatting.GRAY));
         var farmingBatch=FarmItems.read(event.getItemStack());
         farmingBatch.ifPresent(batch->{
             event.getToolTip().add(Component.literal("Harvest quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GREEN));

@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. The current standalone engine suite passes 258/258. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. The current standalone engine suite passes 275/275. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -72,8 +72,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes fifteen skills and six attributes; all fifteen skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming uses native ripe harvests, crop selection, quality, soil, and shared NPC actions. Cooking uses validated kitchen operations and quality-aware food. Herbalism uses confirmed wild herb harvests and a dedicated preparation/compound station. The 32-skill list is a design target, not a promise that each
+The current alpha exposes sixteen skills and six attributes; all sixteen skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming uses native ripe harvests, crop selection, quality, soil, and shared NPC actions. Cooking uses validated kitchen operations and quality-aware food. Herbalism uses confirmed wild herb harvests and a dedicated preparation/compound station. Alchemy uses validated brewing, infusion and splash conversion actions. The 32-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -2614,7 +2614,7 @@ progression logic. Actor enrollment is the entity tag
 fuel, blocked output/returns, disabled actions or readiness. Automatic job
 assignment, stock transport and NPC meal consumption AI remain separate;
 vanilla villagers are not given a new autonomous kitchen routine by this
-milestone. Phase 2.13 Herbalism reuses the same crop quality/role metadata; potion crafting remains future work. The original ordinary recipes do not accept arcane
+milestone. Phase 2.13 Herbalism reuses the same crop quality/role metadata; Phase 2.14 adds potion crafting atop these herbal preparations. The original ordinary recipes do not accept arcane
 crops; Phase 2.12a uses them in distinct enchanted meals, not ordinary food.
 
 ### Art and validation
@@ -2668,7 +2668,7 @@ Teas consume an empty bottle and water bucket during cooking, return the
 bucket immediately and the bottle when drunk. Bowl meals return the bowl
 when eaten. Ordinary meals do not inherit magical effects from spare crops in
 the kitchen. Native hunger requirements and effect refresh rules remain in
-place. NPC autonomous eating/job assignment and potion crafting remain future work. Phase 2.13 adds herbalism and magical resin preparation.
+place. NPC autonomous eating/job assignment remains future work. Phase 2.13 adds herbalism and magical resin preparation; Phase 2.14 adds potion crafting.
 
 Frost Ward reduces tagged fire damage by 20%; unlike the shorter Fire
 Resistance effect, it does not provide immunity. Ley Ward reduces tagged
@@ -2758,7 +2758,7 @@ one raw reagent; an extract consumes two matching powders, a real water
 bucket and a glass bottle, returning the empty bucket. Mixed-quality powder
 stacks are supported in the four input slots. Extracts remain filled reagent
 bottles, not drinkable potions. They carry their source-specific affinity and
-stored grade for the next Alchemy milestone. The tags
+stored grade for the Alchemy operations introduced in Phase 2.14. The tags
 `rpg_core:herbal_raw`, `herbal_powders`, `herbal_extracts`,
 `herbal_remedies`, and `alchemy_reagents` are available to future integrations.
 Existing farm/cooking ingredients and previous meal recipes stay unchanged.
@@ -2824,6 +2824,135 @@ distribution in this environment. In-game acceptance should check guide
 inspection/gather XP, cultivated Farming separation, all three station
 methods, actual remedy effects and returned bottles, saved grades, and shared
 NPC calls.
+
+## Phase 2.14 — Alchemy
+
+Alchemy takes the 23 existing Herbalism reagent identities, including six
+magical crop species and six magical tree resins, and turns their preparations
+into usable potions. Players and eligible NPCs use the same station, exact
+ingredients, quality calculation and practice rewards. No skill-level locks,
+fuel, random failure, separate water-base step or brewing timer.
+
+| Operation | Alchemy XP | Linked XP | Inputs |
+| --- | ---: | --- | --- |
+| Brew potion | 10 | Intellect 2 | One filled herb extract, one specific powder; selected recipes require an extra catalyst |
+| Infuse elixir | 16 | Intellect 2, Willpower 1 | Two distinct filled extracts and one particular mined crystal |
+| Make splash potion | 6 | Dexterity 1 | One supported finished potion/elixir and gunpowder |
+
+### Alchemy Table
+
+Craft the table in the ordinary crafting grid:
+
+```text
+  G
+I C I
+S S S
+G = glass bottle, I = copper ingot, C = cauldron, S = stone
+```
+
+Place it and interact. Four input slots accept ingredients in any order.
+Filter all recipes, loaded ingredients, Brew, Infuse or Splash. Select a
+recipe to see exact costs, readiness, grade, and resulting effect ranks
+and durations. Each work action makes one bottle; actual occupied product
+or return slots can block work. Work inventory returns when the menu closes.
+A brew uses the existing filled extract bottle. An infusion retains one
+bottle and returns the other empty. No extra empty bottle is consumed.
+Splash conversion preserves the original effect durations, ranks, color
+and grade; it does not produce a new quality roll or return the source bottle.
+
+### Complete initial catalog
+
+| Preparation | Actual gameplay effects |
+| --- | --- |
+| Restorative Draught | Instant Health |
+| Vigor Tonic | Strength |
+| Quickstep Tonic | Speed |
+| Delver’s Tonic, Deepwork Potion | Haste |
+| Guardian Draught | Resistance |
+| Featherfall Draught | Slow Falling |
+| Vitality Tonic | Absorption |
+| Rejuvenation Draught, Sunblood Potion | Regeneration |
+| Lantern Draught, Moonsight Potion | Night Vision |
+| Gills Draught | Water Breathing |
+| Flameguard Potion | Fire Resistance |
+| Frostguard Potion | Frost Ward |
+| Veil Potion | Invisibility |
+| Ley Ward Potion | Ley Ward |
+| Cloudstep Potion | Jump Boost |
+| Venom Potion | Poison |
+| Frailty Potion | Weakness |
+| Rime Potion | Slowness |
+| Ruin Potion | Instant Damage |
+| Leyfarer Elixir | Ley Ward + Night Vision |
+| Aetherheart Elixir | Health Boost + Regeneration |
+| Nullguard Elixir | Resistance + Ley Ward |
+| Emberheart Elixir | Fire Resistance + Strength |
+| Moonflight Elixir | Jump Boost + Slow Falling |
+| Blight Elixir | Poison + Weakness |
+
+The eleven splash conversions cover restoration, vigor, quickstep,
+flameguard, ley ward, sunblood, venom, frailty, rime, ruin and blight.
+Aquamarine, ley crystal, null crystal, ruby, moonstone, corrupted
+crystal and redstone have practical alchemical uses. For example,
+Restorative Draught uses Basil Extract and Sweet Berry Powder, and
+Leyfarer combines Leywood Resin Extract, Moonleaf Extract and Ley Crystal.
+All six elixirs require distinct source extracts. The exact complete
+ingredient/effect manifest is [alchemy_catalog.json](scripts/alchemy_catalog.json).
+
+Drink a potion by using it normally; the empty bottle is returned. Splash
+potions are actual thrown projectiles that break on impact and use native
+radius/falloff behavior, including native instant-effect and undead
+interactions. They can affect allies as well as enemies. Native effect
+application, durations and saves are retained via the potion-contents
+component, including Frost Ward and Ley Ward (20% at I, 30% at II against
+their respective damage types, using the existing protections).
+Potion items are unstackable. Vanilla brewing remains unchanged and does
+not train Alchemy. Recipe discovery, arbitrary experimentation and lingering
+potions are not part of this milestone.
+
+### Grade and progression
+
+The default mixture grade is base 10% + average consumed graded ingredient
+quality 55% + normalized Alchemy mastery 35%, rounded to 5% bins.
+Ungraded ingredients use a 50% baseline; mundane splash gunpowder is not
+graded. Crop and resin quality survive Herbalism into Alchemy; identity-checked
+mineral grades contribute when used. Duration uses each recipe's configured
+range; selected effects achieve rank II at 75% or 80% quality, while
+rank-independent effects retain rank I. Instant effects use native potency,
+not extended duration. Alchemy mastery never locks a recipe.
+
+World-local `alchemy.rules` configures grade weights and enabled state.
+The shared character sheet and XP feed display Alchemy. Opted-in Herbalism
+worlds migrate once to the Alchemy track/actions while preserving existing
+curves, action rates and intentional configuration choices; the prior
+progression file is backed up as `progression.rules.pre-alchemy.bak`.
+No separate character save format is introduced.
+
+### Player/NPC access and verification
+
+`AlchemyStationActions.advise`, `execute` and `brewNpc` use the loaded
+nearby table, real work inventory and shared server-authoritative transaction.
+`drinkNpc` starts native item use in the actual hand;
+`throwNpc` launches the held potion along the NPC's current aim.
+Actors must be eligible living entities (villagers in the
+`rpg_core:alchemy_actors` tag by default, or the
+`rpg_core_alchemy_actor` entity marker). NPC job selection, route planning,
+stock transport, effect selection and projectile aiming remain future AI
+work.
+
+[View the original Alchemy artwork atlas](docs/alchemy-artwork-atlas.png):
+42 original textures, including all 39 potion/elixir/splash icons and three
+table faces. `python scripts/generate-alchemy-content.py --check` verifies
+96 generated files plus the station's pickaxe tag. The standalone core
+suite passes 275/275, including 17 new Alchemy regressions for exact costs,
+all reagent/effect coverage, grade propagation, bounded potency, bottle
+conservation, preserved splash grade, player/NPC rules, migration, rejects
+and resource graph. Material and prior profession resource validators pass.
+Full NeoForge compilation and in-game verification are pending because
+Gradle cannot download its distribution in this environment. In-game
+acceptance should cover table placement and each operation, actual timed
+and instant effects, splash targets, container returns, saved potion
+contents, grade preview and NPC item use.
 
 ## Build and test
 
@@ -2940,6 +3069,7 @@ worlds or ledgers.
 | Phase 2.12 Cooking | 232/232 cumulative standalone tests; 60 recipes, five genuine kitchen operations, 51 custom products, quality-aware nourishment, shared NPC kitchen transaction, 54 original textures and 118 generated files checked; Minecraft runtime pending. |
 | Phase 2.12a Enchanted Cuisine | 243/243 cumulative standalone tests; 72 total recipes, twelve magical dishes, six arcane crops, quality-scaled effects, two registered wards and 14 new textures; Minecraft runtime pending. |
 | Phase 2.13 Herbalism | 258/258 cumulative standalone tests; 13 wild herbs, 23 reagent identities, 49 preparations, three functional field remedies, one shared table, field guide and 53 original textures; Minecraft runtime pending. |
+| Phase 2.14 Alchemy | 275/275 cumulative standalone tests; 28 drinkable preparations, 11 splash conversions, grade-scaled native effects, shared table and NPC use adapters, 42 original textures; Minecraft runtime pending. |
 | Phase 2.11 Farming | 216/216 cumulative standalone tests; 40 recognized crop types, 26 new crops, native cultivation, persistent soil/seed quality, shared NPC actions, 210 original textures and 622 generated resources checked; Minecraft runtime pending. |
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
@@ -2959,7 +3089,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming, Phase 2.12 Cooking, Phase 2.12a Enchanted Cuisine and Phase 2.13 Herbalism are implemented (258/258 cumulative standalone tests); Alchemy and potion making remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming, Phase 2.12 Cooking, Phase 2.12a Enchanted Cuisine and Phase 2.13 Herbalism and Phase 2.14 Alchemy are implemented (275/275 cumulative standalone tests); full Minecraft runtime acceptance remains pending. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

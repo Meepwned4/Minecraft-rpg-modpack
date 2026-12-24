@@ -1,0 +1,7 @@
+# Basis points. Alchemical grade combines actual reagent quality and practice.
+version 1
+enabled true
+ungraded_quality 5000
+base_quality 1000
+ingredient_weight 5500
+skill_weight 3500
