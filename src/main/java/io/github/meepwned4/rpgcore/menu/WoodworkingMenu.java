@@ -73,15 +73,7 @@ public final class WoodworkingMenu extends AbstractContainerMenu {
                 && player.getServer()!=null&&RpgCoreApi.isReady(player.getServer());
     }
     private Optional<Woodworking.Result> plan(ServerPlayer player,Woodworking.Operation operation){
-        ItemStack stock=work.getItem(STOCK), kit=work.getItem(KIT), binder=work.getItem(STRING);
-        if(stock.isEmpty()||stock.getCount()>99||kit.isEmpty()||kit.getCount()!=1||!kit.isDamageableItem())return Optional.empty();
-        int prior = Woodworking.stock(id(stock)).filter(s -> Woodworking.PRODUCTS.contains(s.form()))
-                .map(s -> WoodworkingItems.workmanship(stock)).orElse(-1);
-        var input=new Woodworking.Input(id(stock),stock.getCount(),MaterialQualityItems.read(stock).orElse(null),
-                MaterialQualityItems.readTraits(stock).orElse(null),prior);
-        var server=player.serverLevel().getServer();
-        return Woodworking.plan(RpgCoreApi.woodworking(server),RpgCoreApi.woodworkingProgress(server,player.getUUID()),
-                input,id(kit),kit.getMaxDamage()-kit.getDamageValue(),binder.is(Items.STRING)?binder.getCount():0,operation);
+        return io.github.meepwned4.rpgcore.server.WoodworkingStationActions.plan(player,player.serverLevel(),work,operation);
     }
     private boolean fits(ItemStack result){
         ItemStack old=work.getItem(OUTPUT);
@@ -116,24 +108,10 @@ public final class WoodworkingMenu extends AbstractContainerMenu {
         if(!(player instanceof ServerPlayer sp)||!permitted(sp)) return false;
         var operation=Woodworking.Operation.button(button);
         if(operation.isEmpty())return false;
-        var maybe=plan(sp,operation.get());
-        if(maybe.isEmpty())return false;
-        var result=maybe.get();
-        // Prepare output and validate exact stack capacity before ANY input, durability or XP changes.
-        ItemStack produced=WoodworkingItems.output(result);
-        if(!fits(produced))return false;
-        ItemStack tool=work.getItem(KIT), old=work.getItem(OUTPUT);
-        work.removeItem(STOCK,1);
-        if(result.operation().string()>0)work.removeItem(STRING,result.operation().string());
-        tool.hurtAndBreak(result.wear(),sp.serverLevel(),sp,ignored->{});
-        if(tool.isEmpty())work.setItem(KIT,ItemStack.EMPTY);
-        if(old.isEmpty())work.setItem(OUTPUT,produced);else old.grow(produced.getCount());
-        work.setChanged();
-        var server=sp.serverLevel().getServer();
-        if(RpgCoreApi.woodworkingAwardEnabled(server,result.operation().action()))
-            RpgCoreApi.awardCompletedAction(server,sp.getUUID(),result.operation().action());
-        broadcastChanges();
-        return true;
+        boolean success=access.evaluate((world,pos)->io.github.meepwned4.rpgcore.server.WoodworkingStationActions.execute(
+                sp,sp.serverLevel(),pos,work,operation.get()),false);
+        if(success)broadcastChanges();
+        return success;
     }
     @Override public ItemStack quickMoveStack(Player player,int index){
         if(index<0||index>=slots.size()||returned||player!=owner)return ItemStack.EMPTY;

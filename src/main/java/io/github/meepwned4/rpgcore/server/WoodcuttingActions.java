@@ -116,14 +116,16 @@ final class WoodcuttingActions {
     }
 
     private void onDrops(BlockDropsEvent event) {
-        if (event.isCanceled() || !(event.getBreaker() instanceof ServerPlayer player) || !actor(player)) return;
+        if(event.isCanceled()||!(event.getBreaker() instanceof net.minecraft.world.entity.LivingEntity player))return;
+        if(player instanceof ServerPlayer p){if(!actor(p))return;}
+        else if(!NpcHarvest.accepts(event))return;
         ServerLevel level = event.getLevel();
         if (!RpgCoreApi.isReady(level.getServer())) return;
         var species = RpgCoreApi.forestry(level.getServer()).timber(blockId(event.getState()));
         if (species == null) return;
         BlockPos pos = event.getPos();
         boolean removed = level.hasChunkAt(pos) && !timber(level.getBlockState(pos));
-        wear(event, player, removed);
+        if(player instanceof ServerPlayer p)wear(event, p, removed);
         if (!RpgCoreApi.woodcuttingEnabled(level.getServer(), player.getUUID())) return;
         var log = event.getState().getBlock().asItem();
         boolean matches = event.getDrops().stream().anyMatch(d -> !d.getItem().isEmpty() && d.getItem().is(log));

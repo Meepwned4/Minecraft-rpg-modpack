@@ -346,7 +346,21 @@ public final class CoreTests {
         test("alchemy disabled or removed actions fail closed", ()->alchemyDisabled(alchemy));
         test("alchemy migration preserves custom XP, curves, opt-in and deliberate disabled actions", CoreTests::alchemyMigration);
         test("alchemy original asset graph, source catalyst tags, station and all potion variants", ()->alchemyAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/275 RPG Core tests");
+        test("NPC job specs validate all shipped recipe and woodworking identities", CoreTests::npcJobCatalog);
+        test("NPC job specs fail closed for invalid or unsupported requests", CoreTests::npcInvalidJob);
+        test("NPC task priorities enforce pause, defense, recovery and actual cargo", CoreTests::npcPriorities);
+        test("NPC standing orders rotate deterministically on quota or stalled work", CoreTests::npcRotation);
+        test("NPC target selection excludes unready, unloaded, reserved and out-of-area candidates", CoreTests::npcTargets);
+        test("NPC target ranking is stable and bounded", CoreTests::npcTargetOrder);
+        test("NPC work allocator conserves split actual inventory stacks", CoreTests::npcSplit);
+        test("NPC work allocator resolves overlapping alternative ingredients", CoreTests::npcAlternatives);
+        test("NPC work allocator rejects missing, duplicate and over-capacity sources", CoreTests::npcReject);
+        test("NPC work allocator favors whole large stacks without erasing their source", CoreTests::npcLargeStack);
+        test("NPC exact work inventory can be prepared for all cooking, herbal and alchemy operations", CoreTests::npcRecipes);
+        test("NPC harvesting work scales with actual tool speed, hardness and shared skill", CoreTests::npcHarvest);
+        test("NPC work area and scheduler bounds remain small for large populations", CoreTests::npcBounds);
+        test("NPC smithing commissions use actual existing metal and form planner", CoreTests::npcSmith);
+        System.out.println("PASS: " + passed + "/289 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -4829,6 +4843,107 @@ public final class CoreTests {
         for(String face:List.of("top","side","front"))equal(true,Files.size(a.resolve("textures/block/alchemy_table_"+face+".png"))>80);
         equal(true,Files.readString(d.resolve("tags/entity_type/alchemy_actors.json")).contains("minecraft:villager"));
         equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/pickaxe.json")).contains("rpg_core:alchemy_table"));
+    }
+
+    private static void npcJobCatalog(){
+        for(var r:CookingCatalog.RECIPES)equal(true,NpcWork.validJob(NpcWork.Job.COOKING,r.id()));
+        for(var r:HerbalCatalog.RECIPES)equal(true,NpcWork.validJob(NpcWork.Job.HERBAL_PREP,r.id()));
+        for(var r:AlchemyCatalog.RECIPES)equal(true,NpcWork.validJob(NpcWork.Job.ALCHEMY,r.id()));
+        for(var op:Woodworking.Operation.values())equal(true,NpcWork.validJob(NpcWork.Job.WOODWORKING,op.name()));
+        equal(true,NpcWork.validJob(NpcWork.Job.FARMING,"minecraft:wheat_seeds"));
+        equal(true,NpcWork.validJob(NpcWork.Job.MINING,"minecraft:stone"));
+        equal(true,NpcWork.validJob(NpcWork.Job.GUARD,"-"));
+    }
+    private static void npcInvalidJob(){
+        equal(false,NpcWork.validJob(NpcWork.Job.ALCHEMY,"rpg_core:not_real"));
+        equal(false,NpcWork.validJob(NpcWork.Job.MINING,"*"));
+        equal(false,NpcWork.validJob(NpcWork.Job.FARMING,"minecraft:stone"));
+        equal(false,NpcWork.validJob(NpcWork.Job.SMITHING,"iron:INVALID"));
+        equal(false,NpcWork.validJob(NpcWork.Job.GUARD,"minecraft:player"));
+        equal(false,NpcWork.validJob(null,"-"));
+    }
+    private static void npcPriorities(){
+        var t=NpcWork.Task.class;
+        equal(NpcWork.Task.PAUSED,NpcWork.next(true,true,true,true,true,true,true,true,true));
+        equal(NpcWork.Task.DEFEND,NpcWork.next(false,true,true,true,true,true,true,true,true));
+        equal(NpcWork.Task.RECOVER,NpcWork.next(false,false,true,true,true,true,true,true,true));
+        equal(NpcWork.Task.DELIVER,NpcWork.next(false,false,false,false,true,true,true,true,false));
+        equal(NpcWork.Task.COLLECT,NpcWork.next(false,false,false,false,true,false,true,true,true));
+        equal(NpcWork.Task.WORK,NpcWork.next(false,false,false,false,false,false,false,true,true));
+        equal(NpcWork.Task.REST,NpcWork.next(false,false,false,false,false,false,false,true,false));
+    }
+    private static void npcRotation()throws Exception{
+        equal(0,NpcWork.nextOrder(0,1,10,1000,false));
+        equal(0,NpcWork.nextOrder(0,3,3,199,false));
+        equal(1,NpcWork.nextOrder(0,3,4,0,false));
+        equal(0,NpcWork.nextOrder(2,3,0,200,false));
+        equal(2,NpcWork.nextOrder(1,3,1,0,true));
+        expect(IllegalArgumentException.class,()->NpcWork.nextOrder(2,2,0,0,false));
+    }
+    private static void npcTargets(){
+        var p=new NpcWork.Point(0,0,0);var good=new NpcWork.Point(1,0,0);
+        var candidates=List.of(new NpcWork.Candidate(good,true,true,false),new NpcWork.Candidate(p,true,false,false),
+                new NpcWork.Candidate(new NpcWork.Point(0,1,0),true,true,true),new NpcWork.Candidate(new NpcWork.Point(0,0,1),false,true,false),
+                new NpcWork.Candidate(new NpcWork.Point(7,0,0),true,true,false));
+        equal(List.of(good),NpcWork.rank(p,p,candidates));
+    }
+    private static void npcTargetOrder(){
+        var p=new NpcWork.Point(0,0,0);var candidates=new ArrayList<NpcWork.Candidate>();
+        for(int x=-3;x<=3;x++)candidates.add(new NpcWork.Candidate(new NpcWork.Point(x,0,0),true,true,false));
+        var expected=List.of(p,new NpcWork.Point(-1,0,0),new NpcWork.Point(1,0,0),new NpcWork.Point(-2,0,0));
+        equal(expected,NpcWork.rank(p,p,candidates));Collections.reverse(candidates);equal(expected,NpcWork.rank(p,p,candidates));
+    }
+    private static NpcWork.Need npcNeed(String id,int n){return new NpcWork.Need(Set.of(id),n);}
+    private static void npcSplit(){
+        var source=List.of(new NpcWork.Stack(0,"minecraft:wheat",1),new NpcWork.Stack(3,"minecraft:wheat",2),new NpcWork.Stack(4,"minecraft:egg",1));
+        var moves=NpcWork.allocate(source,List.of(npcNeed("minecraft:wheat",3)),4).orElseThrow();
+        equal(3,moves.stream().mapToInt(NpcWork.Move::count).sum());equal(Set.of(0,3),moves.stream().map(NpcWork.Move::from).collect(java.util.stream.Collectors.toSet()));
+        equal(2,moves.size());equal(1,source.get(0).count());
+    }
+    private static void npcAlternatives(){
+        var src=List.of(new NpcWork.Stack(0,"minecraft:wheat",1),new NpcWork.Stack(1,"minecraft:egg",1));
+        var need=List.of(new NpcWork.Need(Set.of("minecraft:wheat","minecraft:egg"),1),npcNeed("minecraft:wheat",1));
+        var moves=NpcWork.allocate(src,need,2).orElseThrow();
+        equal(2,moves.stream().mapToInt(NpcWork.Move::count).sum());
+    }
+    private static void npcReject(){
+        var src=List.of(new NpcWork.Stack(0,"minecraft:wheat",1),new NpcWork.Stack(1,"minecraft:wheat",1));
+        equal(true,NpcWork.allocate(src,List.of(npcNeed("minecraft:wheat",3)),4).isEmpty());
+        equal(true,NpcWork.allocate(src,List.of(npcNeed("minecraft:wheat",2)),1).isEmpty());
+        equal(true,NpcWork.allocate(List.of(src.get(0),src.get(0)),List.of(npcNeed("minecraft:wheat",2)),2).isEmpty());
+        equal(true,NpcWork.allocate(src,List.of(npcNeed("minecraft:egg",1)),4).isEmpty());
+    }
+    private static void npcLargeStack(){
+        var src=List.of(new NpcWork.Stack(0,"minecraft:wheat",1),new NpcWork.Stack(5,"minecraft:wheat",10));
+        equal(List.of(new NpcWork.Move(5,0,2)),NpcWork.allocate(src,List.of(npcNeed("minecraft:wheat",2)),1).orElseThrow());
+    }
+    private static void npcRecipes(){
+        for(var r:CookingCatalog.RECIPES){
+            var needs=r.ingredients().stream().map(i->new NpcWork.Need(Set.copyOf(i.ids()),i.count())).toList();npcExact(needs,Cooking.INPUTS);
+        }
+        for(var r:HerbalCatalog.RECIPES)npcExact(r.ingredients().stream().map(i->npcNeed(i.item(),i.count())).toList(),Herbalism.INPUTS);
+        for(var r:AlchemyCatalog.RECIPES)npcExact(r.ingredients().stream().map(i->npcNeed(i.item(),i.count())).toList(),Alchemy.INPUTS);
+    }
+    private static void npcExact(List<NpcWork.Need> needs,int slots){
+        var source=new ArrayList<NpcWork.Stack>();for(var n:needs)source.add(new NpcWork.Stack(source.size(),n.ids().stream().sorted().findFirst().orElseThrow(),n.count()));
+        var moves=NpcWork.allocate(source,needs,slots).orElseThrow();
+        equal(needs.stream().mapToInt(NpcWork.Need::count).sum(),moves.stream().mapToInt(NpcWork.Move::count).sum());
+        for(var m:moves)if(m.count()>source.get(m.from()).count())throw new AssertionError("NPC input duplication");
+    }
+    private static void npcHarvest(){
+        double slow=NpcWork.miningProgress(3,4,5000),fast=NpcWork.miningProgress(3,4,10000);
+        if(!(slow>0&&fast>slow&&fast<1))throw new AssertionError("Skill should change completed mining rate");
+        equal(0.0,NpcWork.miningProgress(-1,4,10000));equal(0.0,NpcWork.miningProgress(1,0,10000));
+        equal(1.0,NpcWork.miningProgress(0,1,10000));
+    }
+    private static void npcBounds(){
+        equal(845,NpcWork.MAX_CANDIDATES);equal(27,NpcWork.PACK);equal(18,NpcWork.SUPPLIES);equal(8,NpcWork.MAX_ORDERS);
+        var p=new NpcWork.Point(0,0,0);equal(true,new NpcWork.Point(6,2,-6).inArea(p));equal(false,new NpcWork.Point(6,3,-6).inArea(p));
+    }
+    private static void npcSmith(){
+        equal(true,NpcWork.validJob(NpcWork.Job.SMITHING,"iron:PICKAXE"));
+        for(var op:Smithing.Operation.values())equal(true,NpcWork.validJob(NpcWork.Job.SMITHING,"op:"+op.name()));
+        equal(false,NpcWork.validJob(NpcWork.Job.SMITHING,"notreal:PICKAXE"));
     }
 
     private static void test(String name, Checked action) throws Exception {

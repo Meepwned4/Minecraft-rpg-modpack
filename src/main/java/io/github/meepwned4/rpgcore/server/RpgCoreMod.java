@@ -19,6 +19,7 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 public final class RpgCoreMod {
     public RpgCoreMod(IEventBus modBus) {
         FieldItems.register(modBus);
+        io.github.meepwned4.rpgcore.entity.WorkerContent.register(modBus);
         ForestryItems.register(modBus);
         MagicTreeContent.register(modBus);
         WoodworkingContent.register(modBus);
@@ -36,6 +37,7 @@ public final class RpgCoreMod {
         new CuisineWardActions().register();
         new FarmingActions().register();
         new HerbalismActions().register();
+        WorkerBrain.register();
         NeoForge.EVENT_BUS.addListener(this::onStart);
         NeoForge.EVENT_BUS.addListener(this::onLevelSave);
         NeoForge.EVENT_BUS.addListener(this::onStopping);

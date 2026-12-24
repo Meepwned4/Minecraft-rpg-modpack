@@ -180,14 +180,16 @@ final class MiningActions {
     }
 
     private void onDrops(BlockDropsEvent event) {
-        if (event.isCanceled() || !(event.getBreaker() instanceof ServerPlayer actor)
-                || actor instanceof FakePlayer || actor.isCreative() || actor.isSpectator()) return;
+        if (event.isCanceled() || !(event.getBreaker() instanceof net.minecraft.world.entity.LivingEntity actor)) return;
+        if (actor instanceof ServerPlayer p) { if(p instanceof FakePlayer || p.isCreative() || p.isSpectator()) return; }
+        else if(!NpcHarvest.accepts(event)) return;
         ServerLevel level = event.getLevel();
+        if(!RpgCoreApi.isReady(level.getServer()))return;
         var category = categoryOf(event.getState());
         if (category == null) return;
         // Wear applies even to placed natural material, independently of XP
         // provenance. The validated drop receipt below retains the old rules.
-        applyCompletedWear(event, actor, category);
+        if(actor instanceof ServerPlayer p)applyCompletedWear(event, p, category);
         String action = category.action();
         if (!RpgCoreApi.hasAction(level.getServer(), action)) return;
 
@@ -251,7 +253,7 @@ final class MiningActions {
                     case CORRUPTION -> MobEffects.WEAKNESS;
                 };
                 actor.addEffect(new MobEffectInstance(effect, exposure.ticks(), 0));
-                actor.displayClientMessage(Component.literal(switch (exposure.type()) {
+                if(actor instanceof ServerPlayer player)player.displayClientMessage(Component.literal(switch (exposure.type()) {
                     case DUST -> "Unstable ore: mineral dust";
                     case HEAT -> "Geothermal exposure";
                     case CORRUPTION -> "Corrupted mineral exposure";

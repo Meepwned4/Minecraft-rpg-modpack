@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. The current standalone engine suite passes 275/275. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -2954,6 +2954,152 @@ acceptance should cover table placement and each operation, actual timed
 and instant effects, splash targets, container returns, saved potion
 contents, grade preview and NPC item use.
 
+## Phase 3.1 — Autonomous NPC workers
+
+First playable NPC AI milestone, on top of the existing skill engine. Workers are
+real dedicated Minecraft living entities (`rpg_core:worker`) with normal health,
+equipment, movement, combat and UUID progression. They are opt-in: existing
+villagers and monsters do not acquire destructive jobs. No fake players, no LLM,
+no simulated stock or XP, and no work in unloaded chunks. The initial appearance
+uses a native humanoid model and Minecraft's installed default skin; custom NPC
+appearance and a settlement management screen are later work.
+
+### Set up a workshop or field camp
+
+Use operator commands in a loaded world. Spawn a worker and right-click it to
+open its vanilla 27-slot inventory. Top two rows are supplies (18 slots), bottom
+row is cargo (9 slots). Workers may hold actual equipment outside that inventory;
+put spare weapons, shield, arrows and armor in supply slots 6–18. The pack is
+editable by operators only during this development milestone. Opening the pack
+pauses the worker; closing it resumes the standing order. The entity saves its
+pack with full item components, equipped items, assigned orders, active order,
+dimension, depot and most recent survey. Death uses native equipment drops and
+drops the actual pack contents under the normal loot rules; no resurrection or
+offscreen production occurs. Skill progress uses the same world-scoped UUID ledger.
+
+Example (replace coordinates with the actual loaded work positions):
+
+```text
+/summon rpg_core:worker ~ ~ ~
+/rpgworker job @e[type=rpg_core:worker,sort=nearest,limit=1] mining 100 64 100 minecraft:stone
+/rpgworker depot @e[type=rpg_core:worker,sort=nearest,limit=1] 104 64 100
+/rpgworker status @e[type=rpg_core:worker,sort=nearest,limit=1]
+```
+
+Give the miner a real suitable pickaxe. Designate an actual chest or barrel as
+depot; it must be loaded and within 24 blocks when assigned. Delivery is physical
+and uses only this container, not other nearby player chests. The worker chooses
+exposed eligible blocks in the assigned 13×5×13 search area (six horizontally and
+two vertically from the anchor), approaches on native navigation, applies work
+progress based on hardness, tool mining speed and shared proficiency, and
+revalidates the target before actual removal. Only its own generated drops are
+collected if reachable; unavailable loot remains in the world. Cargo is
+transported to the depot, or retained in the pack if storage is blocked.
+
+### Standing orders and actual skills
+
+`/rpgworker job <worker> <kind> <site x y z> <spec>` replaces the work order.
+`/rpgworker addjob <worker> <kind> <site x y z> <spec>` appends one (up to eight,
+within a nearby camp). The initial scheduler rotates deterministically after four
+completed operations or when an order stalls for roughly 200 ticks; commissions
+keep working their current portable billet until completion or a stall. This
+is a real goal list, not a scripted succession of individual click actions.
+Workers defend themselves against hostile attackers, recover using compatible
+carried remedies/potions/enchanted regeneration meals, deliver cargo/collect
+their own loot, then resume assigned work. Guard orders actively engage hostile
+mobs within the camp. An order is chosen without generating new resources or
+awarding XP for a failed task.
+
+| Kind | Site | Spec and supplies |
+| --- | --- | --- |
+| mining | Center of an explicitly designated excavation | Exact block ID; correct pickaxe |
+| salvaging | Center of an explicitly designated dismantling area | Exact manufactured block ID; correct pickaxe |
+| prospecting | Natural rock sample area | `-`; actual Survey Lens |
+| woodcutting | Designated timber area | Exact log or stem block ID; correct axe |
+| farming | Plot root or field center | Exact seed item ID; real seed stock; hoe for designated initial tilling |
+| herbal_gather | Wild herb area | `-`; actual wild herbs |
+| woodworking | Woodworking Bench | Operation enum: `SAW`, `SQUARE`, `HAFT`, `SHAFT`, `STAVE`, `STAFF`, `FITTINGS`, `BOW`; stock, kit and string as required |
+| smithing | Forge/anvil camp or advanced smithing station | Commission e.g. `iron:PICKAXE`, or explicit `op:REFINE`, `op:POUR`, `op:QUENCH_WATER`, etc.; actual metallurgy inputs |
+| cooking | Cooking Station | Exact recipe ID, e.g. `rpg_core:vegetable_mix` |
+| herbal_prep | Herbalist's Table | Exact recipe ID, e.g. `rpg_core:herb_basil_powder` |
+| alchemy | Alchemy Table | Exact recipe ID, e.g. `rpg_core:potion_restoration` |
+| guard | Guard area center | `-`; optional weapon, bow/ammunition, armor and shield |
+
+`/rpgworker stop <worker>` clears the order list and pauses work;
+`/rpgworker nodepot <worker>` clears the depot. The read-only
+`/rpgworker status <worker>` reports current order, failure/status, free cargo
+slots, latest actual field-survey signals, and trained skill/attribute levels and
+XP. It does not supply extra hidden prospecting information.
+
+Crafting workers allocate exact compatible stacks from supplies, including
+different quality stacks and alternatives, load an actual work container, call
+the already-authoritative station transaction, then return unconsumed materials
+and place outputs/empty containers in cargo. With a depot assigned, cooking,
+herbal, alchemy and woodworking jobs fetch missing input supplies. Commission
+smithing uses supply slots 1 (exact billet/portable workpiece), 2 (haft),
+4 (fuel), 5 (hammer); it can collect these from a depot and follows the existing
+SmithingOrder decision through nearby real forge and anvil stations. Advanced
+explicit smithing operations use the existing station's five input slots in the
+first five supply slots; they do not yet automatically plan every multi-stage
+casting, tempering and armor commission. A worker can move materials across
+stations without inventing hot stock, resetting recovery or skipping defects.
+Supply shortages, invalid tool tiers, full output capacity, invalid sites and
+unreachable paths block work rather than create items or practice.
+
+Mining and Woodcutting have been extended from the previous player-only drop
+hook to accept a confirmed removal by this worker's synchronous native loot
+transaction. They still use the same drop receipts, provenance, quality,
+secondary recovery, hazards, skill XP, and extra wear carry. Native tool
+damage-per-block is applied to the real living actor without invoking a
+player-only mining method. Salvaging uses its existing distinct action.
+The worker uses the actual vanilla navigation and block outline reach check;
+unloaded, protected/denied, placed-excluded, wrong-kind or unreachable targets
+are not valid. Destructive tasks respect mobGriefing and the NeoForge living
+block-destruction event; other protection mods may require explicit NPC support
+and should be tested before enabling excavation on a shared server. Crop
+placement still uses the existing placement event. Cultivation is first focused
+on ripe matching plants and already tilled farmland, plus initial tilling at
+the designated anchor. Generalized orchard renewal, automated sapling replanting
+and all non-farmland planting geometries remain later work.
+
+Prospecting uses the held lens and existing rock-sample API; only actual loaded
+host rock and genuine new observation receipts can award practice. It samples
+distinct reachable faces and reports only the normal trace/distance/direction
+fields the actor earned, not coordinates of underground deposits. Autonomous
+triangulation and choosing a mining target from a sequence of samples are not
+yet implemented. Combat uses genuine melee strikes (Blades, Heavy Weapons,
+Polearms and Unarmed), consumed native arrows and bow wear (Archery), real
+equipment and shield use (Defense). NPCs may use their carried healing potion,
+herbal remedy and regenerative enchanted meal; deploying offensive splash
+potions and advanced tactical abilities is not yet automated. NPC shield and
+melee durability operate on the actual held items.
+
+### Verification and scope
+
+289/289 cumulative standalone core tests (14 new NPC planner checks) cover
+order/recipe validation, priority, rotation, loaded-target filtering, bounded
+stable ranking, exact stack accounting and split inputs/alternatives, all
+72 cooking, 49 herbal and 39 Alchemy recipe allocation paths, harvest-progress
+bounds, and commissions. All existing material and profession content
+validators pass. No fake-player or raw-XP endpoint has been introduced.
+The server-side runtime, actual entity renderer, combat, navigation and
+inventory persistence require a real NeoForge run. The wrapper still cannot
+download Gradle in this environment, so the standalone results are not proof
+of Minecraft runtime compatibility.
+
+Recommended first acceptance: spawn and reload a worker; give pickaxe and
+designate isolated stone area/depot; watch it navigate, mine, recover actual
+stone, deliver and train Mining; order wild herbal gathering and crop harvest;
+provide a kitchen or table and real ingredients; verify crafted grade, returned
+bottles, shared chest transfers and actual XP. Add a second order, deny
+mobGriefing, remove a station, fill storage, obstruct paths, attack with monsters
+and unload/reload the area. Check no free resources or XP, preservation of
+inventory components, and job resumption. Multiple workers may compete for
+the same physical target; server revalidation limits successful harvest to the
+actual removal, but settlement-level reservation, logistics prioritization,
+need-driven economy, ownership/party UI, automatic job creation and population
+profiling are later milestones.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -3070,6 +3216,7 @@ worlds or ledgers.
 | Phase 2.12a Enchanted Cuisine | 243/243 cumulative standalone tests; 72 total recipes, twelve magical dishes, six arcane crops, quality-scaled effects, two registered wards and 14 new textures; Minecraft runtime pending. |
 | Phase 2.13 Herbalism | 258/258 cumulative standalone tests; 13 wild herbs, 23 reagent identities, 49 preparations, three functional field remedies, one shared table, field guide and 53 original textures; Minecraft runtime pending. |
 | Phase 2.14 Alchemy | 275/275 cumulative standalone tests; 28 drinkable preparations, 11 splash conversions, grade-scaled native effects, shared table and NPC use adapters, 42 original textures; Minecraft runtime pending. |
+| Phase 3.1 NPC workers | 289/289 cumulative standalone tests; dedicated persistent worker, bounded standing-order scheduler, physical inventory/depot transfer, shared gathering, production, prospecting and combat adapters; Minecraft runtime pending. |
 | Phase 2.11 Farming | 216/216 cumulative standalone tests; 40 recognized crop types, 26 new crops, native cultivation, persistent soil/seed quality, shared NPC actions, 210 original textures and 622 generated resources checked; Minecraft runtime pending. |
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |

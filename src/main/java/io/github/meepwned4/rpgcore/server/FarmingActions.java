@@ -75,7 +75,7 @@ public final class FarmingActions {
     }
     private static int age(BlockState state){var p=ageProperty(state);return p==null?-1:state.getValue(p);}
     private static boolean berries(BlockState state){return state.hasProperty(BlockStateProperties.BERRIES)&&state.getValue(BlockStateProperties.BERRIES);}
-    private static boolean ripe(BlockState state,FarmCatalog.Crop crop){return crop.ripe(age(state),berries(state));}
+    static boolean ripe(BlockState state,FarmCatalog.Crop crop){return crop.ripe(age(state),berries(state));}
     private static boolean farmland(ServerLevel level,BlockPos root){return level.getBlockState(root.below()).is(Blocks.FARMLAND);}
     private static int moisture(ServerLevel level,BlockPos root){
         var soil=level.getBlockState(root.below());
