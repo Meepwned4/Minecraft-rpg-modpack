@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:field_poultice",
+    "rpg_core:herbal_antidote",
+    "rpg_core:cooling_salve"
+  ]
+}

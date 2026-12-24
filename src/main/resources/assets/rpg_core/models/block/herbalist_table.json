@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "down": "rpg_core:block/herbalist_table_side",
+    "up": "rpg_core:block/herbalist_table_top",
+    "north": "rpg_core:block/herbalist_table_front",
+    "south": "rpg_core:block/herbalist_table_side",
+    "east": "rpg_core:block/herbalist_table_side",
+    "west": "rpg_core:block/herbalist_table_side",
+    "particle": "rpg_core:block/herbalist_table_side"
+  }
+}

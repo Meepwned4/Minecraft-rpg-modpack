@@ -135,7 +135,8 @@ final class WoodcuttingActions {
         if (!pending.computeIfAbsent(level, ignored -> new CompletedBlockActions()).offer(receipt, true, true, true, false)) return;
 
         String tool = itemId(event.getTool());
-        RpgCoreApi.timberQuality(level, pos, player.getUUID(), tool, species).ifPresent(quality -> {
+        var recoveredQuality=RpgCoreApi.timberQuality(level, pos, player.getUUID(), tool, species);
+        recoveredQuality.ifPresent(quality -> {
             for (var drop : event.getDrops()) {
                 if (drop.getItem().isEmpty() || !drop.getItem().is(log)) continue;
                 ItemStack copy = drop.getItem().copy();
@@ -145,7 +146,12 @@ final class WoodcuttingActions {
         });
         var yield = RpgCoreApi.timberRecovery(level.getServer(), player.getUUID(), tool, species);
         if (yield.bark() > 0) append(event, new ItemStack(ForestryItems.BARK.get(), yield.bark()));
-        if (yield.resin() > 0) append(event, new ItemStack(MagicTreeContent.resin(species.species().id()), yield.resin()));
+        if (yield.resin() > 0) {
+            var resin=new ItemStack(MagicTreeContent.resin(species.species().id()),yield.resin());
+            MagicTreeCatalog.forTimber(species.species().id()).ifPresent(tree->recoveredQuality.ifPresent(q->
+                    MaterialQualityItems.writeIfAbsent(resin,new MaterialQuality.Value(tree.resin(),q.quality()),tree.traits())));
+            append(event,resin);
+        }
     }
     private static void append(BlockDropsEvent event, ItemStack stack) {
         var pos = event.getPos();

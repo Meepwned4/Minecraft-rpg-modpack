@@ -27,12 +27,14 @@ public final class RpgCoreMod {
         io.github.meepwned4.rpgcore.item.FarmingContent.register(modBus);
         io.github.meepwned4.rpgcore.item.CuisineEffects.register(modBus);
         io.github.meepwned4.rpgcore.item.CookingContent.register(modBus);
+        io.github.meepwned4.rpgcore.item.HerbalContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();
         new WoodcuttingActions().register();
         new CombatActions().register();
         new CuisineWardActions().register();
         new FarmingActions().register();
+        new HerbalismActions().register();
         NeoForge.EVENT_BUS.addListener(this::onStart);
         NeoForge.EVENT_BUS.addListener(this::onLevelSave);
         NeoForge.EVENT_BUS.addListener(this::onStopping);

@@ -82,3 +82,10 @@ action rpg_core:mix_food rpg_core:cooking=5 rpg_core:dexterity=1
 action rpg_core:bake_food rpg_core:cooking=7 rpg_core:intellect=1
 action rpg_core:simmer_food rpg_core:cooking=8 rpg_core:intellect=1
 action rpg_core:roast_food rpg_core:cooking=6 rpg_core:dexterity=1
+
+# Phase 2.13 herbalism; retain marker to intentionally disable the track/actions.
+track skill rpg_core:herbalism 100 4000 600 28
+action rpg_core:gather_herb rpg_core:herbalism=8 rpg_core:perception=2
+action rpg_core:prepare_herb rpg_core:herbalism=5 rpg_core:dexterity=1
+action rpg_core:extract_herb rpg_core:herbalism=9 rpg_core:intellect=1
+action rpg_core:compound_remedy rpg_core:herbalism=10 rpg_core:intellect=1

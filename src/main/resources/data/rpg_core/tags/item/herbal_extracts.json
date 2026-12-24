@@ -1,0 +1,28 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:herb_garlic_extract",
+    "rpg_core:herb_basil_extract",
+    "rpg_core:herb_mint_extract",
+    "rpg_core:herb_thyme_extract",
+    "rpg_core:herb_chamomile_extract",
+    "rpg_core:herb_lavender_extract",
+    "rpg_core:herb_ginger_extract",
+    "rpg_core:herb_moonleaf_extract",
+    "rpg_core:herb_emberroot_extract",
+    "rpg_core:herb_frostpetal_extract",
+    "rpg_core:herb_duskblossom_extract",
+    "rpg_core:herb_leywort_extract",
+    "rpg_core:herb_sunbloom_extract",
+    "rpg_core:herb_nether_wart_extract",
+    "rpg_core:herb_cocoa_beans_extract",
+    "rpg_core:herb_sweet_berries_extract",
+    "rpg_core:herb_glow_berries_extract",
+    "rpg_core:herb_leywood_resin_extract",
+    "rpg_core:herb_aetherbloom_resin_extract",
+    "rpg_core:herb_hushwood_resin_extract",
+    "rpg_core:herb_emberbark_resin_extract",
+    "rpg_core:herb_moonwillow_resin_extract",
+    "rpg_core:herb_blightwood_resin_extract"
+  ]
+}

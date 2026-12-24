@@ -312,7 +312,23 @@ public final class CoreTests {
         test("unchanged recipe identity and saved batch quality reconstruct exactly the same effects", ()->magicSavedBatch(kitchen));
         test("player and NPC enchanted recipe planning and effects are equal at equal practice", ()->magicParity(kitchen));
         test("enchanted tag, translated effects, HUD sprites and arcane damage tag exist", ()->cuisineAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/243 RPG Core tests");
+        var herbal=Herbalism.Settings.parse(Files.newBufferedReader(defaultRules.resolveSibling("rpg_herbalism.rules")));
+        test("herbal catalog includes all 17 herbal crops, 13 wild identities and six magical resins", CoreTests::herbalCatalog);
+        test("every herbal preparation is executable with its exact ingredients", ()->herbalRecipes(herbal));
+        test("herbal preparation accepts split stacks, rejects missing resources and leaves extras", ()->herbalAllocation(herbal));
+        test("herbal extract and remedy container conservation", ()->herbalContainers(herbal));
+        test("herbal quality reflects actual raw harvest grade and equal actor mastery", ()->herbalQuality(herbal));
+        test("herbal powder grade propagates into extracts and field remedies", ()->herbalChain(herbal));
+        test("wild herb quality is stable per position, bounded and improves continuously", ()->herbalWild(herbal));
+        test("wild herbs award only on confirmed producing removal with valid actor", CoreTests::herbalHarvest);
+        test("herbal remedies apply only to their condition, with bounded quality-based healing", CoreTests::herbalRemedies);
+        test("herbal bad definitions, batches and inputs fail closed", CoreTests::herbalInvalid);
+        test("herbalism's world-local rule settings reject malformed data", ()->herbalSettings(herbal,defaultRules));
+        test("herbalism actions use equal player and NPC XP, keep Farming separate and reload correctly", ()->herbalParity(herbal));
+        test("herbalism disabled and missing actions fail closed", ()->herbalDisabled(herbal));
+        test("herbalism migration preserves old progression and intentional removal", CoreTests::herbalMigration);
+        test("herbal asset graph includes all reagent models, table, guide, remedy art and tags", ()->herbalAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/258 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -657,7 +673,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(22, rules.tracks().size());
+        equal(23, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -851,8 +867,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(20, initial.entries().size());
-        equal(14L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(21, initial.entries().size());
+        equal(15L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1935,7 +1951,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(20, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(21, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));
@@ -4390,6 +4406,198 @@ public final class CoreTests {
             equal(true,Files.size(a.resolve("textures/mob_effect/"+id+".png"))>80);
             equal(true,Files.readString(a.resolve("lang/en_us.json")).contains("effect.rpg_core."+id));
         }
+    }
+
+    private static Herbalism.Recipe hr(String id){return HerbalCatalog.recipe("rpg_core:"+id).orElseThrow();}
+    private static Track.Progress herbSkill(boolean master){return rules.track(Herbalism.TRACK).progress(master?Long.MAX_VALUE:0);}
+    private static Herbalism.Input hi(String item,int count,int q){return new Herbalism.Input(item.contains(":")?item:"minecraft:"+item,count,q);}
+    private static List<Herbalism.Input> hins(Herbalism.Input... in){
+        var list=new ArrayList<Herbalism.Input>(Arrays.asList(in));while(list.size()<Herbalism.INPUTS)list.add(null);return list;
+    }
+    private static List<Herbalism.Input> herbInputs(Herbalism.Recipe r,int q){
+        return hins(r.ingredients().stream().map(x->hi(x.item(),x.count(),q)).toArray(Herbalism.Input[]::new));
+    }
+    private static Herbalism.Plan hp(Herbalism.Settings s,Herbalism.Recipe r,List<Herbalism.Input> inputs,boolean master){
+        var d=Herbalism.advise(s,herbSkill(master),r,inputs);equal(Herbalism.Status.READY,d.status());return d.plan();
+    }
+    private static void herbalCatalog(){
+        equal(23,HerbalCatalog.SOURCES.size());equal(49,HerbalCatalog.RECIPES.size());
+        equal(13L,HerbalCatalog.SOURCES.stream().filter(s->s.wildBlock()!=null).count());
+        equal(17,FarmCatalog.role("herbal").size());
+        for(var c:FarmCatalog.role("herbal")){
+            var s=HerbalCatalog.raw(c.produce()).orElseThrow();
+            if(c.custom())equal(s,HerbalCatalog.wild("rpg_core:"+c.id().substring(9)+"_wild").orElseThrow());
+            else equal(null,s.wildBlock());
+        }
+        for(var t:MagicTreeCatalog.TREES)equal(t.resin(),HerbalCatalog.raw(t.resin()).orElseThrow().raw());
+        equal(false,HerbalCatalog.wild("rpg_core:barley_wild").isPresent());
+        equal(false,HerbalCatalog.wild("rpg_core:basil_crop").isPresent());
+        var ids=new HashSet<String>();var outputs=new HashSet<String>();
+        for(var r:HerbalCatalog.RECIPES){
+            equal(true,ids.add(r.id()));equal(true,outputs.add(r.output()));equal(r,HerbalCatalog.recipe(r.id()).orElseThrow());
+            equal(r,HerbalCatalog.product(r.output()).orElseThrow());r.ingredients().forEach(x->equal(true,HerbalCatalog.accepts(x.item())));
+        }
+        equal(23L,HerbalCatalog.RECIPES.stream().filter(r->r.method()==Herbalism.Method.PREPARE).count());
+        equal(23L,HerbalCatalog.RECIPES.stream().filter(r->r.method()==Herbalism.Method.EXTRACT).count());
+        equal(3L,HerbalCatalog.RECIPES.stream().filter(r->r.method()==Herbalism.Method.COMPOUND).count());
+    }
+    private static void herbalRecipes(Herbalism.Settings s){
+        for(var r:HerbalCatalog.RECIPES){
+            var p=hp(s,r,herbInputs(r,7000),false);
+            equal(r.ingredients().stream().mapToInt(Herbalism.Ingredient::count).sum(),p.consumed().stream().mapToInt(Integer::intValue).sum());
+            equal(r.id(),p.batch().recipe());equal(0,p.batch().quality()%500);
+            equal(Herbalism.Status.MISSING_INGREDIENTS,Herbalism.advise(s,herbSkill(false),r,hins()).status());
+        }
+    }
+    private static void herbalAllocation(Herbalism.Settings s){
+        var r=hr("herb_basil_powder");
+        var p=hp(s,r,hins(hi("rpg_core:basil",8,7000),hi("rpg_core:moonleaf",4,10000)),false);
+        equal(List.of(1,0,0,0),p.consumed());equal(Herbalism.Status.MISSING_INGREDIENTS,Herbalism.advise(s,herbSkill(false),r,hins(hi("rpg_core:mint",1,7000))).status());
+        // A two-powder recipe genuinely requires two units, never a duplicated slot or free extract.
+        var extract=hr("herb_basil_extract");
+        equal(Herbalism.Status.MISSING_INGREDIENTS,Herbalism.advise(s,herbSkill(false),extract,hins(hi("rpg_core:herb_basil_powder",1,7000),hi("water_bucket",1,-1),hi("glass_bottle",1,-1))).status());
+        equal(List.of(1,2,1,0),hp(s,extract,hins(hi("glass_bottle",1,-1),hi("rpg_core:herb_basil_powder",8,7000),hi("water_bucket",1,-1)),false).consumed());
+        var mixed=hp(s,extract,hins(hi("rpg_core:herb_basil_powder",1,1000),hi("rpg_core:herb_basil_powder",1,9000),hi("water_bucket",1,-1),hi("glass_bottle",1,-1)),false);
+        equal(List.of(1,1,1,1),mixed.consumed());equal(hp(s,extract,herbInputs(extract,5000),false).batch(),mixed.batch());
+        var twoPowder=new Herbalism.Recipe("rpg_core:test_herb","Test",Herbalism.Method.PREPARE,"rpg_core:test_powder",List.of(new Herbalism.Ingredient("rpg_core:basil","Basil",2,true)),null,"restoration",Herbalism.Remedy.NONE);
+        equal(List.of(1,1,0,0),hp(s,twoPowder,hins(hi("rpg_core:basil",1,0),hi("rpg_core:basil",1,10000)),false).consumed());
+    }
+    private static void herbalContainers(Herbalism.Settings s){
+        for(var r:HerbalCatalog.RECIPES)if(r.method()==Herbalism.Method.EXTRACT){
+            equal("minecraft:bucket",r.returned());equal(List.of(2,1,1,0),hp(s,r,herbInputs(r,7000),true).consumed());
+            var bad=herbInputs(r,5000);bad.set(2,null);
+            equal(Herbalism.Status.MISSING_INGREDIENTS,Herbalism.advise(s,herbSkill(false),r,bad).status());
+        }
+        equal("minecraft:glass_bottle",hr("herbal_antidote").returned());equal("minecraft:glass_bottle",hr("cooling_salve").returned());
+        equal("minecraft:glass_bottle",hr("field_poultice").returned());
+        for(var r:HerbalCatalog.RECIPES)if(r.remedy()!=Herbalism.Remedy.NONE)equal(1L,r.ingredients().stream().filter(i->"minecraft:glass_bottle".equals(Herbalism.container(i.item()))).count());
+    }
+    private static void herbalQuality(Herbalism.Settings s){
+        var r=hr("herb_moonleaf_powder");
+        var low=hp(s,r,herbInputs(r,1000),false).batch();var rich=hp(s,r,herbInputs(r,10000),false).batch();
+        var high=hp(s,r,herbInputs(r,10000),true).batch();
+        equal(true,rich.quality()>low.quality());equal(true,high.quality()>rich.quality());equal(10000,high.quality());
+        equal(hp(s,r,herbInputs(r,-1),false).batch(),hp(s,r,herbInputs(r,s.ungradedQuality()),false).batch());
+        equal(high,new Herbalism.Batch(high.recipe(),high.quality()));
+        var extract=hr("herb_moonleaf_extract");var in=herbInputs(extract,8000);var out=hp(s,extract,in,true).batch();
+        in.set(1,hi("water_bucket",1,0));in.set(2,hi("glass_bottle",1,0));equal(out,hp(s,extract,in,true).batch());
+    }
+    private static void herbalChain(Herbalism.Settings s){
+        for(var source:HerbalCatalog.SOURCES){
+            var p=HerbalCatalog.product(source.powder()).orElseThrow();var e=HerbalCatalog.product(source.extract()).orElseThrow();
+            var low=hp(s,p,herbInputs(p,1000),false).batch();var high=hp(s,p,herbInputs(p,10000),true).batch();
+            var lo=hp(s,e,herbInputs(e,low.quality()),false).batch();var hi=hp(s,e,herbInputs(e,high.quality()),true).batch();
+            equal(true,hi.quality()>lo.quality());equal(p.affinity(),e.affinity());equal(source.affinity(),e.affinity());
+        }
+        var r=hr("field_poultice");var low=hp(s,r,herbInputs(r,1000),false).batch();var high=hp(s,r,herbInputs(r,10000),true).batch();
+        equal(true,Herbalism.healing(r.remedy(),high.quality())>Herbalism.healing(r.remedy(),low.quality()));
+    }
+    private static void herbalWild(Herbalism.Settings s){
+        Set<Integer> qualities=new HashSet<>();
+        for(int pos=-100;pos<100;pos++){
+            int last=-1;
+            for(int mastery=0;mastery<=10000;mastery+=500){
+                int q=Herbalism.wildQuality(s,42,pos,"rpg_core:moonleaf",mastery);
+                equal(q,Herbalism.wildQuality(s,42,pos,"rpg_core:moonleaf",mastery));
+                equal(true,q>=last&&q>=0&&q<=10000&&q%500==0);last=q;
+                if(mastery==0)qualities.add(q);
+            }
+            equal(true,last>Herbalism.wildQuality(s,42,pos,"rpg_core:moonleaf",0));
+        }
+        equal(true,qualities.size()>1);
+    }
+    private static void herbalHarvest(){
+        equal(true,Herbalism.harvestEligible(true,true,true,true));
+        equal(false,Herbalism.harvestEligible(false,true,true,true));equal(false,Herbalism.harvestEligible(true,false,true,true));
+        equal(false,Herbalism.harvestEligible(true,true,false,true));equal(false,Herbalism.harvestEligible(true,true,true,false));
+        var batch=new CompletedBlockActions();var actor=UUID.randomUUID();var r=new CompletedBlockActions.Receipt(42,actor,Herbalism.GATHER);
+        equal(true,batch.offer(r,true,true,true,false));equal(false,batch.offer(r,true,true,true,false));equal(List.of(r),batch.finish(p->true));equal(List.of(),batch.finish(p->true));
+    }
+    private static void herbalRemedies(){
+        equal(false,Herbalism.remedyApplicable(Herbalism.Remedy.NONE,true,true,true));
+        equal(true,Herbalism.remedyApplicable(Herbalism.Remedy.HEAL,true,false,false));
+        equal(false,Herbalism.remedyApplicable(Herbalism.Remedy.HEAL,false,true,true));
+        equal(true,Herbalism.remedyApplicable(Herbalism.Remedy.CLEANSE,false,true,false));
+        equal(false,Herbalism.remedyApplicable(Herbalism.Remedy.CLEANSE,true,false,true));
+        equal(true,Herbalism.remedyApplicable(Herbalism.Remedy.EXTINGUISH,false,false,true));
+        equal(false,Herbalism.remedyApplicable(Herbalism.Remedy.EXTINGUISH,true,true,false));
+        equal(2,Herbalism.healing(Herbalism.Remedy.HEAL,0));equal(6,Herbalism.healing(Herbalism.Remedy.HEAL,10000));
+        equal(1,Herbalism.healing(Herbalism.Remedy.CLEANSE,0));equal(2,Herbalism.healing(Herbalism.Remedy.EXTINGUISH,10000));
+    }
+    private static void herbalInvalid()throws Exception{
+        expect(IllegalArgumentException.class,()->new Herbalism.Batch("rpg_core:test",501));expect(IllegalArgumentException.class,()->new Herbalism.Batch("rpg_core:test",10500));
+        expect(IllegalArgumentException.class,()->hi("rpg_core:basil",0,5000));expect(IllegalArgumentException.class,()->hi("rpg_core:basil",1,10001));
+        var raw=new Herbalism.Ingredient("rpg_core:basil","Basil",1,true);
+        expect(IllegalArgumentException.class,()->new Herbalism.Recipe("rpg_core:test","Test",Herbalism.Method.PREPARE,"rpg_core:basil",List.of(raw),null,"restoration",Herbalism.Remedy.NONE));
+        expect(IllegalArgumentException.class,()->new Herbalism.Recipe("rpg_core:test","Test",Herbalism.Method.PREPARE,"rpg_core:powder",List.of(raw,raw),null,"restoration",Herbalism.Remedy.NONE));
+        expect(IllegalArgumentException.class,()->new Herbalism.Recipe("rpg_core:test","Test",Herbalism.Method.EXTRACT,"rpg_core:extract",List.of(raw),null,"restoration",Herbalism.Remedy.NONE));
+        expect(IllegalArgumentException.class,()->new Herbalism.Recipe("rpg_core:test","Test",Herbalism.Method.COMPOUND,"rpg_core:remedy",List.of(raw),null,"restoration",Herbalism.Remedy.NONE));
+    }
+    private static void herbalSettings(Herbalism.Settings s,Path defaults)throws Exception{
+        equal(Herbalism.Settings.defaults(),s);String raw=Files.readString(defaults.resolveSibling("rpg_herbalism.rules"));
+        for(String bad:List.of(raw.replace("enabled true","enabled yes"),raw.replace("version 1","version 2"),raw.replace("wild_variation 1000","wild_variation 4000"),raw.replace("ingredient_weight 6000","ingredient_weight 10000"),raw+"enabled true\n",raw+"other 1\n"))
+            expect(IOException.class,()->Herbalism.Settings.parse(new StringReader(bad)));
+    }
+    private static void herbalParity(Herbalism.Settings s)throws Exception{
+        var player=UUID.randomUUID();var npc=UUID.randomUUID();var store=new ProgressionStore();
+        for(String action:Herbalism.ACTIONS){equal(true,Herbalism.enabled(rules,s,action));store.award(player,rules,action);store.award(npc,rules,action);}
+        equal(store.snapshot(player),store.snapshot(npc));equal(32L,store.totalXp(player,Herbalism.TRACK));equal(0L,store.totalXp(player,Farming.TRACK));
+        var r=hr("herb_leywort_extract");var a=Herbalism.advise(s,store.progress(player,rules,Herbalism.TRACK),r,herbInputs(r,7500));
+        var b=Herbalism.advise(s,store.progress(npc,rules,Herbalism.TRACK),r,herbInputs(r,7500));equal(a,b);
+        store.award(player,rules,Farming.ACTION);equal(32L,store.totalXp(player,Herbalism.TRACK));
+        var data=new ByteArrayOutputStream();store.write(data);var restored=ProgressionStore.read(new ByteArrayInputStream(data.toByteArray()));
+        equal(store.snapshot(player),restored.snapshot(player));equal(store.snapshot(npc),restored.snapshot(npc));
+    }
+    private static void herbalDisabled(Herbalism.Settings s)throws Exception{
+        var noGather=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action "+Herbalism.GATHER+" ")).toList()));
+        equal(false,Herbalism.enabled(noGather,s,Herbalism.GATHER));equal(true,Herbalism.enabled(noGather,s,Herbalism.Method.PREPARE.action()));
+        var noExtract=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action "+Herbalism.Method.EXTRACT.action()+" ")).toList()));
+        equal(false,Herbalism.enabled(noExtract,s,Herbalism.Method.EXTRACT.action()));
+        var disabled=new Herbalism.Settings(false,5000,1000,6000,3000,3500,1000,5500);
+        equal(false,Herbalism.enabled(rules,disabled,Herbalism.GATHER));
+        var r=hr("herb_moonleaf_powder");
+        equal(Herbalism.Status.DISABLED,Herbalism.advise(disabled,herbSkill(false),r,herbInputs(r,5000)).status());
+        equal(Herbalism.Status.DISABLED,Herbalism.advise(s,null,r,herbInputs(r,5000)).status());
+    }
+    private static void herbalMigration()throws Exception{
+        String marker="# Phase 2.13 herbalism;";
+        String previous=currentDefaults.substring(0,currentDefaults.indexOf(marker))+"\ntrack skill rpg_core:herbalism 50 4000 600 28\naction rpg_core:gather_herb rpg_core:herbalism=12\n";
+        Path dir=Files.createTempDirectory("herbal-migration"),file=dir.resolve("progression.rules");
+        try{
+            Files.writeString(file,previous);var old=parse(previous);var store=new ProgressionStore();var who=UUID.randomUUID();
+            store.award(who,old,Herbalism.GATHER);equal(true,RulesFileUpgrade.enableHerbalism(file,currentDefaults));
+            var upgraded=parse(Files.readString(file));equal(12L,upgraded.awardsFor(Herbalism.GATHER).get(Herbalism.TRACK));
+            equal(50,upgraded.track(Herbalism.TRACK).maxLevel());equal(12L,store.totalXp(who,Herbalism.TRACK));equal(previous,Files.readString(dir.resolve("progression.rules.pre-herbalism.bak")));
+            for(String action:Herbalism.ACTIONS)equal(true,Herbalism.enabled(upgraded,Herbalism.Settings.defaults(),action));
+            String removed=String.join("\n",Files.readString(file).lines().filter(l->!l.startsWith("action "+Herbalism.GATHER+" ")).toList());
+            Files.writeString(file,removed);equal(false,RulesFileUpgrade.enableHerbalism(file,currentDefaults));equal(removed,Files.readString(file));
+            Files.writeString(file,currentDefaults.substring(0,currentDefaults.indexOf(marker)));equal(true,RulesFileUpgrade.enableHerbalism(file,currentDefaults));
+            equal(true,parse(Files.readString(file)).hasAction(Herbalism.GATHER));
+        }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir.resolve("progression.rules.pre-herbalism.bak"));Files.deleteIfExists(dir);}
+    }
+    private static void herbalAssets(Path resources)throws Exception{
+        Path a=resources.resolve("assets/rpg_core"),d=resources.resolve("data/rpg_core");
+        String raw=Files.readString(d.resolve("tags/item/herbal_raw.json")),powders=Files.readString(d.resolve("tags/item/herbal_powders.json")),extracts=Files.readString(d.resolve("tags/item/herbal_extracts.json"));
+        String alchemy=Files.readString(d.resolve("tags/item/alchemy_reagents.json")),remedies=Files.readString(d.resolve("tags/item/herbal_remedies.json"));
+        var distinct=new HashSet<String>();
+        for(var source:HerbalCatalog.SOURCES){
+            equal(true,raw.contains("\""+source.raw()+"\""));equal(true,powders.contains("\""+source.powder()+"\""));equal(true,extracts.contains("\""+source.extract()+"\""));
+            equal(true,alchemy.contains("\""+source.powder()+"\""));equal(true,alchemy.contains("\""+source.extract()+"\""));
+            if(source.wildBlock()!=null)equal(true,Files.readString(d.resolve("loot_table/blocks/"+source.wildBlock().substring(9)+".json")).contains(source.raw()));
+        }
+        for(var r:HerbalCatalog.RECIPES){
+            String id=r.output().substring(9);var png=a.resolve("textures/item/"+id+".png");
+            equal(true,Files.size(png)>80);equal(true,distinct.add(java.util.Base64.getEncoder().encodeToString(Files.readAllBytes(png))));
+            equal(true,Files.readString(a.resolve("models/item/"+id+".json")).contains("rpg_core:item/"+id));
+            equal(r.remedy()!=Herbalism.Remedy.NONE,remedies.contains("\""+r.output()+"\""));
+        }
+        for(String recipe:List.of("herbal_field_guide","herbalist_table"))equal(true,Files.exists(d.resolve("recipe/"+recipe+".json")));
+        equal(true,Files.exists(a.resolve("blockstates/herbalist_table.json")));
+        equal(true,Files.exists(d.resolve("loot_table/blocks/herbalist_table.json")));
+        for(String face:List.of("top","side","front"))equal(true,Files.size(a.resolve("textures/block/herbalist_table_"+face+".png"))>80);
+        equal(true,Files.size(a.resolve("textures/item/herbal_field_guide.png"))>80);
+        equal(true,Files.readString(d.resolve("tags/entity_type/herbalism_actors.json")).contains("minecraft:villager"));
+        equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/axe.json")).contains("rpg_core:herbalist_table"));
     }
 
     private static void test(String name, Checked action) throws Exception {

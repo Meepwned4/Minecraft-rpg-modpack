@@ -6,6 +6,9 @@ import io.github.meepwned4.rpgcore.core.Combat;
 import io.github.meepwned4.rpgcore.core.FarmCatalog;
 import io.github.meepwned4.rpgcore.item.FarmItems;
 import io.github.meepwned4.rpgcore.item.CookingItems;
+import io.github.meepwned4.rpgcore.item.HerbalItems;
+import io.github.meepwned4.rpgcore.core.HerbalCatalog;
+import io.github.meepwned4.rpgcore.core.Herbalism;
 import io.github.meepwned4.rpgcore.item.CombatEquipment;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
@@ -106,6 +109,18 @@ public final class ClientSkills {
         });
         for(var infusion:CookingItems.enchantments(event.getItemStack()))event.getToolTip().add(Component.literal(infusion.description()).withStyle(ChatFormatting.LIGHT_PURPLE));
         if(itemId.equals("rpg_core:cooking_station"))event.getToolTip().add(Component.literal("Prepare and cook graded ingredients and meals").withStyle(ChatFormatting.GRAY));
+        HerbalItems.read(event.getItemStack()).ifPresent(batch->event.getToolTip().add(Component.literal("Herbal quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GOLD)));
+        HerbalCatalog.product(itemId).ifPresent(r->{
+            if(r.remedy()==Herbalism.Remedy.NONE)event.getToolTip().add(Component.literal("Herbal reagent | "+r.affinity()+" affinity").withStyle(ChatFormatting.LIGHT_PURPLE));
+            else {
+                int heal=Herbalism.healing(r.remedy(),HerbalItems.remedyQuality(event.getItemStack()));
+                event.getToolTip().add(Component.literal(r.remedy().label()+" | Up to "+heal+" HP").withStyle(ChatFormatting.GREEN));
+                event.getToolTip().add(Component.literal("Use on self or an affected living target").withStyle(ChatFormatting.GRAY));
+            }
+        });
+        HerbalCatalog.raw(itemId).filter(r->FarmCatalog.ingredient(itemId).isEmpty()).ifPresent(r->event.getToolTip().add(Component.literal("Herbal reagent: "+r.affinity()).withStyle(ChatFormatting.LIGHT_PURPLE)));
+        if(itemId.equals("rpg_core:herbal_field_guide"))event.getToolTip().add(Component.literal("Use on a wild herb to identify its affinity and harvest quality").withStyle(ChatFormatting.GRAY));
+        if(itemId.equals("rpg_core:herbalist_table"))event.getToolTip().add(Component.literal("Prepare powders, extracts and field remedies").withStyle(ChatFormatting.GRAY));
         var farmingBatch=FarmItems.read(event.getItemStack());
         farmingBatch.ifPresent(batch->{
             event.getToolTip().add(Component.literal("Harvest quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GREEN));

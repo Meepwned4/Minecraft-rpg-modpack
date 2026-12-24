@@ -324,6 +324,30 @@ public final class RulesFileUpgrade {
         replaceWithBackup(config,updated.toString(),".pre-cooking.bak");return true;
     }
 
+    /** Introduce Herbalism once on an opted-in Farming world. Preserve custom tracks and awards. */
+    public static boolean enableHerbalism(Path config,String defaults)throws IOException{
+        String marker="# Phase 2.13 herbalism; retain marker to intentionally disable the track/actions.";
+        String existing=Files.readString(config,StandardCharsets.UTF_8);
+        if(existing.lines().anyMatch(line->line.strip().equals(marker)))return false;
+        Rules old=Rules.parse(new StringReader(existing)),stock=Rules.parse(new StringReader(defaults));
+        var prior=old.tracks().get(Herbalism.TRACK);var farming=old.tracks().get(Farming.TRACK);
+        if(prior==null&&(farming==null||farming.kind()!=Track.Kind.SKILL)||prior!=null&&prior.kind()!=Track.Kind.SKILL)return false;
+        if(prior==null&&old.tracks().size()>=SkillSnapshot.MAX_ENTRIES)return false;
+        var updated=new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        if(prior==null)updated.append(defaults.lines().map(RulesFileUpgrade::directive)
+                .filter(l->l.startsWith("track skill "+Herbalism.TRACK+" ")).findFirst().orElseThrow()).append("\n");
+        for(String action:new TreeSet<>(Herbalism.ACTIONS)){
+            if(old.hasAction(action))continue;
+            updated.append("action ").append(action);
+            for(var e:new TreeMap<>(stock.awardsFor(action)).entrySet())
+                if(e.getKey().equals(Herbalism.TRACK)||old.tracks().containsKey(e.getKey()))
+                    updated.append(" ").append(e.getKey()).append("=").append(e.getValue());
+            updated.append("\n");
+        }
+        try{Rules.parse(new StringReader(updated.toString()));}catch(IOException incompatible){return false;}
+        replaceWithBackup(config,updated.toString(),".pre-herbalism.bak");return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }

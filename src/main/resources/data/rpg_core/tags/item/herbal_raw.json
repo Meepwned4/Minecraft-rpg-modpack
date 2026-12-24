@@ -1,0 +1,28 @@
+{
+  "replace": false,
+  "values": [
+    "rpg_core:garlic",
+    "rpg_core:basil",
+    "rpg_core:mint",
+    "rpg_core:thyme",
+    "rpg_core:chamomile",
+    "rpg_core:lavender",
+    "rpg_core:ginger",
+    "rpg_core:moonleaf",
+    "rpg_core:emberroot",
+    "rpg_core:frostpetal",
+    "rpg_core:duskblossom",
+    "rpg_core:leywort",
+    "rpg_core:sunbloom",
+    "minecraft:nether_wart",
+    "minecraft:cocoa_beans",
+    "minecraft:sweet_berries",
+    "minecraft:glow_berries",
+    "rpg_core:leywood_resin",
+    "rpg_core:aetherbloom_resin",
+    "rpg_core:hushwood_resin",
+    "rpg_core:emberbark_resin",
+    "rpg_core:moonwillow_resin",
+    "rpg_core:blightwood_resin"
+  ]
+}

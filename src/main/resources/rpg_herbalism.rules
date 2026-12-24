@@ -1,0 +1,10 @@
+# Basis points. Prepared batches retain source grade and herbalist mastery.
+version 1
+enabled true
+ungraded_quality 5000
+base_quality 1000
+ingredient_weight 6000
+skill_weight 3000
+wild_base 3500
+wild_variation 1000
+wild_skill_weight 5500

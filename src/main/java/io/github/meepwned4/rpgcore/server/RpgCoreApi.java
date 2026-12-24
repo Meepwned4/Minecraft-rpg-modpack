@@ -175,6 +175,15 @@ public final class RpgCoreApi {
         var s=session(server);return Cooking.enabled(s.rules(),s.cooking(),method);
     }
 
+    public static Herbalism.Settings herbalism(MinecraftServer server){return session(server).herbalism();}
+    public static Track.Progress herbalProgress(MinecraftServer server,UUID actor){
+        var s=session(server);var track=s.rules().tracks().get(Herbalism.TRACK);
+        return track==null||track.kind()!=Track.Kind.SKILL?null:s.store().progress(actor,s.rules(),Herbalism.TRACK);
+    }
+    public static boolean herbalEnabled(MinecraftServer server,String action){
+        var s=session(server);return Herbalism.enabled(s.rules(),s.herbalism(),action);
+    }
+
     /** World-local crop/soil rules and shared Farming progression. */
     public static Farming.Settings farming(MinecraftServer server){return session(server).farming();}
     static FarmRecords farmRecords(MinecraftServer server){return session(server).farmRecords();}
@@ -457,6 +466,7 @@ public final class RpgCoreApi {
         Path combatConfig = directory.resolve("combat.rules");
         Path farmingConfig=directory.resolve("farming.rules"),farmData=directory.resolve("farming.dat");
         Path cookingConfig=directory.resolve("cooking.rules");
+        Path herbalConfig=directory.resolve("herbalism.rules");
         Path woodworkingConfig = directory.resolve("woodworking.rules");
         try {
             Files.createDirectories(directory);
@@ -499,6 +509,9 @@ public final class RpgCoreApi {
                     }
                     if (RulesFileUpgrade.enableCooking(config,template)) {
                         System.out.println("RPG_CORE_RULES enabled Cooking; existing XP retained");
+                    }
+                    if (RulesFileUpgrade.enableHerbalism(config,template)) {
+                        System.out.println("RPG_CORE_RULES enabled Herbalism; existing XP retained");
                     }
                     if (RulesFileUpgrade.enableWoodworking(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Woodworking; existing XP retained");
@@ -625,8 +638,12 @@ public final class RpgCoreApi {
             installDefault(cookingConfig,"/rpg_cooking.rules");
             Cooking.Settings cooking;
             try(Reader reader=Files.newBufferedReader(cookingConfig,StandardCharsets.UTF_8)){cooking=Cooking.Settings.parse(reader);}
+            installDefault(herbalConfig,"/rpg_herbalism.rules");
+            Herbalism.Settings herbalism;
+            try(Reader reader=Files.newBufferedReader(herbalConfig,StandardCharsets.UTF_8)){herbalism=Herbalism.Settings.parse(reader);}
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat,farming,FarmRecords.load(farmData),farmData,cooking));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat,farming,FarmRecords.load(farmData),farmData,cooking,herbalism));
+            System.out.println("RPG_CORE_HERBALISM enabled="+herbalism.enabled()+" recipes="+HerbalCatalog.RECIPES.size());
             System.out.println("RPG_CORE_COOKING enabled="+cooking.enabled()+" recipes="+CookingCatalog.RECIPES.size());
             System.out.println("RPG_CORE_FARMING enabled="+farming.enabled()+" crops="+FarmCatalog.ALL.size());
             System.out.println("RPG_CORE_COMBAT enabled="+combat.enabled()+" pvp_training="+combat.trainPvp());
@@ -711,5 +728,5 @@ public final class RpgCoreApi {
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
                            MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData,
-                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing, Combat.Settings combat, Farming.Settings farming, FarmRecords farmRecords, Path farmData, Cooking.Settings cooking) {}
+                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing, Combat.Settings combat, Farming.Settings farming, FarmRecords farmRecords, Path farmData, Cooking.Settings cooking, Herbalism.Settings herbalism) {}
 }
