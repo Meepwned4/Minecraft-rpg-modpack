@@ -148,6 +148,23 @@ public final class RpgCoreApi {
                 &&s.rules().tracks().get(Smithing.TRACK)!=null&&s.rules().tracks().get(Smithing.TRACK).kind()==Track.Kind.SKILL;
     }
 
+    /** The exact same proficiency and completed-action conditions for any enrolled UUID. */
+    public static Combat.Settings combatSettings(MinecraftServer server){return session(server).combat();}
+    public static Combat.Effect combatEffect(MinecraftServer server,UUID actor,Combat.Discipline discipline){
+        Session s=session(server);return Combat.effect(s.combat(),s.rules(),s.store(),actor,discipline);
+    }
+    public static Combat.Profile combatProfile(MinecraftServer server,UUID actor){
+        Session s=session(server);return Combat.profile(s.combat(),s.rules(),s.store(),actor);
+    }
+    public static boolean combatActionEnabled(MinecraftServer server,Combat.Discipline discipline,String action){
+        Session s=session(server);return s.combat().enabled()&&Combat.actionEnabled(s.rules(),discipline,action);
+    }
+    /** Trusted combat adapter: bounded fraction of a real, completed hit or defense. */
+    static Map<String,Long> awardCombat(MinecraftServer server,UUID actor,Combat.Discipline discipline,String action,int scale){
+        if(!combatActionEnabled(server,discipline,action))return Map.of();
+        return awardActionsScaled(server,actor,List.of(action),scale);
+    }
+
     /** Trusted server-side geological query: loaded block eligibility, then static environmental overlay. */
     public static Optional<Geology.Profile> depositProfile(ServerLevel level, BlockPos pos) {
         return depositAssessment(level, pos).map(GeologicalEnvironment.Assessment::deposit);
@@ -366,17 +383,25 @@ public final class RpgCoreApi {
     }
 
     private static Map<String, Long> awardActions(MinecraftServer server, UUID actor, List<String> actions) {
+        return awardActionsScaled(server,actor,actions,10000);
+    }
+
+    private static Map<String, Long> awardActionsScaled(MinecraftServer server, UUID actor, List<String> actions,int scale) {
         Session session = session(server);
         Track.Progress beforeMining = miningProgress(session, actor);
         Track.Progress beforeWoodcutting = woodcuttingProgress(session, actor);
-        var applied = session.store().awardTogether(actor, session.rules(), actions);
+        var applied = session.store().awardTogetherScaled(actor, session.rules(), actions,scale);
         // This is only post-commit presentation feedback, never an XP authority.
         var player = server.getPlayerList().getPlayer(actor);
         if (player != null && applied.values().stream().anyMatch(xp -> xp > 0)) {
             // Hidden practice is persisted, but never announced as XP or a level-up.
             if (applied.entrySet().stream().anyMatch(e -> e.getValue() > 0
-                    && session.rules().track(e.getKey()).kind().visible()))
-                SkillsNetwork.sendAward(player, AwardNotice.capture(session.store(), session.rules(), actor, applied));
+                    && session.rules().track(e.getKey()).kind().visible())) {
+                var notice=AwardNotice.capture(session.store(), session.rules(), actor, applied);
+                SkillsNetwork.sendAward(player,notice);
+                if(notice.gains().stream().anyMatch(g->g.leveledUp()&&Combat.Discipline.forTrack(g.progress().id()).isPresent()))
+                    SkillsNetwork.sendCombatProfile(player,combatProfile(server,actor));
+            }
             if ((beforeMining != null && applied.getOrDefault(MiningProficiency.TRACK, 0L) > 0
                     && miningProgress(session, actor).level() != beforeMining.level())
                     || applied.entrySet().stream().anyMatch(e -> e.getValue() > 0
@@ -411,6 +436,7 @@ public final class RpgCoreApi {
         Path forestryData = directory.resolve("forestry.dat");
         Path prospectingConfig = directory.resolve("prospecting.rules");
         Path smithingConfig = directory.resolve("smithing.rules");
+        Path combatConfig = directory.resolve("combat.rules");
         Path woodworkingConfig = directory.resolve("woodworking.rules");
         try {
             Files.createDirectories(directory);
@@ -447,6 +473,9 @@ public final class RpgCoreApi {
                     }
                     if (RulesFileUpgrade.enableMetallurgy(config,template)) {
                         System.out.println("RPG_CORE_RULES enabled advanced metallurgy actions; existing XP retained");
+                    }
+                    if (RulesFileUpgrade.enableCombat(config,template)) {
+                        System.out.println("RPG_CORE_RULES enabled combat disciplines; existing XP retained");
                     }
                     if (RulesFileUpgrade.enableWoodworking(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled Woodworking; existing XP retained");
@@ -564,8 +593,12 @@ public final class RpgCoreApi {
             installDefault(smithingConfig, "/rpg_smithing.rules");
             Smithing.Settings smithing;
             try (Reader reader=Files.newBufferedReader(smithingConfig,StandardCharsets.UTF_8)) {smithing=Smithing.Settings.parse(reader);}
+            installDefault(combatConfig,"/rpg_combat.rules");
+            Combat.Settings combat;
+            try(Reader reader=Files.newBufferedReader(combatConfig,StandardCharsets.UTF_8)){combat=Combat.Settings.parse(reader);}
             SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data, miningProficiency,
-                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing));
+                    techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat));
+            System.out.println("RPG_CORE_COMBAT enabled="+combat.enabled()+" pvp_training="+combat.trainPvp());
             System.out.println("RPG_CORE_WOODWORKING species=" + Woodworking.SPECIES.size() + " operations=" + Woodworking.Operation.values().length);
             System.out.println("RPG_CORE_PROSPECTING ranges=" + prospectingSearch.tiers().stream().map(ProspectingSearch.Tier::radius).toList());
             System.out.println("RPG_CORE_FORESTRY species=" + forestry.species().size() + " mappedBlocks=" + forestry.blocks().size());
@@ -646,5 +679,5 @@ public final class RpgCoreApi {
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
                            MiningProficiency axeProficiency, ForestryRecords forestryRecords, Path forestryData,
-                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing) {}
+                           ProspectingSearch.Settings prospectingSearch, ProspectingSearch.ScanGate prospectingGate, Woodworking.Settings woodworking, Smithing.Settings smithing, Combat.Settings combat) {}
 }

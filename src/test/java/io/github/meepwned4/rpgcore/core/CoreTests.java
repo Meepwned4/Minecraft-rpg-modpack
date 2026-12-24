@@ -252,7 +252,24 @@ public final class CoreTests {
         test("field observation linked XP parity and repeat prevention", CoreTests::rockSurveyXp);
         test("field survey scan budget isolated by actor and server session", () -> rockSurveyGate(search));
         test("host rock tag covers natural variants and excludes manufactured stone", () -> rockSurveyHostTag(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/187 RPG Core tests");
+        String combatDefaults=Files.readString(defaultRules.resolveSibling("rpg_combat.rules"));
+        var combat=Combat.Settings.parse(new StringReader(combatDefaults));
+        test("all six combat disciplines have valid linked action definitions", CoreTests::combatDefinitions);
+        test("combat classifies actual melee, arrows and thrown polearms without held-item switching", CoreTests::combatClassification);
+        test("combat damage curve is bounded, monotonic and respects custom maximum", ()->combatCurves(combat));
+        test("armor and shield proficiency reduce actual damage and wear without invulnerability", ()->combatDefense(combat));
+        test("combat scaled awards are shared by player and NPC UUIDs, isolated and read-only", ()->combatParity(combat));
+        test("scaled awards preserve atomic validation, caps, zero and original full awards", CoreTests::scaledAwards);
+        test("combat only rewards completed meaningful damage and bounds overkill", ()->combatDamage(combat));
+        test("combat rewards armor mitigation, rejects misses and does not double reward shields", ()->combatProtection(combat));
+        test("hostile combat, engaged opponents, PvP policy and passive anti-farming", ()->combatOpponent(combat));
+        test("shield receipts confirm final damage once, deduplicate, cap and isolate actors", ()->combatBlocks(combat));
+        test("combat config rejects malformed and out-of-range settings", ()->combatConfig(combatDefaults,combat));
+        test("combat profile respects disabled action, custom rules and removed tracks", ()->combatDisabled(combat));
+        test("combat migration preserves custom legacy XP and intentional removals", CoreTests::combatMigration);
+        test("combat data tags cover existing weapons and extensible actor/damage types", ()->combatTags(defaultRules.getParent()));
+        test("combat advancement survives reload and remains independent by actor/discipline", ()->combatSave(combat));
+        System.out.println("PASS: " + passed + "/202 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -597,7 +614,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(16, rules.tracks().size());
+        equal(21, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -791,8 +808,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(14, initial.entries().size());
-        equal(8L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(19, initial.entries().size());
+        equal(13L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1875,7 +1892,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(14, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(19, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));
@@ -3654,6 +3671,225 @@ public final class CoreTests {
         }
         for(String id:SmithingMetallurgy.MOLDS.keySet())equal(true,Files.size(resources.resolve("data/rpg_core/recipe/"+id.substring(9)+".json"))>60);
         for(String id:List.of("casting_table","quenching_trough","armorer_bench"))equal(true,Files.size(art.resolve("blockstates/"+id+".json"))>30);
+    }
+
+    private static void combatDefinitions(){
+        equal(6,Combat.Discipline.values().length);
+        for(var d:Combat.Discipline.values()){
+            equal(Track.Kind.SKILL,rules.track(d.track()).kind());
+            equal(d,Combat.Discipline.forTrack(d.track()).orElseThrow());
+            for(String action:d.actions()){
+                equal(true,Combat.actionEnabled(rules,d,action));
+                equal(true,rules.awardsFor(action).get(d.track())>0);
+                equal(true,rules.awardsFor(action).entrySet().stream().anyMatch(e->rules.track(e.getKey()).kind()==Track.Kind.ATTRIBUTE));
+            }
+        }
+        equal(false,Combat.actionEnabled(rules,Combat.Discipline.ARCHERY,Combat.Discipline.BLADES.action()));
+        equal(false,Combat.Discipline.forTrack(MINING).isPresent());
+    }
+    private static void combatClassification(){
+        for(var held:Combat.Discipline.values()){
+            equal(Combat.Discipline.ARCHERY,Combat.discipline(Combat.DamageKind.ARROW,held));
+            equal(Combat.Discipline.POLEARMS,Combat.discipline(Combat.DamageKind.THROWN_POLEARM,held));
+            equal(null,Combat.discipline(Combat.DamageKind.OTHER,held));
+            equal(held==Combat.Discipline.ARCHERY||held==Combat.Discipline.DEFENSE?null:held,
+                    Combat.discipline(Combat.DamageKind.MELEE,held));
+        }
+        equal(null,Combat.discipline(Combat.DamageKind.MELEE,null));
+        equal(Combat.Discipline.ARCHERY,Combat.discipline(Combat.DamageKind.ARROW,null));
+    }
+    private static void combatCurves(Combat.Settings s)throws Exception{
+        for(var d:Combat.Discipline.values()){
+            if(d==Combat.Discipline.DEFENSE)continue;
+            var t=rules.track(d.track());int previous=0;
+            for(int level=1;level<=t.maxLevel();level++){
+                var e=Combat.effect(s,t.progress(t.xpForLevel(level)),d,false,false);
+                equal(level,e.level());equal(true,e.damage()>=previous);equal(true,e.damage()>=8500&&e.damage()<=11500);
+                equal(0,e.armorReduction());equal(0,e.shieldWearReduction());previous=e.damage();
+            }
+            equal(8500,Combat.effect(s,t.progress(0),d,false,false).damage());
+            equal(11500,Combat.effect(s,t.progress(t.capXp()),d,false,false).damage());
+        }
+        var shortTrack=new Track(Combat.Discipline.BLADES.track(),Track.Kind.SKILL,12,4000,600,28);
+        equal(11500,Combat.effect(s,shortTrack.progress(shortTrack.capXp()),Combat.Discipline.BLADES,false,false).damage());
+        equal(8.5f,Combat.effect(s,shortTrack.progress(0),Combat.Discipline.BLADES,false,false).attack(10));
+        equal(11.5f,Combat.effect(s,shortTrack.progress(shortTrack.capXp()),Combat.Discipline.BLADES,false,false).attack(10));
+    }
+    private static void combatDefense(Combat.Settings s){
+        var d=Combat.Discipline.DEFENSE;var t=rules.track(d.track());int armor=0,shield=0;
+        for(int level=1;level<=t.maxLevel();level++){
+            var effect=Combat.effect(s,t.progress(t.xpForLevel(level)),d,true,true);
+            equal(10000,effect.damage());equal(true,effect.armorReduction()>=armor);equal(true,effect.shieldWearReduction()>=shield);
+            equal(true,effect.defend(10)>0&&effect.defend(10)<=10);equal(true,effect.shieldWear(10)>=1&&effect.shieldWear(10)<=10);
+            equal(1f,effect.shieldWear(1));equal(0f,effect.shieldWear(0));equal(3f,effect.shieldWear(3));armor=effect.armorReduction();shield=effect.shieldWearReduction();
+        }
+        var max=Combat.effect(s,t.progress(t.capXp()),d,true,true);
+        equal(1500,max.armorReduction());equal(2500,max.shieldWearReduction());equal(8.5f,max.defend(10));equal(7.5f,max.shieldWear(10));
+        equal(0,Combat.shieldDamageAttempts(2.99f));equal(4,Combat.shieldDamageAttempts(max.shieldWear(3.5f)));
+        equal(8,Combat.shieldDamageAttempts(max.shieldWear(10)));equal(0,Combat.shieldDamageAttempts(Float.NaN));
+        equal(0,Combat.effect(s,t.progress(t.capXp()),d,false,true).armorReduction());
+        equal(0,Combat.effect(s,t.progress(t.capXp()),d,true,false).shieldWearReduction());
+    }
+    private static void combatParity(Combat.Settings s){
+        var store=new ProgressionStore();UUID player=UUID.randomUUID(),npc=UUID.randomUUID(),other=UUID.randomUUID();
+        equal(Combat.profile(s,rules,store,player),Combat.profile(s,rules,store,npc));
+        equal(6,Combat.profile(s,rules,store,player).effects().size());equal(false,store.isDirty());equal(Map.of(),store.snapshot(player));
+        for(var d:Combat.Discipline.values())for(var action:d.actions())for(int i=0;i<20;i++){
+            int scale=Combat.rewardScale(s,Combat.Opponent.HOSTILE,3+i%5);
+            equal(store.awardScaled(player,rules,action,scale),store.awardScaled(npc,rules,action,scale));
+        }
+        equal(store.snapshot(player),store.snapshot(npc));equal(Combat.profile(s,rules,store,player),Combat.profile(s,rules,store,npc));
+        equal(Map.of(),store.snapshot(other));
+        equal(true,Combat.effect(s,rules,store,npc,Combat.Discipline.BLADES).level()>1);
+        equal(1,Combat.effect(s,rules,store,other,Combat.Discipline.BLADES).level());
+    }
+    private static void scaledAwards()throws Exception{
+        var store=new ProgressionStore();UUID actor=UUID.randomUUID();String action=Combat.Discipline.BLADES.action();
+        equal(Map.of("rpg_core:blades",3L,"rpg_core:dexterity",1L),store.awardScaled(actor,rules,action,5000));
+        equal(3L,store.totalXp(actor,"rpg_core:blades"));
+        var prior=store.snapshot(actor);store.markSaved();
+        equal(Map.of("rpg_core:blades",0L,"rpg_core:dexterity",0L),store.awardScaled(actor,rules,action,0));
+        equal(prior,store.snapshot(actor));equal(false,store.isDirty());
+        expect(IllegalArgumentException.class,()->store.awardScaled(actor,rules,action,-1));
+        expect(IllegalArgumentException.class,()->store.awardScaled(actor,rules,action,10001));
+        expect(IllegalArgumentException.class,()->store.awardScaled(actor,rules,"rpg_core:missing",5000));
+        expect(IllegalArgumentException.class,()->store.awardTogetherScaled(actor,rules,List.of(action,"rpg_core:missing"),5000));
+        equal(prior,store.snapshot(actor));equal(false,store.isDirty());
+        var one=new ProgressionStore();var two=new ProgressionStore();
+        equal(one.award(actor,rules,action),two.awardScaled(actor,rules,action,10000));
+        equal(one.snapshot(actor),two.snapshot(actor));
+        var huge=parse("version 1\ntrack skill rpg_core:blades 2 100 0 0\naction rpg_core:blade_hit rpg_core:blades=1000000\n");
+        store.awardScaled(actor,huge,action,10000);
+        equal(0L,store.awardScaled(actor,huge,action,10000).get("rpg_core:blades"));
+    }
+    private static void combatDamage(Combat.Settings s){
+        var hostile=Combat.Opponent.HOSTILE;
+        equal(0,Combat.attackRewardScale(s,hostile,0,0,20));
+        equal(0,Combat.attackRewardScale(s,hostile,.49f,0,20));
+        equal(833,Combat.attackRewardScale(s,hostile,.5f,0,20));
+        equal(5000,Combat.attackRewardScale(s,hostile,3,0,20));
+        equal(5000,Combat.attackRewardScale(s,hostile,0,3,20));
+        equal(5000,Combat.attackRewardScale(s,hostile,2,1,20));
+        equal(10000,Combat.attackRewardScale(s,hostile,100,0,20));
+        equal(1667,Combat.attackRewardScale(s,hostile,100,0,1));
+        equal(0,Combat.attackRewardScale(s,hostile,Float.NaN,0,20));
+        equal(0,Combat.attackRewardScale(s,hostile,Float.POSITIVE_INFINITY,0,20));
+        equal(0,Combat.attackRewardScale(s,hostile,-1,3,20));
+        equal(0,Combat.attackRewardScale(s,hostile,3,-1,20));
+    }
+    private static void combatProtection(Combat.Settings s){
+        var hostile=Combat.Opponent.HOSTILE;
+        equal(0,Combat.armorRewardScale(s,hostile,0,0));
+        equal(0,Combat.armorRewardScale(s,hostile,3,1));
+        equal(0,Combat.armorRewardScale(s,hostile,3,Float.NaN));
+        equal(5000,Combat.armorRewardScale(s,hostile,3,0));
+        equal(10000,Combat.armorRewardScale(s,hostile,20,0));
+        equal(0,Combat.armorRewardScale(s,Combat.Opponent.PASSIVE,3,0));
+    }
+    private static void combatOpponent(Combat.Settings s){
+        for(var o:Combat.Opponent.values()){
+            boolean trains=o==Combat.Opponent.HOSTILE||o==Combat.Opponent.ENGAGED;
+            equal(trains,Combat.trainingOpponent(s,o));equal(trains?10000:0,Combat.rewardScale(s,o,6));
+        }
+        var pvp=new Combat.Settings(true,true,8500,11500,1500,2500,50,600);
+        equal(10000,Combat.rewardScale(pvp,Combat.Opponent.PLAYER,6));
+        equal(0,Combat.rewardScale(pvp,Combat.Opponent.INVALID,6));
+        var disabled=new Combat.Settings(false,true,8500,11500,1500,2500,50,600);
+        equal(0,Combat.rewardScale(disabled,Combat.Opponent.HOSTILE,6));
+    }
+    private static void combatBlocks(Combat.Settings s){
+        var batch=new Combat.BlockBatch<String>(3);UUID player=UUID.randomUUID(),npc=UUID.randomUUID();
+        String a=new String("hit"),b=new String("hit"),cancelled=new String("cancelled");
+        equal(true,batch.record(a,player,Combat.Opponent.HOSTILE));
+        equal(false,batch.record(a,npc,Combat.Opponent.HOSTILE));
+        equal(true,batch.record(b,npc,Combat.Opponent.HOSTILE));
+        equal(true,batch.record(cancelled,player,Combat.Opponent.HOSTILE));
+        equal(false,batch.record("overflow",player,Combat.Opponent.HOSTILE));equal(3,batch.size());
+        var result=batch.finish(s,k->k==cancelled?0:3);
+        equal(List.of(new Combat.ShieldAward(player,5000),new Combat.ShieldAward(npc,5000)),result);
+        equal(0,batch.size());equal(List.of(),batch.finish(s,k->6));
+        equal(true,batch.record(a,player,Combat.Opponent.PASSIVE));
+        equal(List.of(),batch.finish(s,k->6));
+    }
+    private static void combatConfig(String defaults,Combat.Settings s)throws Exception{
+        equal(Combat.Settings.defaults(),s);
+        for(String changed:List.of(defaults.replace("version 1","version 2"),defaults+"unknown 1\n",
+                defaults+"enabled true\n",defaults.replace("enabled true","enabled yes"),
+                defaults.replace("novice_damage 8500","novice_damage 0"),defaults.replace("master_damage 11500","master_damage 16000"),
+                defaults.replace("armor_master 1500","armor_master 5000"),defaults.replace("shield_master 2500","shield_master -1"),
+                defaults.replace("minimum_damage 50","minimum_damage 700"),defaults.replace("full_damage 600","full_damage 10"),
+                defaults.replace("train_pvp false",""))){
+            expect(IOException.class,()->Combat.Settings.parse(new StringReader(changed)));
+        }
+        var custom=Combat.Settings.parse(new StringReader(defaults.replace("novice_damage 8500","novice_damage 10000").replace("train_pvp false","train_pvp true")));
+        equal(10000,custom.noviceDamage());equal(true,custom.trainPvp());
+    }
+    private static void combatDisabled(Combat.Settings s)throws Exception{
+        var store=new ProgressionStore();UUID actor=UUID.randomUUID();
+        var noBlade=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action rpg_core:blade_hit ")).toList()));
+        equal(Combat.Effect.NEUTRAL,Combat.effect(s,noBlade,store,actor,Combat.Discipline.BLADES));
+        var shieldOnly=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action rpg_core:armor_defend ")).toList()));
+        for(int i=0;i<30;i++)store.award(actor,shieldOnly,Combat.BLOCK_ACTION);
+        var defense=Combat.effect(s,shieldOnly,store,actor,Combat.Discipline.DEFENSE);
+        equal(0,defense.armorReduction());equal(true,defense.shieldWearReduction()>0);
+        var disabled=new Combat.Settings(false,false,8500,11500,1500,2500,50,600);
+        equal(Combat.Profile.EMPTY,Combat.profile(disabled,rules,store,actor));
+        expect(IllegalArgumentException.class,()->new Combat.Profile(Map.of(Combat.Discipline.BLADES,new Combat.Effect(1,100,10000,100,0))));
+        expect(IllegalArgumentException.class,()->new Combat.Profile(Map.of(Combat.Discipline.DEFENSE,Combat.Effect.NEUTRAL)));
+        expect(IllegalArgumentException.class,()->new Combat.Effect(0,0,9000,0,0));
+    }
+    private static void combatMigration()throws Exception{
+        String marker="# Phase 2.10 combat;";
+        String legacy=currentDefaults.substring(0,currentDefaults.indexOf(marker)).replace("rpg_core:blades=6","rpg_core:blades=9");
+        legacy+="\ntrack skill rpg_core:heavy_weapons 50 4000 600 28\naction rpg_core:heavy_weapon_hit rpg_core:heavy_weapons=11\n";
+        Path dir=Files.createTempDirectory("combat-upgrade"),config=dir.resolve("progression.rules");
+        try{
+            Files.writeString(config,legacy);var old=parse(legacy);var store=new ProgressionStore();UUID actor=UUID.randomUUID();
+            store.award(actor,old,Combat.Discipline.BLADES.action());store.award(actor,old,Combat.Discipline.HEAVY_WEAPONS.action());
+            equal(true,RulesFileUpgrade.enableCombat(config,currentDefaults));
+            equal(legacy,Files.readString(dir.resolve("progression.rules.pre-combat.bak")));
+            var upgraded=parse(Files.readString(config));
+            equal(9L,upgraded.awardsFor(Combat.Discipline.BLADES.action()).get(Combat.Discipline.BLADES.track()));
+            equal(50,upgraded.track(Combat.Discipline.HEAVY_WEAPONS.track()).maxLevel());
+            equal(11L,upgraded.awardsFor(Combat.Discipline.HEAVY_WEAPONS.action()).get(Combat.Discipline.HEAVY_WEAPONS.track()));
+            equal(9L,store.totalXp(actor,Combat.Discipline.BLADES.track()));equal(11L,store.totalXp(actor,Combat.Discipline.HEAVY_WEAPONS.track()));
+            for(var d:Combat.Discipline.values())for(String action:d.actions())equal(true,Combat.actionEnabled(upgraded,d,action));
+            String removed=String.join("\n",Files.readString(config).lines().filter(l->!l.startsWith("action rpg_core:archery_hit ")).toList());
+            Files.writeString(config,removed);equal(false,RulesFileUpgrade.enableCombat(config,currentDefaults));equal(removed,Files.readString(config));
+            String noBlade=String.join("\n",legacy.lines().filter(l->!l.startsWith("action rpg_core:blade_hit ")).toList());
+            Files.writeString(config,noBlade);equal(true,RulesFileUpgrade.enableCombat(config,currentDefaults));equal(false,parse(Files.readString(config)).hasAction("rpg_core:blade_hit"));
+            Files.writeString(config,"version 1\ntrack skill rpg_core:mining 20 4000 600 28\n");
+            equal(false,RulesFileUpgrade.enableCombat(config,currentDefaults));
+        }finally{Files.deleteIfExists(config);Files.deleteIfExists(dir.resolve("progression.rules.pre-combat.bak"));Files.deleteIfExists(dir);}
+    }
+    private static void combatTags(Path resources)throws Exception{
+        Path root=resources.resolve("data/rpg_core/tags");
+        for(String item:List.of("combat_blades","combat_heavy_weapons","combat_polearms","combat_archery","combat_shields"))
+            equal(true,Files.size(root.resolve("item/"+item+".json"))>40);
+        equal(true,Files.readString(root.resolve("item/combat_blades.json")).contains("#minecraft:swords"));
+        equal(true,Files.readString(root.resolve("item/combat_heavy_weapons.json")).contains("#minecraft:axes"));
+        equal(true,Files.readString(root.resolve("item/combat_archery.json")).contains("#rpg_core:woodworking_bows"));
+        equal(true,Files.readString(root.resolve("item/combat_shields.json")).contains("#rpg_core:smithing_shields"));
+        for(var m:SmithingCatalog.METALS){
+            equal(true,Files.readString(resources.resolve("data/minecraft/tags/item/swords.json")).contains(m.product(Smithing.Form.SWORD)));
+            equal(true,Files.readString(resources.resolve("data/minecraft/tags/item/axes.json")).contains(m.product(Smithing.Form.AXE)));
+            equal(true,Files.readString(root.resolve("item/smithing_shields.json")).contains(m.product(Smithing.Form.SHIELD)));
+        }
+        for(String id:List.of("combat_melee","combat_arrow","combat_thrown_polearm"))equal(true,Files.size(root.resolve("damage_type/"+id+".json"))>40);
+        equal(true,Files.readString(root.resolve("entity_type/combat_actors.json")).contains("minecraft:villager"));
+    }
+    private static void combatSave(Combat.Settings s)throws Exception{
+        var store=new ProgressionStore();UUID player=UUID.randomUUID(),npc=UUID.randomUUID();
+        for(int i=0;i<25;i++){
+            store.awardScaled(player,rules,Combat.Discipline.ARCHERY.action(),10000);
+            store.awardScaled(npc,rules,Combat.BLOCK_ACTION,5000);
+        }
+        var bytes=new ByteArrayOutputStream();store.write(bytes);var loaded=ProgressionStore.read(new ByteArrayInputStream(bytes.toByteArray()));
+        equal(store.snapshot(player),loaded.snapshot(player));equal(store.snapshot(npc),loaded.snapshot(npc));
+        equal(Combat.profile(s,rules,store,npc),Combat.profile(s,rules,loaded,npc));
+        equal(0L,loaded.totalXp(player,Combat.Discipline.DEFENSE.track()));
+        equal(0L,loaded.totalXp(npc,Combat.Discipline.ARCHERY.track()));
+        equal(true,Combat.effect(s,rules,loaded,player,Combat.Discipline.ARCHERY).damage()>s.noviceDamage());
     }
 
     private static void test(String name, Checked action) throws Exception {

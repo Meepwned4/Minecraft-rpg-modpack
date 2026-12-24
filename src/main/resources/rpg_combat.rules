@@ -1,0 +1,11 @@
+# Damage multipliers and reductions are basis points (10000 = 100%).
+# Minimum/full reward damage is in hundredths of a health point.
+version 1
+enabled true
+train_pvp false
+novice_damage 8500
+master_damage 11500
+armor_master 1500
+shield_master 2500
+minimum_damage 50
+full_damage 600

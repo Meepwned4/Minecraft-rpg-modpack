@@ -44,7 +44,17 @@ public final class ProgressionStore {
 
     /** Atomically resolve all configured actions before touching the actor ledger. */
     public Map<String, Long> awardTogether(UUID actor, Rules rules, List<String> actions) {
+        return awardTogetherScaled(actor,rules,actions,10000);
+    }
+
+    /** A bounded fraction of a configured completed action; no arbitrary XP or identities from clients. */
+    public Map<String, Long> awardScaled(UUID actor, Rules rules, String action, int scale) {
+        return awardTogetherScaled(actor,rules,List.of(action),scale);
+    }
+
+    public Map<String, Long> awardTogetherScaled(UUID actor, Rules rules, List<String> actions, int scale) {
         Objects.requireNonNull(actor, "actor");
+        if(scale<0||scale>10000)throw new IllegalArgumentException("Invalid reward scale");
         if (actions.isEmpty() || actions.size() > 2 || new HashSet<>(actions).size() != actions.size())
             throw new IllegalArgumentException("Invalid linked actions");
         Map<String, Long> awards = new LinkedHashMap<>();
@@ -59,7 +69,7 @@ public final class ProgressionStore {
             String track = entry.getKey();
             long old = existing.getOrDefault(track, 0L);
             long remaining = Math.max(0, rules.track(track).capXp() - old);
-            long delta = Math.min(remaining, entry.getValue());
+            long delta = Math.min(remaining, (entry.getValue()*scale+5000)/10000);
             applied.put(track, delta);
             if (delta > 0) updates.put(track, old + delta);
         }

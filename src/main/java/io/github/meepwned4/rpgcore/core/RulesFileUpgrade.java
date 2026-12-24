@@ -267,6 +267,38 @@ public final class RulesFileUpgrade {
         replaceWithBackup(config,updated.toString(),".pre-metallurgy.bak");return true;
     }
 
+    /** Enable the new disciplines once, preserve custom tracks/actions and deliberate removal of Blades. */
+    public static boolean enableCombat(Path config,String defaults)throws IOException{
+        String marker="# Phase 2.10 combat; retain marker to intentionally disable tracks/actions.";
+        String existing=Files.readString(config,StandardCharsets.UTF_8);
+        if(existing.lines().anyMatch(line->line.strip().equals(marker)))return false;
+        Rules old=Rules.parse(new StringReader(existing)),stock=Rules.parse(new StringReader(defaults));
+        // Blades was the existing combat placeholder; a custom world without it is not opted into combat.
+        Track blades=old.tracks().get(Combat.Discipline.BLADES.track());
+        if(blades==null||blades.kind()!=Track.Kind.SKILL)return false;
+        var updated=new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        var available=new LinkedHashSet<>(old.tracks().keySet());
+        for(var d:Combat.Discipline.values()){
+            Track track=old.tracks().get(d.track());
+            if(track!=null&&track.kind()!=Track.Kind.SKILL)continue;
+            if(track==null){
+                String line=defaults.lines().map(RulesFileUpgrade::directive)
+                        .filter(l->l.startsWith("track skill "+d.track()+" ")).findFirst().orElseThrow();
+                updated.append(line).append("\n");available.add(d.track());
+            }
+            for(String action:d.actions()){
+                // Do not re-enable an explicitly removed legacy Blades action.
+                if(old.hasAction(action)||d==Combat.Discipline.BLADES)continue;
+                updated.append("action ").append(action);
+                for(var e:new TreeMap<>(stock.awardsFor(action)).entrySet())
+                    if(available.contains(e.getKey()))updated.append(" ").append(e.getKey()).append("=").append(e.getValue());
+                updated.append("\n");
+            }
+        }
+        try{Rules.parse(new StringReader(updated.toString()));}catch(IOException incompatible){return false;}
+        replaceWithBackup(config,updated.toString(),".pre-combat.bak");return true;
+    }
+
     private static String directive(String line) {
         return line.split("#", 2)[0].strip().replaceAll("\\s+", " ");
     }

@@ -2,6 +2,8 @@ package io.github.meepwned4.rpgcore.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
+import io.github.meepwned4.rpgcore.core.Combat;
+import io.github.meepwned4.rpgcore.item.CombatEquipment;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
 import io.github.meepwned4.rpgcore.item.MaterialQualityItems;
@@ -44,13 +46,14 @@ public final class ClientSkills {
         SkillsNetwork.setMiningReceiver(ClientSkills::receiveMiningProfile);
         SkillsNetwork.setWoodcuttingReceiver(ClientSkills::receiveWoodcuttingProfile);
         SkillsNetwork.setTechniqueReceiver(ClientSkills::receiveTechniques);
+        SkillsNetwork.setCombatReceiver(ClientSkills::receiveCombatProfile);
     }
 
     @SubscribeEvent
     public static void onTick(ClientTickEvent.Post event) {
         var minecraft = Minecraft.getInstance();
         if (minecraft.player != null && minecraft.getConnection() != null
-                && (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile() || !SkillsNetwork.hasClientWoodcuttingProfile())) {
+                && (!SkillsNetwork.hasClientMiningProfile() || !SkillsNetwork.hasClientTechniqueProfile() || !SkillsNetwork.hasClientWoodcuttingProfile() || !SkillsNetwork.hasClientCombatProfile())) {
             if (++profileRetryTicks >= 20) {
                 profileRetryTicks = 0;
                 // Existing rate-limited, read-only request; stop as soon as the profile arrives.
@@ -149,6 +152,21 @@ public final class ClientSkills {
         var player = minecraft.player;
         // Creative inventory/search tooltips may not provide the local player.
         if (player == null || (event.getEntity() != null && event.getEntity() != player)) return;
+        var discipline=CombatEquipment.equipment(event.getItemStack());
+        if(discipline!=null&&SkillsNetwork.hasClientCombatProfile()&&!player.isCreative()&&!player.isSpectator()){
+            var effect=SkillsNetwork.clientCombatProfile().effect(discipline);
+            if(effect.level()>0){
+                if(discipline==Combat.Discipline.DEFENSE){
+                    String info=CombatEquipment.shield(event.getItemStack())
+                            ?"Defense: shield wear -"+Combat.percent(effect.shieldWearReduction())
+                            :"Defense: remaining damage -"+Combat.percent(effect.armorReduction());
+                    event.getToolTip().add(Component.literal(info).withStyle(ChatFormatting.GOLD));
+                }else{
+                    event.getToolTip().add(Component.translatable("track."+discipline.track().replace(':','.'))
+                            .append(" Lv. "+effect.level()+" | Combat damage: "+Combat.percent(effect.damage())).withStyle(ChatFormatting.GOLD));
+                }
+            }
+        }
         if (event.getItemStack().is(ItemTags.AXES)) {
             if (!SkillsNetwork.hasClientWoodcuttingProfile()) {
                 event.getToolTip().add(Component.literal("Woodcutting proficiency: waiting for server").withStyle(ChatFormatting.GRAY));
@@ -217,6 +235,10 @@ public final class ClientSkills {
 
     private static void receiveTechniques(MiningTechniques.Profile profile) {
         if (Minecraft.getInstance().screen instanceof SkillsScreen screen) screen.acceptTechniques(profile);
+    }
+
+    private static void receiveCombatProfile(Combat.Profile profile){
+        if(Minecraft.getInstance().screen instanceof SkillsScreen screen)screen.acceptCombat(profile);
     }
 
     private static void receiveSnapshot(SkillSnapshot snapshot) {

@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.network;
 
 import io.github.meepwned4.rpgcore.core.AwardNotice;
+import io.github.meepwned4.rpgcore.core.Combat;
 import io.github.meepwned4.rpgcore.core.Forestry;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
@@ -34,7 +35,15 @@ public final class SkillsNetwork {
     private static volatile Consumer<MiningTechniques.Profile> techniqueReceiver = ignored -> {};
     private static volatile WoodcuttingProfile clientWoodcutting;
     private static volatile Consumer<MiningProficiency.Profile> woodcuttingReceiver = ignored -> {};
+    private static volatile Combat.Profile clientCombat;
+    private static volatile Consumer<Combat.Profile> combatReceiver=ignored->{};
     private SkillsNetwork() {}
+    public static boolean hasClientCombatProfile(){return clientCombat!=null;}
+    public static Combat.Profile clientCombatProfile(){return clientCombat==null?Combat.Profile.EMPTY:clientCombat;}
+    public static void setCombatReceiver(Consumer<Combat.Profile> receiver){combatReceiver=java.util.Objects.requireNonNull(receiver);}
+    public static void sendCombatProfile(ServerPlayer player,Combat.Profile profile){
+        PacketDistributor.sendToPlayer(player,new CombatProfile(profile));
+    }
 
     public static boolean hasClientWoodcuttingProfile() { return clientWoodcutting != null; }
     public static MiningProficiency.Profile clientWoodcuttingProfile() {
@@ -78,6 +87,7 @@ public final class SkillsNetwork {
         clientMiningProfile = null;
         clientTechniqueProfile = null;
         clientWoodcutting = null;
+        clientCombat = null;
     }
 
     public static void sendMiningProfile(ServerPlayer player, MiningProficiency.Profile profile) {
@@ -100,9 +110,10 @@ public final class SkillsNetwork {
     }
 
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar = event.registrar("13");
+        var registrar = event.registrar("14");
         registrar.playToServer(Request.TYPE, Request.CODEC, SkillsNetwork::handleRequest);
         registrar.playToClient(Response.TYPE, Response.CODEC, SkillsNetwork::handleResponse);
+        registrar.playToClient(CombatProfile.TYPE,CombatProfile.CODEC,SkillsNetwork::handleCombatProfile);
         registrar.playToClient(Award.TYPE, Award.CODEC, SkillsNetwork::handleAward);
         registrar.playToClient(WoodcuttingProfile.TYPE, WoodcuttingProfile.CODEC, SkillsNetwork::handleWoodcuttingProfile);
         registrar.playToClient(MiningProfile.TYPE, MiningProfile.CODEC, SkillsNetwork::handleMiningProfile);
@@ -126,7 +137,41 @@ public final class SkillsNetwork {
             sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
             sendWoodcuttingProfile(player, RpgCoreApi.woodcuttingProfile(player.getServer(), player.getUUID()),
                     RpgCoreApi.forestry(player.getServer()).speciesMask());
+            sendCombatProfile(player,RpgCoreApi.combatProfile(player.getServer(),player.getUUID()));
         });
+    }
+
+    private static void handleCombatProfile(CombatProfile payload,IPayloadContext context){
+        context.enqueueWork(()->{clientCombat=payload.profile();combatReceiver.accept(payload.profile());});
+    }
+    /** Read-only, bounded server effect profile for the six combat disciplines. */
+    public record CombatProfile(Combat.Profile profile) implements CustomPacketPayload {
+        public CombatProfile{java.util.Objects.requireNonNull(profile);}
+        public static final Type<CombatProfile> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath("rpg_core","combat_profile"));
+        public static final StreamCodec<RegistryFriendlyByteBuf,CombatProfile> CODEC=new StreamCodec<>(){
+            @Override public CombatProfile decode(RegistryFriendlyByteBuf buf){
+                int count=buf.readUnsignedByte();
+                var disciplines=Combat.Discipline.values();
+                if(count>disciplines.length)throw new IllegalArgumentException("Too many combat disciplines");
+                var effects=new java.util.EnumMap<Combat.Discipline,Combat.Effect>(Combat.Discipline.class);
+                for(int i=0;i<count;i++){
+                    int ordinal=buf.readUnsignedByte();
+                    if(ordinal>=disciplines.length)throw new IllegalArgumentException("Invalid combat discipline");
+                    var effect=new Combat.Effect(buf.readVarInt(),buf.readVarInt(),buf.readVarInt(),buf.readVarInt(),buf.readVarInt());
+                    if(effects.putIfAbsent(disciplines[ordinal],effect)!=null)throw new IllegalArgumentException("Duplicate combat discipline");
+                }
+                return new CombatProfile(new Combat.Profile(effects));
+            }
+            @Override public void encode(RegistryFriendlyByteBuf buf,CombatProfile value){
+                buf.writeByte(value.profile().effects().size());
+                for(var d:Combat.Discipline.values()){
+                    var e=value.profile().effects().get(d);if(e==null)continue;
+                    buf.writeByte(d.ordinal());buf.writeVarInt(e.level());buf.writeVarInt(e.maxLevel());
+                    buf.writeVarInt(e.damage());buf.writeVarInt(e.armorReduction());buf.writeVarInt(e.shieldWearReduction());
+                }
+            }
+        };
+        @Override public Type<CombatProfile> type(){return TYPE;}
     }
 
     private static void handleResponse(Response response, IPayloadContext context) {

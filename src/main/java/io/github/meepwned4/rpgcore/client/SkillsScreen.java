@@ -1,6 +1,7 @@
 package io.github.meepwned4.rpgcore.client;
 
 import io.github.meepwned4.rpgcore.core.SkillSnapshot;
+import io.github.meepwned4.rpgcore.core.Combat;
 import io.github.meepwned4.rpgcore.core.Forestry;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
@@ -22,7 +23,8 @@ final class SkillsScreen extends Screen {
     private static final int ROW_HEIGHT = 47, MINING_ROW_HEIGHT = 56;
     private SkillSnapshot snapshot;
     private MiningProficiency.Profile miningProfile;
-    private boolean miningView, woodcuttingView;
+    private boolean miningView, woodcuttingView, combatView;
+    private Combat.Profile combatProfile;
     private MiningProficiency.Profile woodcuttingProfile;
     private MiningTechniques.Profile techniqueProfile;
     private final Map<MiningTechniques.Mode, Button> modeButtons = new java.util.EnumMap<>(MiningTechniques.Mode.class);
@@ -30,7 +32,7 @@ final class SkillsScreen extends Screen {
     private Track.Kind category = Track.Kind.SKILL;
     private List<SkillSnapshot.Entry> visible = List.of();
     private int page, columns, perPage, left, panelWidth, top, bottom, listTop, cardWidth, ticks;
-    private Button skills, attributes, mining, woodcutting, previous, next;
+    private Button skills, attributes, mining, woodcutting, combat, previous, next;
 
     SkillsScreen() { super(Component.translatable("screen.rpg_core.skills")); }
 
@@ -43,12 +45,13 @@ final class SkillsScreen extends Screen {
         listTop = top + 48;
         miningProfile = SkillsNetwork.hasClientMiningProfile() ? SkillsNetwork.clientMiningProfile() : null;
         woodcuttingProfile = SkillsNetwork.hasClientWoodcuttingProfile() ? SkillsNetwork.clientWoodcuttingProfile() : null;
+        combatProfile=SkillsNetwork.hasClientCombatProfile()?SkillsNetwork.clientCombatProfile():null;
         techniqueProfile = SkillsNetwork.hasClientTechniqueProfile() ? SkillsNetwork.clientTechniqueProfile() : null;
         columns = panelWidth >= 460 ? 2 : 1;
         cardWidth = (panelWidth - 20 - (columns - 1) * 6) / columns;
         perPage = columns * Math.max(1, (bottom - 32 - listTop) / ROW_HEIGHT);
 
-        int tabWidth = Math.min(116, (panelWidth - 32) / 4);
+        int tabWidth = Math.min(116, (panelWidth - 36) / 5);
         skills = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.skills.tab"),
                 b -> select(Track.Kind.SKILL)).bounds(left + 10, top + 23, tabWidth, 20).build());
         attributes = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.attributes.tab"),
@@ -57,6 +60,8 @@ final class SkillsScreen extends Screen {
                 b -> selectMining()).bounds(left + 18 + 2 * tabWidth, top + 23, tabWidth, 20).build());
         woodcutting = addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.woodcutting.tab"),
                 b -> selectWoodcutting()).bounds(left + 22 + 3 * tabWidth, top + 23, tabWidth, 20).build());
+        combat=addRenderableWidget(Button.builder(Component.translatable("screen.rpg_core.combat.tab"),
+                b->selectCombat()).bounds(left+26+4*tabWidth,top+23,tabWidth,20).build());
         modeButtons.clear();
         for (var mode : MiningTechniques.Mode.values()) {
             var button = addRenderableWidget(Button.builder(Component.literal(mode.label()),
@@ -81,6 +86,7 @@ final class SkillsScreen extends Screen {
     private void select(Track.Kind kind) {
         miningView = false;
         woodcuttingView = false;
+        combatView = false;
         category = kind;
         page = 0;
         updateView();
@@ -89,6 +95,7 @@ final class SkillsScreen extends Screen {
     private void selectMining() {
         miningView = true;
         woodcuttingView = false;
+        combatView = false;
         page = 0;
         updateView();
         request();
@@ -97,9 +104,13 @@ final class SkillsScreen extends Screen {
     private void selectWoodcutting() {
         miningView = false;
         woodcuttingView = true;
+        combatView = false;
         page = 0;
         updateView();
         request();
+    }
+    private void selectCombat(){
+        miningView=false;woodcuttingView=false;combatView=true;category=Track.Kind.SKILL;page=0;updateView();request();
     }
     private boolean toolView() { return miningView || woodcuttingView; }
     private MiningProficiency.Profile activeProfile() { return woodcuttingView ? woodcuttingProfile : miningProfile; }
@@ -127,15 +138,16 @@ final class SkillsScreen extends Screen {
 
     private void updateView() {
         visible = snapshot == null ? List.of() : snapshot.entries().stream()
-                .filter(entry -> entry.kind() == category).toList();
+                .filter(entry -> entry.kind() == category && (!combatView||Combat.Discipline.forTrack(entry.id()).isPresent())).toList();
         visibleTools = activeProfile() == null ? List.of() : activeProfile().orderedTools();
-        listTop = top + (miningView ? 84 : woodcuttingView ? 62 : 48);
+        listTop = top + (miningView ? 84 : woodcuttingView || combatView ? 62 : 48);
         perPage = columns * Math.max(1, (bottom - 32 - listTop) / (toolView() ? MINING_ROW_HEIGHT : ROW_HEIGHT));
         page = Math.max(0, Math.min(page, pageCount() - 1));
-        skills.active = toolView() || category != Track.Kind.SKILL;
-        attributes.active = toolView() || category != Track.Kind.ATTRIBUTE;
+        skills.active = toolView() || combatView || category != Track.Kind.SKILL;
+        attributes.active = toolView() || combatView || category != Track.Kind.ATTRIBUTE;
         mining.active = !miningView;
         woodcutting.active = !woodcuttingView;
+        combat.active = !combatView;
         modeButtons.forEach((mode, button) -> {
             button.visible = miningView;
             button.active = miningView && techniqueProfile != null && mode != techniqueProfile.selected()
@@ -161,6 +173,8 @@ final class SkillsScreen extends Screen {
         woodcuttingProfile = profile;
         updateView();
     }
+
+    void acceptCombat(Combat.Profile profile){combatProfile=profile;updateView();}
 
     void acceptTechniques(MiningTechniques.Profile profile) {
         techniqueProfile = profile;
@@ -231,6 +245,7 @@ final class SkillsScreen extends Screen {
         } else if (visible.isEmpty()) {
             g.drawString(font, Component.translatable("screen.rpg_core.empty"), left + 10, listTop + 8, MUTED, false);
         } else {
+            if(combatView)g.drawString(font,font.plainSubstrByWidth("Practice in real combat; no weapon skill locks.",panelWidth-20),left+10,top+49,GOLD,false);
             int start = page * perPage;
             for (int i = start; i < Math.min(start + perPage, visible.size()); i++) {
                 int index = i - start;
@@ -256,11 +271,24 @@ final class SkillsScreen extends Screen {
         } else if (hovered != null) {
             var e = hovered;
             String details = e.mastered() ? "Mastered" : e.xpIntoLevel() + " / " + e.xpForLevel() + " XP this level";
-            g.renderComponentTooltip(font, List.of(Component.literal(displayName(e)),
+            java.util.ArrayList<Component> lines=new java.util.ArrayList<>(List.of(Component.literal(displayName(e)),
                     Component.literal("Level " + e.level() + " / " + e.maxLevel()),
                     Component.literal(e.totalXp() + " total XP"),
                     Component.literal(details),
-                    Component.literal(e.mastered() ? "Maximum level reached" : e.xpToNext() + " XP to next level")), mouseX, mouseY);
+                    Component.literal(e.mastered() ? "Maximum level reached" : e.xpToNext() + " XP to next level")));
+            Combat.Discipline.forTrack(e.id()).ifPresent(d->{
+                lines.add(Component.literal(d.instruction()));
+                if(combatProfile==null)lines.add(Component.literal("Waiting for combat profile"));
+                else {
+                    var effect=combatProfile.effect(d);
+                    if(effect.level()==0)lines.add(Component.literal("Combat effect disabled by world rules"));
+                    else if(d==Combat.Discipline.DEFENSE){
+                        lines.add(Component.literal("Remaining armored damage: -"+Combat.percent(effect.armorReduction())));
+                        lines.add(Component.literal("Shield wear: -"+Combat.percent(effect.shieldWearReduction())));
+                    }else lines.add(Component.literal("Damage: "+Combat.percent(effect.damage())+" of normal"));
+                }
+            });
+            g.renderComponentTooltip(font,lines,mouseX,mouseY);
         }
     }
 
@@ -303,6 +331,13 @@ final class SkillsScreen extends Screen {
         g.fill(x + 6, y + 16, x + 6 + barW, y + 21, 0xFF414244);
         g.fill(x + 6, y + 16, x + 6 + (int) (barW * entry.fraction()), y + 21, GOLD);
         String total = entry.totalXp() + " total XP";
+        if(combatView){
+            var d=Combat.Discipline.forTrack(entry.id()).orElseThrow();
+            var effect=combatProfile==null?Combat.Effect.NEUTRAL:combatProfile.effect(d);
+            total=combatProfile==null?"Waiting for profile":effect.level()==0?"Not enabled":d==Combat.Discipline.DEFENSE
+                    ?"Armor -"+Combat.percent(effect.armorReduction())+" | Shield -"+Combat.percent(effect.shieldWearReduction())
+                    :"Damage: "+Combat.percent(effect.damage());
+        }
         String next = entry.mastered() ? "Mastered" : entry.xpToNext() + " XP to next";
         g.drawString(font, font.plainSubstrByWidth(total, barW), x + 6, y + 24, MUTED, false);
         g.drawString(font, font.plainSubstrByWidth(next, barW), x + 6, y + 33, entry.mastered() ? GOLD : TEXT, false);

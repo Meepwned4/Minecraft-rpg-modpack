@@ -92,6 +92,7 @@ final class MiningActions {
             SkillsNetwork.sendMiningProfile(player, RpgCoreApi.miningProfile(player.getServer(), player.getUUID()));
             SkillsNetwork.sendWoodcuttingProfile(player, RpgCoreApi.woodcuttingProfile(player.getServer(), player.getUUID()),
                     RpgCoreApi.forestry(player.getServer()).speciesMask());
+            SkillsNetwork.sendCombatProfile(player,RpgCoreApi.combatProfile(player.getServer(),player.getUUID()));
         }
     }
 

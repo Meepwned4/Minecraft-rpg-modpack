@@ -14,7 +14,7 @@ track attribute rpg_core:perception 100 4000 600 28
 track attribute rpg_core:intellect 100 4000 600 28
 track attribute rpg_core:willpower 100 4000 600 28
 
-# Mining, Salvaging, Prospecting and Woodcutting actions are wired; the remaining actions are reserved.
+# Completed Mining, Salvaging, Prospecting, Forestry, crafting and combat actions; Farming remains a placeholder.
 # action <id> <track>=<xp> ...
 action rpg_core:mine_ore rpg_core:mining=12 rpg_core:endurance=3
 action rpg_core:mine_stone rpg_core:mining=4 rpg_core:endurance=1
@@ -61,3 +61,16 @@ action rpg_core:repair_metal_tool rpg_core:smithing=5
 action rpg_core:cast_metal rpg_core:smithing=8
 action rpg_core:treat_metal rpg_core:smithing=5
 action rpg_core:assemble_armor rpg_core:smithing=16 rpg_core:strength=2 rpg_core:dexterity=2
+
+# Phase 2.10 combat; retain marker to intentionally disable tracks/actions.
+track skill rpg_core:heavy_weapons 100 4000 600 28
+track skill rpg_core:polearms 100 4000 600 28
+track skill rpg_core:archery 100 4000 600 28
+track skill rpg_core:unarmed_combat 100 4000 600 28
+track skill rpg_core:defense 100 4000 600 28
+action rpg_core:heavy_weapon_hit rpg_core:heavy_weapons=6 rpg_core:strength=2 rpg_core:endurance=1
+action rpg_core:polearm_hit rpg_core:polearms=6 rpg_core:dexterity=1 rpg_core:strength=1
+action rpg_core:archery_hit rpg_core:archery=6 rpg_core:dexterity=1 rpg_core:perception=2
+action rpg_core:unarmed_hit rpg_core:unarmed_combat=10 rpg_core:strength=1 rpg_core:endurance=1
+action rpg_core:armor_defend rpg_core:defense=6 rpg_core:endurance=2
+action rpg_core:shield_block rpg_core:defense=6 rpg_core:endurance=2 rpg_core:strength=1

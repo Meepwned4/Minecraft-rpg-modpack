@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. The current standalone engine suite passes 187/187. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. The current standalone engine suite passes 202/202. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -72,8 +72,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes eight skills and six attributes. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. The remaining registered skills are placeholders. The 31-skill list is a design target, not a promise that each
+The current alpha exposes thirteen skills and six attributes; twelve skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming remains a registered placeholder. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -2297,6 +2297,124 @@ quench and temper it, assemble a tool, compare its actual stats, construct
 and wear armor, block damage with a shield, repair both, and verify output
 and metadata after reopening the world.
 
+## Phase 2.10 — Combat skill progression
+
+Combat deliberately retains Minecraft's ordinary movement, attacks, charge,
+draw, shield angles, enchantments, durability, invulnerability frames and PvP
+rules. No new combo inputs, timing minigames, skill gates, random hit checks
+or weapon catalog are required. The original Smithing swords, axes, armor
+and shields and the Woodworking bows already have their own models/artwork
+and participate alongside vanilla equipment.
+
+| Discipline | Real completed practice | Linked attributes |
+| --- | --- | --- |
+| Blades | Sword or tagged blade melee damage | Dexterity |
+| Heavy Weapons | Axe, mace or tagged heavy-weapon melee damage | Strength, Endurance |
+| Polearms | Trident melee/throw or tagged polearm melee damage | Strength, Dexterity |
+| Archery | Arrow impact from a bow or crossbow | Dexterity, Perception |
+| Unarmed Combat | Empty-handed melee damage | Strength, Endurance |
+| Defense | Actual armor mitigation or successful shield block | Endurance; Strength on blocks |
+
+Vanilla tridents are the initial polearm family; a separate spear or modular
+weapon catalog is not needed for this milestone. Unrecognized items do not
+silently train Unarmed. A projectile is classified from its actual source and
+owner, never the shooter's current held item. Proficiency uses the actor's
+level at impact. Fire, poison, environmental damage, thorns, explosions and
+other unclassified damage are not weapon practice.
+
+### Real skill effects
+
+Default weapon proficiency rises from 85% of normal damage at level 1 to
+115% at level 100, respecting custom maximum skill levels. It modifies
+incoming physical damage before native armor or blocking. Material and
+craftsmanship statistics still matter, and the skill never replaces them.
+Defense starts at no extra reduction and adds up to 15% reduction of
+remaining armored physical combat damage, plus up to 25% lower shield-wear
+input. Actual vanilla wear rounding and minimum wearing-hit threshold remain
+in effect. These are deliberately modest, configurable benefits rather than
+exponential power progression. Attribute awards train the same existing
+attributes but this phase does not add another stacked damage bonus.
+
+### Training and authority
+
+- Offensive practice requires confirmed health damage or consumed absorption
+  from the native post-damage event. A miss, swing, impervious target or
+  fully shield-blocked hit does not award weapon XP.
+- Defense trains from actual armor reduction or a successfully committed shield
+  block. A bounded level-tick receipt stores each block's real damage-container
+  identity and reads its final blocked amount after the event returns; cancelled
+  or zero blocks cannot award XP. Partial shield blocks do not award separate
+  armor XP for the same hit.
+- A default minimum of 0.5 health points of meaningful damage or mitigation
+  qualifies; awards scale up to the configured action at 6 health points.
+  This limits weak-hit and overkill farming while allowing unarmed practice.
+  Configured linked awards are scaled atomically and remain subject to the
+  existing XP caps. Passive livestock, self-hits, allies, fake players,
+  Creative/Spectator actors and ordinary environmental damage do not train.
+  Hostile creatures and actively engaged neutral opponents are valid.
+  Player-target training is disabled by default; PvP damage itself is not
+  disabled by this setting. Hostile-mob combat farms are not eliminated.
+- The same event adapter and ledger apply to actual enrolled NPCs, whose
+  UUIDs remain separate from players. Ordinary transient monsters are not
+  automatically enrolled, which avoids creating a persistent record for every
+  mob. Villagers and wandering traders are in the default
+  `rpg_core:combat_actors` entity-type tag; trusted NPC code can add its own
+  types to the tag or use the server-owned `rpg_core_combat_actor` entity tag.
+  Enrolled entities still need actual AI, equipment, and native attacks to
+  fight. For custom NPC classes using shields, implement their
+  `hurtCurrentlyUsedShield(float)` hook via
+  `CombatActions.damageNpcShield(this, adjustedDamage)`; this consumes their
+  actual equipped shield using the vanilla durability threshold and the
+  already-adjusted damage. Vanilla players handle shield wear natively.
+  No new autonomous companion behavior, pathing or combat orders are added.
+
+### Readout and configuration
+
+Open the character sheet with **K** and use the **Combat** tab. Each
+discipline displays its level, XP to next, the actual server-calculated
+damage or defense effect, and practice guidance on hover. Weapon, armor and
+shield tooltips also show the relevant current effect. The read-only
+`/rpgcombat` command reports your own stats; operators may inspect a loaded
+living entity with `/rpgcombat <actor>`. None of these interfaces can grant XP.
+
+World-local `rpg_core/combat.rules` controls the feature, player-target XP,
+novice/master damage, maximum armor/ shield reduction and reward thresholds.
+`progression.rules` controls skill caps, curves and linked action awards.
+Weapon and damage-type tags allow new content to participate without adding
+special-case XP logic. Existing Blades XP and custom rules are retained.
+Existing worlds with the Blades track receive the other five disciplines and
+six missing actions once; a migration backup and marker preserve deliberate
+removals. Worlds without Blades are left unchanged. An intentionally removed
+action disables its associated combat effect and awards. Protocol 14 requires
+matching client/server versions.
+
+### Verification and acceptance
+
+202/202 standalone tests pass (15 additional combat checks): source
+classification, all skills and linked attributes, damage and defense curves,
+player/NPC parity, fractional XP, cap/atomicity, valid completed damage,
+shield receipts, opponent filtering, disabled rules, migration, data tags,
+and save/reload. Smithing, material and woodworking content validators remain
+compatible. Neither a full NeoForge compile nor actual in-game combat was
+possible in the current environment: the Gradle distribution download is
+blocked. The new values remain provisional until in-game balance testing.
+
+Recommended local acceptance:
+1. In Survival, open the Combat tab and equip a plain sword. Hit a hostile
+   mob and verify Blades XP and normal native hit cooldown; empty swings,
+   Creative hits and attacks on passive livestock should give no combat XP.
+2. Use axes/maces, tridents (both melee and throw), bows/crossbows and bare
+   hands; only the matching discipline and linked attributes should advance.
+   Swap weapons while an arrow is in flight and verify Archery credit.
+3. Wear armor and deliberately block a hostile attack with a shield.
+   Check Defense gains, block orientation, shield durability and no duplicate
+   armor award on a block. Environmental damage should give no Defense XP.
+4. Verify the Combat tab and gear tooltip change after a level-up, and after
+   save/reload. An operator can tag a suitable loaded NPC combatant with
+   `/tag <entity> add rpg_core_combat_actor` and inspect its separate progress
+   with `/rpgcombat <entity>`. The tag does not add AI or make it attack.
+5. Verify old world's Smithing/Mining and Blades XP and custom rules survive.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -2409,6 +2527,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
 | Phase 2.9a Progressive Smithing | 176/176 cumulative standalone tests; 35 portable workpiece identities, geometry and defect simulation, shared player/NPC station adapter and order planner; Minecraft runtime pending. |
 | Phase 2.9 Smithing | 164/164 cumulative standalone tests; 35 metals, 16 alloys, 455 items, forge, anvil, 175 functional equipment identities; actual Minecraft validation pending. |
@@ -2426,7 +2545,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Smithing is the latest major skill (Phase 2.9b casting, heat treatment and armoring with shared NPC order planning); the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Combat skill and farming work remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Farming and other skill implementations remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |
