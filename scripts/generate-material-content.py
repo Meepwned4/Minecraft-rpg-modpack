@@ -185,7 +185,7 @@ item_model("survey_lens"); png(ART+"textures/item/survey_lens.png",lens)
 # Catalog additions use dedicated tags referenced from the existing training tags.
 tag(DATA+"tags/block/catalog_ores.json",ore_ids)
 tag(DATA+"tags/block/catalog_rich_ores.json",rich_ids)
-tag(RES+"data/minecraft/tags/block/mineable/pickaxe.json",["rpg_core:smithing_forge","rpg_core:smithing_anvil","rpg_core:casting_table","rpg_core:quenching_trough","rpg_core:armorer_bench"]+ore_ids+rich_ids)
+tag(RES+"data/minecraft/tags/block/mineable/pickaxe.json",["rpg_core:smithing_forge","rpg_core:smithing_anvil","rpg_core:casting_table","rpg_core:quenching_trough","rpg_core:armorer_bench","rpg_core:cooking_station"]+ore_ids+rich_ids)
 for tier,ids in tiers.items(): tag(RES+"data/minecraft/tags/block/needs_"+tier+"_tool.json",ids)
 # Explicit negative-tool tags also enforce requirements on the 1.21 tool component API.
 for tool,ids in {"wooden":ore_ids+rich_ids,"gold":ore_ids+rich_ids,

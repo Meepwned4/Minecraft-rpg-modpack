@@ -1,0 +1,2397 @@
+[
+  {
+    "id": "flour",
+    "label": "Grind Grain Flour",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_flour",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Grain",
+        "ids": [
+          "minecraft:wheat",
+          "rpg_core:barley",
+          "rpg_core:rye",
+          "rpg_core:oats",
+          "rpg_core:rice",
+          "rpg_core:maize"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "sack",
+    "color": "#e8d4ad",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "dough",
+    "label": "Mix Dough",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_dough",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Flour",
+        "ids": [
+          "rpg_core:cook_flour"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "dough",
+    "color": "#f2d6a8",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "butter",
+    "label": "Churn Butter",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_butter",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "butter",
+    "color": "#e9c758",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "cheese",
+    "label": "Prepare Cheese",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_cheese",
+    "count": 2,
+    "nutrition": 3,
+    "saturation": 5000,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Herb",
+        "ids": [
+          "rpg_core:basil",
+          "rpg_core:mint",
+          "rpg_core:thyme",
+          "rpg_core:chamomile",
+          "rpg_core:lavender"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cheese",
+    "color": "#e0ae42",
+    "accent": "#dfd584",
+    "bowl": false,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "herb_blend",
+    "label": "Mix Herb Blend",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_herb_blend",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Herb",
+        "ids": [
+          "rpg_core:basil",
+          "rpg_core:mint",
+          "rpg_core:thyme",
+          "rpg_core:chamomile",
+          "rpg_core:lavender"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Spice",
+        "ids": [
+          "rpg_core:garlic",
+          "rpg_core:ginger",
+          "rpg_core:bell_pepper"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "herb",
+    "color": "#5a9c49",
+    "accent": "#9eca77",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "vegetable_mix",
+    "label": "Chop Vegetable Mix",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_vegetable_mix",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Vegetable",
+        "ids": [
+          "minecraft:carrot",
+          "minecraft:potato",
+          "minecraft:beetroot",
+          "minecraft:pumpkin",
+          "rpg_core:onion",
+          "rpg_core:garlic",
+          "rpg_core:cabbage",
+          "rpg_core:tomato",
+          "rpg_core:turnip",
+          "rpg_core:bell_pepper"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Onion",
+        "ids": [
+          "rpg_core:onion"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "chop",
+    "color": "#77a24f",
+    "accent": "#dc7e38",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "fruit_mix",
+    "label": "Chop Fruit Mix",
+    "method": "PREPARE",
+    "output": "rpg_core:cook_fruit_mix",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Fruit",
+        "ids": [
+          "minecraft:apple",
+          "minecraft:melon_slice",
+          "minecraft:sweet_berries",
+          "minecraft:glow_berries",
+          "rpg_core:strawberry",
+          "rpg_core:tomato"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "chop",
+    "color": "#e3943c",
+    "accent": "#b23d53",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "berry_jam",
+    "label": "Simmer Berry Jam",
+    "method": "SIMMER",
+    "output": "rpg_core:cook_berry_jam",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Berry",
+        "ids": [
+          "minecraft:sweet_berries",
+          "minecraft:glow_berries",
+          "rpg_core:strawberry"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "jar",
+    "color": "#a4406e",
+    "accent": "#e1a3c0",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "tomato_sauce",
+    "label": "Simmer Tomato Sauce",
+    "method": "SIMMER",
+    "output": "rpg_core:cook_tomato_sauce",
+    "count": 2,
+    "nutrition": 0,
+    "saturation": 0,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Tomato",
+        "ids": [
+          "rpg_core:tomato"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Spice",
+        "ids": [
+          "rpg_core:garlic",
+          "rpg_core:ginger",
+          "rpg_core:bell_pepper"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "jar",
+    "color": "#c24e38",
+    "accent": "#65a356",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "dried_fruit",
+    "label": "Dry Fruit",
+    "method": "ROAST",
+    "output": "rpg_core:meal_dried_fruit",
+    "count": 2,
+    "nutrition": 3,
+    "saturation": 4000,
+    "heat": 1,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Fruit",
+        "ids": [
+          "minecraft:apple",
+          "minecraft:melon_slice",
+          "minecraft:sweet_berries",
+          "minecraft:glow_berries",
+          "rpg_core:strawberry",
+          "rpg_core:tomato"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "chop",
+    "color": "#ad7042",
+    "accent": "#e6bc6d",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_beef",
+    "label": "Grill Beef",
+    "method": "ROAST",
+    "output": "minecraft:cooked_beef",
+    "count": 2,
+    "nutrition": 8,
+    "saturation": 8000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Beef",
+        "ids": [
+          "minecraft:beef"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#93432d",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_porkchop",
+    "label": "Grill Pork",
+    "method": "ROAST",
+    "output": "minecraft:cooked_porkchop",
+    "count": 2,
+    "nutrition": 8,
+    "saturation": 8000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Porkchop",
+        "ids": [
+          "minecraft:porkchop"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#be7750",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_chicken",
+    "label": "Roast Chicken",
+    "method": "ROAST",
+    "output": "minecraft:cooked_chicken",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Chicken",
+        "ids": [
+          "minecraft:chicken"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#c4914b",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_mutton",
+    "label": "Roast Mutton",
+    "method": "ROAST",
+    "output": "minecraft:cooked_mutton",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 8000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Mutton",
+        "ids": [
+          "minecraft:mutton"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#a85539",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_rabbit",
+    "label": "Roast Rabbit",
+    "method": "ROAST",
+    "output": "minecraft:cooked_rabbit",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Rabbit",
+        "ids": [
+          "minecraft:rabbit"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#9d6b42",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_cod",
+    "label": "Cook Cod",
+    "method": "ROAST",
+    "output": "minecraft:cooked_cod",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Cod",
+        "ids": [
+          "minecraft:cod"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#d9b888",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cooked_salmon",
+    "label": "Cook Salmon",
+    "method": "ROAST",
+    "output": "minecraft:cooked_salmon",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 8000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Salmon",
+        "ids": [
+          "minecraft:salmon"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#d18460",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "baked_potato",
+    "label": "Bake Potato",
+    "method": "BAKE",
+    "output": "minecraft:baked_potato",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Potato",
+        "ids": [
+          "minecraft:potato"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#b18748",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "bread",
+    "label": "Bake Bread",
+    "method": "BAKE",
+    "output": "minecraft:bread",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6000,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 2,
+        "quality": true
+      }
+    ],
+    "kind": "bread",
+    "color": "#c8a06b",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "flatbread",
+    "label": "Bake Flatbread",
+    "method": "BAKE",
+    "output": "rpg_core:meal_flatbread",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "flatbread",
+    "color": "#d9a35b",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "rye_loaf",
+    "label": "Bake Rye Loaf",
+    "method": "BAKE",
+    "output": "rpg_core:meal_rye_loaf",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Rye",
+        "ids": [
+          "rpg_core:rye"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "bread",
+    "color": "#865334",
+    "accent": "#e3b977",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "barley_loaf",
+    "label": "Bake Barley Loaf",
+    "method": "BAKE",
+    "output": "rpg_core:meal_barley_loaf",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Barley",
+        "ids": [
+          "rpg_core:barley"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "bread",
+    "color": "#bc874b",
+    "accent": "#dfbd7d",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "oat_biscuits",
+    "label": "Bake Oat Biscuits",
+    "method": "BAKE",
+    "output": "rpg_core:meal_oat_biscuits",
+    "count": 3,
+    "nutrition": 3,
+    "saturation": 5000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Oats",
+        "ids": [
+          "rpg_core:oats"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cookie",
+    "color": "#c9a368",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "corn_cakes",
+    "label": "Fry Corn Cakes",
+    "method": "ROAST",
+    "output": "rpg_core:meal_corn_cakes",
+    "count": 2,
+    "nutrition": 4,
+    "saturation": 6000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Maize",
+        "ids": [
+          "rpg_core:maize"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "flatbread",
+    "color": "#ecb940",
+    "accent": "#6c8c4c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "rice_bowl",
+    "label": "Steam Rice Bowl",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_rice_bowl",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Rice",
+        "ids": [
+          "rpg_core:rice"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#ede0b8",
+    "accent": "#78a75b",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "oat_porridge",
+    "label": "Simmer Oat Porridge",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_oat_porridge",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Oats",
+        "ids": [
+          "rpg_core:oats"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#d5ba85",
+    "accent": "#f1d9ad",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "buttered_bread",
+    "label": "Butter Bread",
+    "method": "MIX",
+    "output": "rpg_core:meal_buttered_bread",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 7000,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Bread",
+        "ids": [
+          "minecraft:bread",
+          "rpg_core:meal_flatbread",
+          "rpg_core:meal_rye_loaf",
+          "rpg_core:meal_barley_loaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "toast",
+    "color": "#c98b48",
+    "accent": "#ffe18a",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cheese_sandwich",
+    "label": "Assemble Cheese Sandwich",
+    "method": "MIX",
+    "output": "rpg_core:meal_cheese_sandwich",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7000,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Bread",
+        "ids": [
+          "minecraft:bread",
+          "rpg_core:meal_flatbread",
+          "rpg_core:meal_rye_loaf",
+          "rpg_core:meal_barley_loaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cheese",
+        "ids": [
+          "rpg_core:cook_cheese"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Tomato",
+        "ids": [
+          "rpg_core:tomato"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "sandwich",
+    "color": "#ddae63",
+    "accent": "#e6c657",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "jam_toast",
+    "label": "Assemble Jam Toast",
+    "method": "MIX",
+    "output": "rpg_core:meal_jam_toast",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Bread",
+        "ids": [
+          "minecraft:bread",
+          "rpg_core:meal_flatbread",
+          "rpg_core:meal_rye_loaf",
+          "rpg_core:meal_barley_loaf"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Berry Jam",
+        "ids": [
+          "rpg_core:cook_berry_jam"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "toast",
+    "color": "#d6a16c",
+    "accent": "#b84479",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "vegetable_soup",
+    "label": "Simmer Vegetable Soup",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_vegetable_soup",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Turnip",
+        "ids": [
+          "rpg_core:turnip"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#c38845",
+    "accent": "#74a65b",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "bean_stew",
+    "label": "Simmer Bean Stew",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_bean_stew",
+    "count": 1,
+    "nutrition": 9,
+    "saturation": 8000,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Bean",
+        "ids": [
+          "rpg_core:bean"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#a86b46",
+    "accent": "#e2b873",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "pea_soup",
+    "label": "Simmer Pea Soup",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_pea_soup",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Pea",
+        "ids": [
+          "rpg_core:pea"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Onion",
+        "ids": [
+          "rpg_core:onion"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#729344",
+    "accent": "#b8cc72",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "tomato_soup",
+    "label": "Simmer Tomato Soup",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_tomato_soup",
+    "count": 1,
+    "nutrition": 7,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Tomato",
+        "ids": [
+          "rpg_core:tomato"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Basil",
+        "ids": [
+          "rpg_core:basil"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#cb5942",
+    "accent": "#7db050",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "mushroom_soup",
+    "label": "Simmer Mushroom Soup",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_mushroom_soup",
+    "count": 1,
+    "nutrition": 7,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Mushroom",
+        "ids": [
+          "minecraft:red_mushroom",
+          "minecraft:brown_mushroom"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#b69972",
+    "accent": "#e8d5ac",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "chicken_stew",
+    "label": "Simmer Chicken Stew",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_chicken_stew",
+    "count": 1,
+    "nutrition": 11,
+    "saturation": 8500,
+    "heat": 3,
+    "difficulty": 400,
+    "ingredients": [
+      {
+        "label": "Chicken",
+        "ids": [
+          "minecraft:chicken"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Potato",
+        "ids": [
+          "minecraft:potato"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#cc9a51",
+    "accent": "#699551",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "beef_stew",
+    "label": "Simmer Beef Stew",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_beef_stew",
+    "count": 1,
+    "nutrition": 12,
+    "saturation": 8500,
+    "heat": 3,
+    "difficulty": 500,
+    "ingredients": [
+      {
+        "label": "Beef",
+        "ids": [
+          "minecraft:beef"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Herb Blend",
+        "ids": [
+          "rpg_core:cook_herb_blend"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#86462f",
+    "accent": "#dca65c",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "fish_chowder",
+    "label": "Simmer Fish Chowder",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_fish_chowder",
+    "count": 1,
+    "nutrition": 10,
+    "saturation": 8000,
+    "heat": 3,
+    "difficulty": 300,
+    "ingredients": [
+      {
+        "label": "Fish",
+        "ids": [
+          "minecraft:cod",
+          "minecraft:salmon"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Potato",
+        "ids": [
+          "minecraft:potato"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#d3c4a0",
+    "accent": "#d88e59",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "pumpkin_soup",
+    "label": "Simmer Pumpkin Soup",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_pumpkin_soup",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Pumpkin",
+        "ids": [
+          "minecraft:pumpkin"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Ginger",
+        "ids": [
+          "rpg_core:ginger"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#e49242",
+    "accent": "#d9ba67",
+    "bowl": true,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "herb_potatoes",
+    "label": "Roast Herb Potatoes",
+    "method": "ROAST",
+    "output": "rpg_core:meal_herb_potatoes",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Potato",
+        "ids": [
+          "minecraft:potato"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Herb Blend",
+        "ids": [
+          "rpg_core:cook_herb_blend"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#c39344",
+    "accent": "#75a45a",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "stuffed_pepper",
+    "label": "Bake Stuffed Pepper",
+    "method": "BAKE",
+    "output": "rpg_core:meal_stuffed_pepper",
+    "count": 1,
+    "nutrition": 10,
+    "saturation": 8000,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Bell Pepper",
+        "ids": [
+          "rpg_core:bell_pepper"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Rice",
+        "ids": [
+          "rpg_core:rice"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Beef",
+        "ids": [
+          "minecraft:beef"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Tomato Sauce",
+        "ids": [
+          "rpg_core:cook_tomato_sauce"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "stuffed",
+    "color": "#d34b36",
+    "accent": "#eab66b",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "herb_chicken",
+    "label": "Roast Herb Chicken",
+    "method": "ROAST",
+    "output": "rpg_core:meal_herb_chicken",
+    "count": 1,
+    "nutrition": 9,
+    "saturation": 8000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Chicken",
+        "ids": [
+          "minecraft:chicken"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Thyme",
+        "ids": [
+          "rpg_core:thyme"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Garlic",
+        "ids": [
+          "rpg_core:garlic"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#d39148",
+    "accent": "#6da35b",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "steak_dinner",
+    "label": "Grill Steak Dinner",
+    "method": "ROAST",
+    "output": "rpg_core:meal_steak_dinner",
+    "count": 1,
+    "nutrition": 12,
+    "saturation": 8500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Beef",
+        "ids": [
+          "minecraft:beef"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Potato",
+        "ids": [
+          "minecraft:potato"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Herb Blend",
+        "ids": [
+          "rpg_core:cook_herb_blend"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Carrot",
+        "ids": [
+          "minecraft:carrot"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "plate",
+    "color": "#95533e",
+    "accent": "#e39b4b",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "roast_pork",
+    "label": "Roast Pork and Cabbage",
+    "method": "ROAST",
+    "output": "rpg_core:meal_roast_pork",
+    "count": 1,
+    "nutrition": 10,
+    "saturation": 8500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Porkchop",
+        "ids": [
+          "minecraft:porkchop"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cabbage",
+        "ids": [
+          "rpg_core:cabbage"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Onion",
+        "ids": [
+          "rpg_core:onion"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "plate",
+    "color": "#c2855c",
+    "accent": "#83a35b",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "fish_rice",
+    "label": "Sear Fish and Rice",
+    "method": "ROAST",
+    "output": "rpg_core:meal_fish_rice",
+    "count": 1,
+    "nutrition": 10,
+    "saturation": 8000,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Fish",
+        "ids": [
+          "minecraft:cod",
+          "minecraft:salmon"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Rice",
+        "ids": [
+          "rpg_core:rice"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Ginger",
+        "ids": [
+          "rpg_core:ginger"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "plate",
+    "color": "#cf9b72",
+    "accent": "#efdfac",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "vegetable_omelet",
+    "label": "Fry Vegetable Omelet",
+    "method": "ROAST",
+    "output": "rpg_core:meal_vegetable_omelet",
+    "count": 1,
+    "nutrition": 7,
+    "saturation": 7000,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Vegetable Mix",
+        "ids": [
+          "rpg_core:cook_vegetable_mix"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "omelet",
+    "color": "#f0c451",
+    "accent": "#6ca24d",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "cheese_omelet",
+    "label": "Fry Cheese Omelet",
+    "method": "ROAST",
+    "output": "rpg_core:meal_cheese_omelet",
+    "count": 1,
+    "nutrition": 8,
+    "saturation": 7500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Cheese",
+        "ids": [
+          "rpg_core:cook_cheese"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "omelet",
+    "color": "#edb74b",
+    "accent": "#f8d96a",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "garden_salad",
+    "label": "Mix Garden Salad",
+    "method": "MIX",
+    "output": "rpg_core:meal_garden_salad",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 7000,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Cabbage",
+        "ids": [
+          "rpg_core:cabbage"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Tomato",
+        "ids": [
+          "rpg_core:tomato"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Onion",
+        "ids": [
+          "rpg_core:onion"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#78a84c",
+    "accent": "#d54942",
+    "bowl": true,
+    "remainder": null
+  },
+  {
+    "id": "mint_fruit_salad",
+    "label": "Mix Mint Fruit Salad",
+    "method": "MIX",
+    "output": "rpg_core:meal_mint_fruit_salad",
+    "count": 1,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 0,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Fruit Mix",
+        "ids": [
+          "rpg_core:cook_fruit_mix"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Mint",
+        "ids": [
+          "rpg_core:mint"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Bowl",
+        "ids": [
+          "minecraft:bowl"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "bowl",
+    "color": "#db8b55",
+    "accent": "#8ab067",
+    "bowl": true,
+    "remainder": null
+  },
+  {
+    "id": "berry_tart",
+    "label": "Bake Berry Tart",
+    "method": "BAKE",
+    "output": "rpg_core:meal_berry_tart",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Berry Jam",
+        "ids": [
+          "rpg_core:cook_berry_jam"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "pie",
+    "color": "#a44f70",
+    "accent": "#dfb574",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "apple_pie",
+    "label": "Bake Apple Pie",
+    "method": "BAKE",
+    "output": "rpg_core:meal_apple_pie",
+    "count": 2,
+    "nutrition": 7,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Apple",
+        "ids": [
+          "minecraft:apple"
+        ],
+        "count": 2,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "pie",
+    "color": "#b67b46",
+    "accent": "#e0b979",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "pumpkin_bread",
+    "label": "Bake Pumpkin Bread",
+    "method": "BAKE",
+    "output": "rpg_core:meal_pumpkin_bread",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Pumpkin",
+        "ids": [
+          "minecraft:pumpkin"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "bread",
+    "color": "#c97938",
+    "accent": "#ebba6c",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "honey_cakes",
+    "label": "Bake Honey Cakes",
+    "method": "BAKE",
+    "output": "rpg_core:meal_honey_cakes",
+    "count": 2,
+    "nutrition": 5,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Honey Bottle",
+        "ids": [
+          "minecraft:honey_bottle"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Egg",
+        "ids": [
+          "minecraft:egg"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cookie",
+    "color": "#d4a04e",
+    "accent": "#f0d17c",
+    "bowl": false,
+    "remainder": "minecraft:glass_bottle"
+  },
+  {
+    "id": "ginger_pork",
+    "label": "Cook Ginger Glazed Pork",
+    "method": "ROAST",
+    "output": "rpg_core:meal_ginger_pork",
+    "count": 1,
+    "nutrition": 11,
+    "saturation": 8500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Porkchop",
+        "ids": [
+          "minecraft:porkchop"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Ginger",
+        "ids": [
+          "rpg_core:ginger"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Honey Bottle",
+        "ids": [
+          "minecraft:honey_bottle"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "roast",
+    "color": "#b86d46",
+    "accent": "#e7bc54",
+    "bowl": false,
+    "remainder": "minecraft:glass_bottle"
+  },
+  {
+    "id": "lavender_shortbread",
+    "label": "Bake Lavender Shortbread",
+    "method": "BAKE",
+    "output": "rpg_core:meal_lavender_shortbread",
+    "count": 2,
+    "nutrition": 4,
+    "saturation": 5500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Flour",
+        "ids": [
+          "rpg_core:cook_flour"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Lavender",
+        "ids": [
+          "rpg_core:lavender"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cookie",
+    "color": "#e2bf84",
+    "accent": "#ac88c2",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "chamomile_biscuits",
+    "label": "Bake Chamomile Biscuits",
+    "method": "BAKE",
+    "output": "rpg_core:meal_chamomile_biscuits",
+    "count": 2,
+    "nutrition": 4,
+    "saturation": 5500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Flour",
+        "ids": [
+          "rpg_core:cook_flour"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Chamomile",
+        "ids": [
+          "rpg_core:chamomile"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Honey Bottle",
+        "ids": [
+          "minecraft:honey_bottle"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cookie",
+    "color": "#dfb774",
+    "accent": "#fff0ae",
+    "bowl": false,
+    "remainder": "minecraft:glass_bottle"
+  },
+  {
+    "id": "seaweed_rice_rolls",
+    "label": "Steam Seaweed Rice Rolls",
+    "method": "SIMMER",
+    "output": "rpg_core:meal_seaweed_rice_rolls",
+    "count": 2,
+    "nutrition": 6,
+    "saturation": 6500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Rice",
+        "ids": [
+          "rpg_core:rice"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Dried Kelp",
+        "ids": [
+          "minecraft:dried_kelp"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cooked Salmon",
+        "ids": [
+          "minecraft:cooked_salmon"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Water Bucket",
+        "ids": [
+          "minecraft:water_bucket"
+        ],
+        "count": 1,
+        "quality": false
+      }
+    ],
+    "kind": "roll",
+    "color": "#455b37",
+    "accent": "#e8d7ae",
+    "bowl": false,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "cocoa_biscuits",
+    "label": "Bake Cocoa Biscuits",
+    "method": "BAKE",
+    "output": "rpg_core:meal_cocoa_biscuits",
+    "count": 3,
+    "nutrition": 4,
+    "saturation": 5500,
+    "heat": 2,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Flour",
+        "ids": [
+          "rpg_core:cook_flour"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Cocoa Beans",
+        "ids": [
+          "minecraft:cocoa_beans"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Butter",
+        "ids": [
+          "rpg_core:cook_butter"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cookie",
+    "color": "#87513a",
+    "accent": "#cd9f64",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "strawberry_shortcake",
+    "label": "Bake Strawberry Shortcake",
+    "method": "BAKE",
+    "output": "rpg_core:meal_strawberry_shortcake",
+    "count": 2,
+    "nutrition": 7,
+    "saturation": 6500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Strawberry",
+        "ids": [
+          "rpg_core:strawberry"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Milk Bucket",
+        "ids": [
+          "minecraft:milk_bucket"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Sugar",
+        "ids": [
+          "minecraft:sugar"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "cake",
+    "color": "#edc59d",
+    "accent": "#c94550",
+    "bowl": false,
+    "remainder": "minecraft:bucket"
+  },
+  {
+    "id": "rabbit_supper",
+    "label": "Roast Rabbit Supper",
+    "method": "ROAST",
+    "output": "rpg_core:meal_rabbit_supper",
+    "count": 1,
+    "nutrition": 9,
+    "saturation": 7500,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Rabbit",
+        "ids": [
+          "minecraft:rabbit"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Carrot",
+        "ids": [
+          "minecraft:carrot"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Mushroom",
+        "ids": [
+          "minecraft:red_mushroom",
+          "minecraft:brown_mushroom"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Thyme",
+        "ids": [
+          "rpg_core:thyme"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "plate",
+    "color": "#b77d4d",
+    "accent": "#e08c41",
+    "bowl": false,
+    "remainder": null
+  },
+  {
+    "id": "mutton_pie",
+    "label": "Bake Mutton Pie",
+    "method": "BAKE",
+    "output": "rpg_core:meal_mutton_pie",
+    "count": 1,
+    "nutrition": 9,
+    "saturation": 8000,
+    "heat": 3,
+    "difficulty": 0,
+    "ingredients": [
+      {
+        "label": "Mutton",
+        "ids": [
+          "minecraft:mutton"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Dough",
+        "ids": [
+          "rpg_core:cook_dough"
+        ],
+        "count": 1,
+        "quality": true
+      },
+      {
+        "label": "Onion",
+        "ids": [
+          "rpg_core:onion"
+        ],
+        "count": 1,
+        "quality": true
+      }
+    ],
+    "kind": "pie",
+    "color": "#9d5f40",
+    "accent": "#dba96f",
+    "bowl": false,
+    "remainder": null
+  }
+]

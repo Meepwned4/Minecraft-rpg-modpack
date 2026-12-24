@@ -74,3 +74,11 @@ action rpg_core:archery_hit rpg_core:archery=6 rpg_core:dexterity=1 rpg_core:per
 action rpg_core:unarmed_hit rpg_core:unarmed_combat=10 rpg_core:strength=1 rpg_core:endurance=1
 action rpg_core:armor_defend rpg_core:defense=6 rpg_core:endurance=2
 action rpg_core:shield_block rpg_core:defense=6 rpg_core:endurance=2 rpg_core:strength=1
+
+# Phase 2.12 cooking; retain marker to intentionally disable the track/actions.
+track skill rpg_core:cooking 100 4000 600 28
+action rpg_core:prepare_food rpg_core:cooking=4 rpg_core:dexterity=1
+action rpg_core:mix_food rpg_core:cooking=5 rpg_core:dexterity=1
+action rpg_core:bake_food rpg_core:cooking=7 rpg_core:intellect=1
+action rpg_core:simmer_food rpg_core:cooking=8 rpg_core:intellect=1
+action rpg_core:roast_food rpg_core:cooking=6 rpg_core:dexterity=1

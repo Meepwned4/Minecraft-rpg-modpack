@@ -25,6 +25,7 @@ public final class RpgCoreMod {
         io.github.meepwned4.rpgcore.item.SmithingContent.register(modBus);
         MaterialContent.register(modBus);
         io.github.meepwned4.rpgcore.item.FarmingContent.register(modBus);
+        io.github.meepwned4.rpgcore.item.CookingContent.register(modBus);
         modBus.addListener(SkillsNetwork::register);
         new MiningActions().register();
         new WoodcuttingActions().register();

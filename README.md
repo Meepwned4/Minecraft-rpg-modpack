@@ -31,7 +31,7 @@ Phase 2.5b removes directional clues from novice field surveys so beginners must
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. The current standalone engine suite passes 202/202. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. The current standalone engine suite passes 232/232. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -72,8 +72,8 @@ hotfix and remaining mining cases in-game. The user reported that stable HUD ord
 | Survival and utility | Athletics, Survival, Medicine, Hunting, Trading, Leadership |
 | Optional magic | Spellcasting, Enchanting, Ritualism |
 
-The current alpha exposes thirteen skills and six attributes; all thirteen skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
-Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming uses native ripe harvests, crop selection, quality, soil, and shared NPC actions. The 31-skill list is a design target, not a promise that each
+The current alpha exposes fourteen skills and six attributes; all fourteen skills have completed-action adapters. Extraction styles are choices, not additional skills. Mining,
+Salvaging and Woodcutting have actual harvest adapters; Prospecting has rock-sample discovery and exposed-deposit assessment adapters. Woodworking and Smithing have dedicated server-authoritative crafting adapters. Smithing also exposes deterministic progressive work, casting, heat treatment, armor construction, and NPC order planning. Blades, Heavy Weapons, Polearms, Archery, Unarmed Combat and Defense use real combat events. Farming uses native ripe harvests, crop selection, quality, soil, and shared NPC actions. Cooking uses validated kitchen operations and quality-aware food. The 31-skill list is a design target, not a promise that each
 skill's mechanics are already defined.
 
 ## Phase 1 implementation
@@ -2510,6 +2510,132 @@ should check actual seed discovery in fresh chunks, crop growth, placement and
 harvest/drop attribution, soil probe/compost, inherited seed tooltips and the
 NPC action path.
 
+## Phase 2.12 — Cooking and quality-aware meals
+
+Cooking is now a practice-based skill with its own real operations and
+registered, functional food items. The kitchen is a single facility; there is
+no cooking minigame, skill-level lock, custom countdown, or separate series of
+expensive stations required to prepare a meal.
+
+### Build and use a kitchen
+
+Craft the **Cooking Station** using an iron ingot, furnace and five brick items:
+
+```
+ . I .
+ B F B
+ B B B
+```
+
+Right-click it to open the Kitchen. Browse its 60 recipes, optionally filter by
+preparation method, and select one to inspect its requirements. The five
+ingredient slots accept ingredients in any order, including split stacks and
+explicit alternatives. There is also a fuel slot, finished-output slot, and a
+container-return slot. Shift-click compatible supplies to fill the work slots;
+collect completed output from the right before it becomes full. Cook one
+batch, or choose Cook All to repeat up to 16 validated batches; each batch is
+replanned from the remaining real items, fuel and current skill. Different
+quality batches do not silently merge; collect earlier output if necessary.
+Closing the menu returns remaining ingredients, fuel, output and containers.
+
+Cooking has five actual operations with default linked practice awards:
+
+| Operation | Cooking XP | Linked XP | Fuel |
+| --- | ---: | --- | --- |
+| Prepare / grind / churn | 4 | Dexterity 1 | No |
+| Mix / assemble | 5 | Dexterity 1 | No |
+| Bake | 7 | Intellect 1 | Yes |
+| Simmer / steam | 8 | Intellect 1 | Yes |
+| Roast / fry | 6 | Dexterity 1 | Yes |
+
+Heated batches consume one to three heat units by default. A stick supplies
+one unit, a suitable plank or sawn board two, coal/charcoal four, and a blaze
+rod six. Fuel items are deducted by rounding up the recipe's heat requirement
+to whole items; unused heat is not stored in this deliberately simple station.
+Cold operations consume no fuel. Milk and water buckets return an empty
+bucket, and honey bottles return an empty glass bottle. Bowls are actual
+ingredients of bowl meals and are returned by the native food-consumption
+mechanism; bowl meals follow vanilla-style single-item stacking. Failed
+operations do not consume ingredients, fuel or award experience.
+
+### 60 recipe catalog (51 new products and nine native food outputs)
+
+| Group | Examples |
+| --- | --- |
+| Ingredients and preparation | Grain flour, dough, butter, cheese, herb blend, vegetable mix, fruit mix, berry jam, tomato sauce |
+| Baking and cereals | Flatbread, rye and barley loaves, oat biscuits, corn cakes, steamed rice, oat porridge, pumpkin bread |
+| Simple staple cooking | Quality-aware vanilla steak, pork, chicken, mutton, rabbit, cod, salmon, baked potato and bread |
+| Soups and stews | Vegetable soup, bean stew, pea soup, tomato and mushroom soup, chicken stew, beef stew, fish chowder, pumpkin soup |
+| Main meals | Herb potatoes, stuffed pepper, herb chicken, steak dinner, roast pork with cabbage, fish and rice, vegetable/cheese omelets, ginger pork, rabbit supper, mutton pie |
+| Cold meals | Buttered bread, cheese sandwich, jam toast, garden salad, mint fruit salad |
+| Desserts and snacks | Dried fruit, berry tart, apple pie, honey cakes, lavender shortbread, chamomile biscuits, cocoa biscuits, strawberry shortcake, seaweed rice rolls |
+
+Every farm crop tagged as a culinary ingredient is used by at least one
+recipe. Vanilla meat, fish, eggs, milk, honey, mushrooms, sugar and other
+supplies are valid ingredients. Alternative groups are explicit and
+server-validated; overlapping categories use deterministic capacitated
+allocation so a single onion cannot satisfy two ingredient requirements.
+
+### Cooking proficiency and actual nourishment
+
+Ingredient quality comes from the Farming batch metadata on crops and from
+the Cooking batch metadata on prepared ingredients. Ungraded ingredients
+use the configured neutral source quality. Bowls and water do not lower the
+food's quality. The provisional default calculation combines base quality
+(10%), ingredient quality (55%) and normalized cooking proficiency (35%),
+with small novice difficulty penalties on selected hearty dishes. Every
+quality rating is stored in 5%-wide bins to keep compatible items stackable.
+Higher-quality edible output receives a real saturation increase, with a
+bounded nutrition bonus: up to one extra hunger point and 0.3 additional
+saturation modifier at default settings. Native food consumption uses the
+actual item FOOD component, not a cosmetic tooltip. Tooltips show grade,
+quality and the resulting game-food nourishment values. Flour, dough, butter,
+sauces and mixes have no food effect until used in meals; cheese and dried
+fruit are edible. Normal Minecraft furnace/campfire recipes remain usable
+but do not grant Cooking XP—their ownership is often unobservable, especially
+with hoppers. Use the kitchen to train.
+
+Cooking settings are installed at world-local `rpg_core/cooking.rules`.
+Existing opted-in Farming worlds receive the new Cooking track and actions
+once, with a `progression.rules.pre-cooking.bak` backup. Existing XP and custom
+rates/curves are retained; keeping the migration marker preserves
+intentional disabled actions. The existing K character sheet and coalescing
+XP feed automatically show Cooking. No additional character file is required.
+
+### Player/NPC parity and future skills
+
+The menu uses `CookingStationActions.advise` and `execute` on the server. NPC
+callers use `cookNpc` with an enrolled, nearby living entity, actual loaded
+kitchen and their real eight-slot work inventory. All methods use the same
+input allocation, output capacity, fuel, container-return, quality and
+progression logic. Actor enrollment is the entity tag
+`rpg_core:cooking_actors` or explicit entity marker
+`rpg_core_cooking_actor`. The work advisor reports missing ingredients, missing
+fuel, blocked output/returns, disabled actions or readiness. Automatic job
+assignment, stock transport and NPC meal consumption AI remain separate;
+vanilla villagers are not given a new autonomous kitchen routine by this
+milestone. Herbalism and potion making can later consume the same crop
+quality/role metadata; magical reagent plants have not been turned into
+ordinary culinary ingredients and no new potion effects are added here.
+
+### Art and validation
+
+54 original 16×16 textures: 51 ingredient/meal icons and three stove faces.
+[View original Cooking artwork atlas](docs/cooking-artwork-atlas.png).
+The JSON manifest and `scripts/generate-cooking-content.py --check` verify
+118 generated files; the registered station uses the included model, recipe,
+loot table and pickaxe harvest tag. 232/232 cumulative independent Java
+tests pass, including 16 new Cooking checks covering identities, recipe
+reachability, all 60 operations, split/overlapping ingredients, fuel,
+quality/nourishment, prep chains, empty containers, output compatibility,
+configuration, player/NPC parity, saved XP, migration and assets.
+The Gradle wrapper download is blocked in this environment, so actual
+NeoForge compilation, kitchen screen rendering and in-game consumption
+remain unverified. In a normal dev world: craft the station, grind flour,
+mix dough with a bucket of water, bake bread, compare grades and hunger
+restoration, test insufficient fuel and blocked output, verify the empty
+bucket, then save/reload and verify Cooking XP and the meal's tooltip.
+
 ## Build and test
 
 Install a Java 21 **JDK**. The first Gradle run requires internet access to
@@ -2622,6 +2748,7 @@ worlds or ledgers.
 | Phase 2.4.8 hazards | Pure deterministic thresholds and mitigation; runtime effects pending. |
 | Phase 2.5 Prospecting | UUID journal, survey estimates, additive migration, lens recipe and player adapter; historical 93/93 cumulative standalone tests passed. Full build/runtime pending. |
 | Phase 2.6 full material catalog | 100/100 standalone tests, 62 identities, 84 ore blocks, 65 material items, 15 traces, 165 original textures; static resource graph and asset check passed. Full build, data loading and worldgen runtime pending. |
+| Phase 2.12 Cooking | 232/232 cumulative standalone tests; 60 recipes, five genuine kitchen operations, 51 custom products, quality-aware nourishment, shared NPC kitchen transaction, 54 original textures and 118 generated files checked; Minecraft runtime pending. |
 | Phase 2.11 Farming | 216/216 cumulative standalone tests; 40 recognized crop types, 26 new crops, native cultivation, persistent soil/seed quality, shared NPC actions, 210 original textures and 622 generated resources checked; Minecraft runtime pending. |
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
@@ -2641,7 +2768,7 @@ player and NPC. A real gameplay parity test remains a required acceptance gate.
 | Phase | Work and gate |
 | --- | --- |
 | 1 — Core foundation | Shared identities, definitions, XP, linked training, persistence and server API. Complete: pure tests and actual NeoForge build/start/save smoke tests passed. |
-| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming is implemented (216/216 cumulative standalone tests); Cooking, Herbalism and potion making remain later milestones. |
+| 2 — Playable skill prototype | In progress: 2.4.7 recovery, 2.4.8 reversible hazards, 2.5 Prospecting and 2.6 full ore/material catalog implemented and 100/100 core tests passing; combined runtime reported good by user without individual case logs; 2.7 Woodcutting/Forestry implemented and 115/115 pure tests passing; full build and runtime gate pending; 2.1 mining adapter, 2.2 rock training and character sheet, 2.3 comprehensive mineral harvesting, 2.3.1 creative placement eligibility, 2.3.2 structure-resource salvage, 2.3.3 distinct Salvaging skill, 2.3.4 unified XP HUD, 2.3.5 stable HUD rows; 2.4.1 soft mining speed proficiency and 2.4.2 proficiency readout and 2.4.3 extra wear and 2.4.4/2.4.4a hidden extraction familiarity, 2.4.5/2.4.5a deterministic geological deposits and environmental overlay; Phase 2.9b advanced Smithing is implemented, followed by Phase 2.10 six combat skills with 202/202 cumulative standalone tests; the user-requested Phase 2.5a–b rock-sample Prospecting revisions are implemented and 134/134 cumulative standalone tests pass. Phase 2.11 Farming and Phase 2.12 Cooking are implemented (232/232 cumulative standalone tests); Herbalism and potion making remain later milestones. |
 | 3 — Attributes and proficiency | Derived statistics, proficiency penalties, benefits and skill feedback. |
 | 4 — Knowledge and craftsmanship | Recipe knowledge/discovery, facilities, equipment quality and technology progression. |
 | 5 — Skill expansion | Remaining skills, perks, richer UI/networking and data-pack/mod compatibility. |

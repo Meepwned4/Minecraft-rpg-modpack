@@ -1,0 +1,9 @@
+# Basis points: 10000 = 100%. Quality weights may sum to at most 10000.
+version 1
+enabled true
+ungraded_quality 5000
+base_quality 1000
+ingredient_weight 5500
+skill_weight 3500
+saturation_bonus 3000
+nutrition_bonus 1

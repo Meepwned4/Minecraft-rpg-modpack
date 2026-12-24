@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "rpg_core:block/cooking_station"
+    }
+  }
+}

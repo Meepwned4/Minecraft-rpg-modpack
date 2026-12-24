@@ -284,7 +284,24 @@ public final class CoreTests {
         test("NPC plot advisor uses real resources, maturity, soil and existing crops", ()->farmPlan(farm));
         test("farming player and NPC progression use identical action and disabled rules", ()->farmXp(farm));
         test("farm crop resource graph includes seed, produce, stages, wild loot and ingredient tags", ()->farmAssets(defaultRules.getParent()));
-        System.out.println("PASS: " + passed + "/216 RPG Core tests");
+        var kitchen=Cooking.Settings.parse(Files.newBufferedReader(defaultRules.resolveSibling("rpg_cooking.rules")));
+        test("cooking catalog has 60 unique recipes, outputs, valid ingredient chains and all culinary crops", CoreTests::cookingCatalog);
+        test("every kitchen recipe is executable with its actual ingredient counts and fuel", ()->cookingAll(kitchen));
+        test("cooking allocation splits stacks and ignores unrelated leftovers", ()->cookingSplit(kitchen));
+        test("overlapping alternatives use a capacitated match without consuming a unit twice", ()->cookingOverlap(kitchen));
+        test("cooking rejects missing ingredients, wrong fuel, low fuel and disabled progress", ()->cookingReject(kitchen));
+        test("cooking fuel work is deterministic and cold preparation consumes no heat", CoreTests::cookingFuel);
+        test("ingredient and cooking proficiency increase quality and usable nourishment", ()->cookingQuality(kitchen));
+        test("wood and food quality are separate; ungraded ingredients use configured baseline", ()->cookingUngraded(kitchen));
+        test("prepared ingredients propagate their actual batch quality into downstream meals", ()->cookingChain(kitchen));
+        test("all buckets, bottles and edible bowl returns conserve actual containers", CoreTests::cookingReturns);
+        test("output compatibility and capacity block a transaction before consumption", CoreTests::cookingFit);
+        test("strict cooking configuration and bounded products", ()->cookingSettings(kitchen,defaultRules));
+        test("same cooking methods award player and NPC progression and preserve it on reload", ()->cookingXp(kitchen));
+        test("cooking rule migration preserves custom rates/XP and intentional removal", CoreTests::cookingMigration);
+        test("cooking disabled actions and absent tracks prevent work", ()->cookingDisabled(kitchen));
+        test("cooking asset graph includes all custom products, station, role tags and model references", ()->cookingAssets(defaultRules.getParent()));
+        System.out.println("PASS: " + passed + "/232 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -629,7 +646,7 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(21, rules.tracks().size());
+        equal(22, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
     }
@@ -823,8 +840,8 @@ public final class CoreTests {
         var store = new ProgressionStore();
         UUID player = UUID.randomUUID(), npc = UUID.randomUUID();
         var initial = SkillSnapshot.capture(store, rules, player);
-        equal(19, initial.entries().size());
-        equal(13L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
+        equal(20, initial.entries().size());
+        equal(14L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.SKILL).count());
         equal(0L, entry(initial, SALVAGING).totalXp());
         equal(40L, entry(initial, SALVAGING).xpToNext());
         equal(6L, initial.entries().stream().filter(e -> e.kind() == Track.Kind.ATTRIBUTE).count());
@@ -1907,7 +1924,7 @@ public final class CoreTests {
             previous = notice;
         }
         equal(40L, store.totalXp(actor, rapid.track()));
-        equal(19, SkillSnapshot.capture(store, rules, actor).entries().size());
+        equal(20, SkillSnapshot.capture(store, rules, actor).entries().size());
         equal(false, SkillSnapshot.capture(store, rules, actor).entries().stream().anyMatch(e -> e.id().equals(rapid.track())));
         equal(2, entry(SkillSnapshot.capture(store, rules, actor), MINING).level());
         equal(true, previous.gains().stream().anyMatch(g -> g.progress().id().equals(MINING) && g.leveledUp()));
@@ -4055,6 +4072,176 @@ public final class CoreTests {
             equal(true,Files.exists(d.resolve("neoforge/biome_modifier/wild_"+n+".json")));
             for(String role:c.roles())equal(true,Files.readString(d.resolve("tags/item/farm_"+role+".json")).contains(c.produce()));
         }
+    }
+
+
+    private static Cooking.Recipe cr(String id){return CookingCatalog.recipe("rpg_core:"+id).orElseThrow();}
+    private static Track.Progress cookSkill(boolean master){return rules.track(Cooking.TRACK).progress(master?Long.MAX_VALUE:0);}
+    private static List<Cooking.Input> cinputs(Cooking.Input... in){
+        var inputs=new ArrayList<Cooking.Input>(Arrays.asList(in));while(inputs.size()<Cooking.INPUTS)inputs.add(null);return inputs;
+    }
+    private static Cooking.Input ci(String item,int count,int quality){return new Cooking.Input(item.contains(":")?item:"minecraft:"+item,count,quality);}
+    private static Cooking.Input coal(){return ci("coal",64,-1);}
+    private static Cooking.Plan cp(Cooking.Settings s,Cooking.Recipe r,List<Cooking.Input> inputs,Cooking.Input fuel,boolean master){
+        var d=Cooking.advise(s,cookSkill(master),r,inputs,fuel);equal(Cooking.Status.READY,d.status());return d.plan();
+    }
+    private static void cookingCatalog(){
+        equal(60,CookingCatalog.RECIPES.size());equal(51L,CookingCatalog.RECIPES.stream().filter(r->r.output().startsWith("rpg_core:")).count());
+        Set<String> ids=new HashSet<>(),products=new HashSet<>(),available=new HashSet<>();
+        for(var r:CookingCatalog.RECIPES){equal(true,ids.add(r.id()));equal(true,products.add(r.output()));
+            equal(r,CookingCatalog.recipe(r.id()).orElseThrow());equal(r,CookingCatalog.product(r.output()).orElseThrow());
+            for(var i:r.ingredients())for(var item:i.ids())equal(true,CookingCatalog.accepts(item));
+        }
+        for(var r:CookingCatalog.RECIPES){
+            for(var i:r.ingredients())for(var item:i.ids())if(!products.contains(item))available.add(item);
+        }
+        // Iterative reachability catches circular-only intermediate chains.
+        for(int pass=0;pass<60;pass++)for(var r:CookingCatalog.RECIPES)
+            if(r.ingredients().stream().allMatch(i->i.ids().stream().anyMatch(available::contains)))available.add(r.output());
+        equal(true,available.containsAll(products));
+        for(var crop:FarmCustomCatalog.CROPS){
+            if(crop.roles().contains("cooking"))equal(true,CookingCatalog.accepts(crop.produce()));
+            if(crop.family()==FarmCatalog.Family.ARCANE)equal(false,CookingCatalog.accepts(crop.produce()));
+        }
+    }
+    private static void cookingAll(Cooking.Settings s){
+        for(var r:CookingCatalog.RECIPES){
+            var slots=cinputs(r.ingredients().stream().map(i->ci(i.ids().getFirst(),i.count(),7000)).toArray(Cooking.Input[]::new));
+            var p=cp(s,r,slots,coal(),true);
+            equal(r.ingredients().stream().mapToInt(Cooking.Ingredient::count).sum(),p.consumed().stream().mapToInt(Integer::intValue).sum());
+            equal(r.edible(),p.batch().nutrition()>0);equal(r.heat()>0,p.fuel()>0);equal(0,p.batch().quality()%500);
+            equal(true,p.batch().nutrition()<=20&&p.batch().saturation()<=15000);
+        }
+    }
+    private static void cookingSplit(Cooking.Settings s){
+        var r=cr("flour");
+        var p=cp(s,r,cinputs(ci("wheat",1,2000),ci("rpg_core:rye",1,9000),ci("apple",5,5000)),null,false);
+        equal(List.of(1,1,0,0,0),p.consumed());equal(0,p.fuel());equal(2,p.recipe().count());
+        equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,cinputs(ci("wheat",1,5000)),null).status());
+    }
+    private static void cookingOverlap(Cooking.Settings s){
+        var r=cr("vegetable_mix");
+        var p=cp(s,r,cinputs(ci("rpg_core:onion",1,5000),ci("carrot",2,7000)),null,false);
+        equal(List.of(1,2,0,0,0),p.consumed());
+        equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,cinputs(ci("rpg_core:onion",1,5000),ci("carrot",1,7000)),null).status());
+        var p2=cp(s,r,cinputs(ci("rpg_core:onion",3,5000)),null,false);equal(3,p2.consumed().getFirst());
+    }
+    private static void cookingReject(Cooking.Settings s){
+        var r=cr("cooked_beef");var food=cinputs(ci("beef",2,-1));
+        equal(Cooking.Status.MISSING_INGREDIENTS,Cooking.advise(s,cookSkill(false),r,cinputs(ci("mutton",2,-1)),coal()).status());
+        equal(Cooking.Status.NEED_FUEL,Cooking.advise(s,cookSkill(false),r,food,ci("apple",64,-1)).status());
+        equal(Cooking.Status.NEED_FUEL,Cooking.advise(s,cookSkill(false),r,food,ci("stick",1,-1)).status());
+        equal(Cooking.Status.DISABLED,Cooking.advise(s,null,r,food,coal()).status());
+        equal(Cooking.Status.DISABLED,Cooking.advise(new Cooking.Settings(false,5000,1000,5500,3500,3000,1),cookSkill(false),r,food,coal()).status());
+    }
+    private static void cookingFuel(){
+        equal(1,Cooking.fuelPower("minecraft:stick"));equal(4,Cooking.fuelPower("minecraft:coal"));equal(4,Cooking.fuelPower("minecraft:charcoal"));
+        equal(2,Cooking.fuelPower("minecraft:oak_planks"));equal(0,Cooking.fuelPower("minecraft:crimson_planks"));
+        equal(0,Cooking.fuelPower("minecraft:warped_planks"));equal(0,Cooking.fuelPower("minecraft:diamond"));
+        equal(3,Cooking.fuelCount(cr("bread"),ci("stick",3,-1)));equal(2,Cooking.fuelCount(cr("bread"),ci("oak_planks",2,-1)));
+        equal(1,Cooking.fuelCount(cr("bread"),coal()));equal(0,Cooking.fuelCount(cr("flour"),null));
+    }
+    private static void cookingQuality(Cooking.Settings s){
+        var r=cr("cooked_beef");var low=cp(s,r,cinputs(ci("beef",2,0)),coal(),false).batch();
+        var highIngredient=cp(s,r,cinputs(ci("beef",2,10000)),coal(),false).batch();
+        var master=cp(s,r,cinputs(ci("beef",2,10000)),coal(),true).batch();
+        equal(true,highIngredient.quality()>low.quality());equal(true,master.quality()>highIngredient.quality());
+        equal(true,master.saturation()>low.saturation());equal(true,master.nutrition()>low.nutrition());
+        equal(10000,master.quality());equal(9,master.nutrition());equal(11000,master.saturation());
+        equal(master,cp(s,r,cinputs(ci("beef",2,10000)),coal(),true).batch());
+    }
+    private static void cookingUngraded(Cooking.Settings s){
+        var r=cr("dough");
+        var a=cp(s,r,cinputs(ci("rpg_core:cook_flour",2,8000),ci("water_bucket",1,0)),null,false);
+        var b=cp(s,r,cinputs(ci("rpg_core:cook_flour",2,8000),ci("water_bucket",1,10000)),null,false);
+        equal(a.batch(),b.batch());
+        var ungraded=cp(s,r,cinputs(ci("rpg_core:cook_flour",2,-1),ci("water_bucket",1,-1)),null,false);
+        var graded=cp(s,r,cinputs(ci("rpg_core:cook_flour",2,s.ungradedQuality()),ci("water_bucket",1,-1)),null,false);
+        equal(ungraded.batch(),graded.batch());
+    }
+    private static void cookingChain(Cooking.Settings s){
+        var flourCr=cr("flour");var doughCr=cr("dough");var breadCr=cr("bread");
+        var high=cp(s,flourCr,cinputs(ci("rpg_core:barley",2,10000)),null,true).batch();
+        var low=cp(s,flourCr,cinputs(ci("rpg_core:barley",2,1000)),null,false).batch();
+        var highDough=cp(s,doughCr,cinputs(ci(flourCr.output(),2,high.quality()),ci("water_bucket",1,-1)),null,true).batch();
+        var lowDough=cp(s,doughCr,cinputs(ci(flourCr.output(),2,low.quality()),ci("water_bucket",1,-1)),null,false).batch();
+        var highBread=cp(s,breadCr,cinputs(ci(doughCr.output(),2,highDough.quality())),coal(),true).batch();
+        var lowBread=cp(s,breadCr,cinputs(ci(doughCr.output(),2,lowDough.quality())),coal(),true).batch();
+        equal(true,highBread.quality()>lowBread.quality());equal(true,highBread.saturation()>lowBread.saturation());
+    }
+    private static void cookingReturns(){
+        equal("minecraft:bucket",cr("dough").remainder());equal(1,cr("dough").remainderCount());
+        equal("minecraft:glass_bottle",cr("ginger_pork").remainder());equal(1,cr("ginger_pork").remainderCount());
+        for(var r:CookingCatalog.RECIPES){
+            if(r.bowl())equal(r.count(),r.ingredients().stream().filter(i->i.ids().contains("minecraft:bowl")).mapToInt(Cooking.Ingredient::count).sum());
+            equal(r.remainder()!=null,r.remainderCount()>0);
+        }
+    }
+    private static void cookingFit(){
+        equal(true,Cooking.fits(0,2,64,true));equal(true,Cooking.fits(62,2,64,true));
+        equal(false,Cooking.fits(63,2,64,true));equal(false,Cooking.fits(1,2,64,false));
+        equal(false,Cooking.fits(0,2,1,true));equal(false,Cooking.fits(1,1,1,true));equal(false,Cooking.fits(0,0,64,true));
+    }
+    private static void cookingSettings(Cooking.Settings s,Path path)throws Exception{
+        equal(Cooking.Settings.defaults(),s);var raw=Files.readString(path.resolveSibling("rpg_cooking.rules"));
+        for(String bad:List.of(raw.replace("enabled true","enabled yes"),raw.replace("base_quality 1000","base_quality 9000"),
+                raw.replace("nutrition_bonus 1","nutrition_bonus 3"),raw.replace("saturation_bonus 3000","saturation_bonus -1"),
+                raw.replace("version 1","version 2"),raw+"enabled true\n",raw+"strange 10\n"))
+            expect(IOException.class,()->Cooking.Settings.parse(new StringReader(bad)));
+        expect(IllegalArgumentException.class,()->new Cooking.Batch("rpg_core:bread",10001,5,6000));
+        expect(IllegalArgumentException.class,()->new Cooking.Input("minecraft:beef",0,5000));
+    }
+    private static void cookingXp(Cooking.Settings s)throws Exception{
+        var player=UUID.randomUUID();var npc=UUID.randomUUID();var store=new ProgressionStore();
+        for(var method:Cooking.Method.values()){
+            equal(true,Cooking.enabled(rules,s,method));
+            for(int i=0;i<20;i++){store.award(player,rules,method.action());store.award(npc,rules,method.action());}
+        }
+        equal(store.snapshot(player),store.snapshot(npc));equal(600L,store.totalXp(player,Cooking.TRACK));
+        equal(Cooking.mastery(store.progress(player,rules,Cooking.TRACK)),Cooking.mastery(store.progress(npc,rules,Cooking.TRACK)));
+        var bytes=new ByteArrayOutputStream();store.write(bytes);var loaded=ProgressionStore.read(new ByteArrayInputStream(bytes.toByteArray()));
+        equal(store.snapshot(npc),loaded.snapshot(npc));equal(store.snapshot(player),loaded.snapshot(player));
+    }
+    private static void cookingMigration()throws Exception{
+        String marker="# Phase 2.12 cooking;";
+        String previous=currentDefaults.substring(0,currentDefaults.indexOf(marker))+"\ntrack skill rpg_core:cooking 50 4000 600 28\naction rpg_core:bake_food rpg_core:cooking=9\n";
+        Path dir=Files.createTempDirectory("cook-migration"),file=dir.resolve("progression.rules");
+        try{
+            Files.writeString(file,previous);var prior=parse(previous);var store=new ProgressionStore();var who=UUID.randomUUID();
+            store.award(who,prior,"rpg_core:bake_food");equal(true,RulesFileUpgrade.enableCooking(file,currentDefaults));
+            var upgraded=parse(Files.readString(file));equal(9L,upgraded.awardsFor("rpg_core:bake_food").get(Cooking.TRACK));
+            equal(50,upgraded.track(Cooking.TRACK).maxLevel());equal(9L,store.totalXp(who,Cooking.TRACK));
+            equal(previous,Files.readString(dir.resolve("progression.rules.pre-cooking.bak")));
+            for(var method:Cooking.Method.values())equal(true,Cooking.enabled(upgraded,Cooking.Settings.defaults(),method));
+            String removed=String.join("\n",Files.readString(file).lines().filter(l->!l.startsWith("action rpg_core:roast_food ")).toList());
+            Files.writeString(file,removed);equal(false,RulesFileUpgrade.enableCooking(file,currentDefaults));equal(removed,Files.readString(file));
+            Files.writeString(file,"version 1\ntrack skill rpg_core:mining 20 4000 600 28\n");equal(false,RulesFileUpgrade.enableCooking(file,currentDefaults));
+            Files.writeString(file,currentDefaults.substring(0,currentDefaults.indexOf(marker)));equal(true,RulesFileUpgrade.enableCooking(file,currentDefaults));
+            equal(true,parse(Files.readString(file)).hasAction("rpg_core:prepare_food"));
+        }finally{Files.deleteIfExists(file);Files.deleteIfExists(dir.resolve("progression.rules.pre-cooking.bak"));Files.deleteIfExists(dir);}
+    }
+    private static void cookingDisabled(Cooking.Settings s)throws Exception{
+        var noBake=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("action rpg_core:bake_food ")).toList()));
+        equal(false,Cooking.enabled(noBake,s,Cooking.Method.BAKE));equal(true,Cooking.enabled(noBake,s,Cooking.Method.MIX));
+        var noTrack=parse(String.join("\n",currentDefaults.lines().filter(l->!l.startsWith("track skill "+Cooking.TRACK+" ")&&!Cooking.ACTIONS.stream().anyMatch(a->l.startsWith("action "+a+" "))).toList()));
+        equal(false,Cooking.enabled(noTrack,s,Cooking.Method.MIX));
+    }
+    private static void cookingAssets(Path resources)throws Exception{
+        Path a=resources.resolve("assets/rpg_core"),d=resources.resolve("data/rpg_core");Set<Long> hashes=new HashSet<>();
+        for(var r:CookingCatalog.RECIPES){
+            equal(true,Files.readString(d.resolve("tags/item/cooking_products.json")).contains(r.output()));
+            for(var i:r.ingredients())for(var id:i.ids())equal(true,Files.readString(d.resolve("tags/item/cooking_ingredients.json")).contains(id));
+            if(r.edible())equal(true,Files.readString(d.resolve("tags/item/cooking_meals.json")).contains(r.output()));
+            if(r.output().startsWith("rpg_core:")){
+                String n=r.output().substring(9);Path png=a.resolve("textures/item/"+n+".png");
+                equal(true,Files.size(png)>80);equal(true,Files.readString(a.resolve("models/item/"+n+".json")).contains("rpg_core:item/"+n));
+            }
+        }
+        equal(true,Files.exists(a.resolve("blockstates/cooking_station.json")));
+        equal(true,Files.exists(d.resolve("recipe/cooking_station.json")));equal(true,Files.exists(d.resolve("loot_table/blocks/cooking_station.json")));
+        for(String side:List.of("front","side","top"))equal(true,Files.size(a.resolve("textures/block/cooking_station_"+side+".png"))>80);
+        equal(true,Files.readString(resources.resolve("data/minecraft/tags/block/mineable/pickaxe.json")).contains("rpg_core:cooking_station"));
+        equal(true,Files.readString(d.resolve("tags/entity_type/cooking_actors.json")).contains("minecraft:villager"));
     }
 
     private static void test(String name, Checked action) throws Exception {

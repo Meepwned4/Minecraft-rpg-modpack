@@ -5,6 +5,7 @@ import io.github.meepwned4.rpgcore.core.SkillSnapshot;
 import io.github.meepwned4.rpgcore.core.Combat;
 import io.github.meepwned4.rpgcore.core.FarmCatalog;
 import io.github.meepwned4.rpgcore.item.FarmItems;
+import io.github.meepwned4.rpgcore.item.CookingItems;
 import io.github.meepwned4.rpgcore.item.CombatEquipment;
 import io.github.meepwned4.rpgcore.core.MiningProficiency;
 import io.github.meepwned4.rpgcore.core.MiningTechniques;
@@ -99,6 +100,11 @@ public final class ClientSkills {
                     .withStyle(ChatFormatting.LIGHT_PURPLE));
         });
         String itemId=BuiltInRegistries.ITEM.getKey(event.getItemStack().getItem()).toString();
+        CookingItems.read(event.getItemStack()).ifPresent(batch->{
+            event.getToolTip().add(Component.literal("Cooking quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GOLD));
+            if(batch.nutrition()>0)event.getToolTip().add(Component.literal(String.format(java.util.Locale.ROOT,"Hunger: %d | Saturation: %.1f",batch.nutrition(),2*batch.nutrition()*batch.saturation()/10000.0)).withStyle(ChatFormatting.GREEN));
+        });
+        if(itemId.equals("rpg_core:cooking_station"))event.getToolTip().add(Component.literal("Prepare and cook graded ingredients and meals").withStyle(ChatFormatting.GRAY));
         var farmingBatch=FarmItems.read(event.getItemStack());
         farmingBatch.ifPresent(batch->{
             event.getToolTip().add(Component.literal("Harvest quality: "+batch.grade().label()+" ("+MiningProficiency.speedLabel(batch.quality())+")").withStyle(ChatFormatting.GREEN));
