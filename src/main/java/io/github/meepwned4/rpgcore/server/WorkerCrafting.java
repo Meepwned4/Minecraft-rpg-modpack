@@ -162,6 +162,8 @@ final class WorkerCrafting {
         if(order==null||order.op==null||WorkerInventory.cargoFree(w)<2)return false;
         var work=new SimpleContainer(6);var moves=new ArrayList<NpcWork.Move>();
         for(int i=0;i<5;i++){
+            // A worker may carry a hammer for other jobs, but smelting does not use it.
+            if(order.op==Smithing.Operation.REFINE&&i==4)continue;
             if(order.commission&&i!=0&&!(i==3&&order.op.station()==Smithing.Station.FORGE)
                     &&!(i==4&&order.op.station()==Smithing.Station.ANVIL)&&!(i==1&&order.op==Smithing.Operation.ASSEMBLE))continue;
             var stack=w.pack().getItem(i);if(stack.isEmpty())continue;

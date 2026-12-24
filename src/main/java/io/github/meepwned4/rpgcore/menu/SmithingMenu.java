@@ -62,7 +62,24 @@ public final class SmithingMenu extends AbstractContainerMenu {
     public int quality(int i){return grade[i].get();} public int workmanship(int i){return finish[i].get();}
     public int wear(int i){return wear[i].get();} public int durability(int i){return durability[i].get();}
     public int resultCount(int i){return resultCount[i].get();}
-    public String resultMetal(int i){int n=resultMetal[i].get();return n<0||n>=SmithingCatalog.METALS.size()?"":SmithingCatalog.METALS.get(n).id().replace('_',' ');}
+    public String resultMetal(int i){
+        int n=resultMetal[i].get();if(n<0||n>=SmithingCatalog.METALS.size())return "";
+        String name=SmithingCatalog.METALS.get(n).id().replace('_',' ');
+        return operations.get(i)==Smithing.Operation.REFINE&&name.equals("netherite")?"netherite scrap":
+                operations.get(i)==Smithing.Operation.REFINE||operations.get(i)==Smithing.Operation.ALLOY?name+" ingot":name;
+    }
+    /** Server and client both choose the first actual raw input in A/B/C. */
+    public Optional<Smithing.RefiningInput> refiningStock(){
+        if(station!=Smithing.Station.FORGE)return Optional.empty();
+        for(int i=0;i<3;i++){
+            var stack=getSlot(i).getItem();
+            if(!stack.isEmpty()){
+                var raw=Smithing.refiningInput(id(stack));
+                if(raw.isPresent())return raw;
+            }
+        }
+        return Optional.empty();
+    }
     private boolean visible(int i){
         if(i==0||i==5)return true;
         return switch(station){case FORGE->i==1||i==2||i==3;case ANVIL->i==1||i==4;case CASTING->i==1||i==3;case TREATMENT->i==1;case ARMORER->i==1||i==2||i==4;};
@@ -117,6 +134,11 @@ public final class SmithingMenu extends AbstractContainerMenu {
                             SmithingWork.impactSize(w,s.metal(),heat.get(),level.get())};
                     for(int i=0;i<fields.length;i++)shape[i].set(fields[i]);
                 });
+            });
+            refiningStock().ifPresent(raw->{
+                required.set(Smithing.refineHeat(raw.metal()));
+                var fuel=work.getItem(3);
+                heat.set(fuel.isEmpty()?0:RpgCoreApi.smithing(server).fuels().getOrDefault(id(fuel),0));
             });
         }
         for(int i=0;i<operations.size();i++){

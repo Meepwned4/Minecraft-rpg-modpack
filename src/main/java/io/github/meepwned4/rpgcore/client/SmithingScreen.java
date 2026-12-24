@@ -56,7 +56,7 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
     @Override protected void containerTick(){super.containerTick();update();}
     private String needs(Smithing.Operation op){
         return switch(op){
-            case REFINE->"Raw metal or ancient debris + sufficient fuel.";
+            case REFINE->"Raw metal or mined ore in A/B/C + fuel. Up to 8 ingots per batch; one fuel per ingot.";
             case ALLOY->"Required ingot/additive ratio in A/B/C + fuel.";
             case HEAT_ONE->"Heat one billet, or reheat an unfinished workpiece (1-2 fuel).";
             case HEAT_TWO,HEAT_THREE->"Ingots or billets + one fuel per billet.";
@@ -93,6 +93,12 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             b.active=b.visible&&menu.active(i);
             if(op==Smithing.Operation.FORCE)b.setMessage(Component.literal(menu.heavy()?"Heavy":"Light"));
             String s=op.label()+"\n"+needs(op);
+            if(op==Smithing.Operation.REFINE&&menu.refiningStock().isPresent()){
+                var raw=menu.refiningStock().orElseThrow();
+                s+="\n"+raw.ingotsPerItem()+" x "+raw.output().split(":",2)[1].replace('_',' ')+" per ore."
+                        +"\nFuel heat: "+menu.heat()+"/"+menu.required();
+                if(!b.active&&menu.resultCount(i)==0)s+=menu.heat()<menu.required()?"\nAdd hotter fuel (coal, coke or blaze powder).":"\nNeed enough fuel for the ore.";
+            }
             if(menu.resultCount(i)>0){
                 s+="\nOutput: "+menu.resultCount(i)+" × "+menu.resultMetal(i);
                 if(menu.quality(i)>=0)s+="\nMaterial grade: "+new MaterialQuality.Value("rpg_core:preview",menu.quality(i)).grade().label();
@@ -164,12 +170,14 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             g.drawString(font,h,170,153,menu.heat()<menu.required()?0xffe09486:ACCENT,false);
         }else{
             String status=menu.getSlot(SmithingMenu.OUTPUT).hasItem()?"Collect finished stock from Output.":switch(menu.station()){
-                case FORGE->"Hover Recipe for alloy ingredients.";
+                case FORGE->menu.refiningStock().isPresent()?"Smelt ore with fuel.":"Ore + fuel: Smelt. Hover alloy recipe.";
                 case ANVIL->"Choose a shape to begin forging.";
                 case CASTING->"Pour ingots, cool the blank, then demold.";
                 case TREATMENT->"Reheat shaped parts at Forge before treatment.";
                 case ARMORER->"Cold plates + fittings + lining + hammer.";
             };
+            if(minecraft!=null&&minecraft.player!=null&&(minecraft.player.isCreative()||minecraft.player.isSpectator()))
+                status="Use Survival or Adventure to work metal.";
             int sy=menu.station()==Smithing.Station.FORGE?137:117;
             g.drawString(font,status,8,sy,TEXT,false);
             if(menu.station()==Smithing.Station.ANVIL)g.drawString(font,"Hot billets + hammer; work in the stock slot.",8,132,MUTED,false);

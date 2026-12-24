@@ -32,7 +32,7 @@ Phase 2.5c simplifies all player and NPC survey readouts to estimated trace perc
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art. Phase 2.7b improves their growth with 18 irregular, species-specific crown forms chosen at random.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. Phase 3.1.1 addresses the two Steam Deck compiler diagnostics: an ambiguous FarmingActions LevelEvent import and shadowed ClientSkills workpiece tooltip variable; full build confirmation is pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.9c expands forge smelting to all 19 raw metals, 55 metal ore block variants and ancient debris, with bounded batches and shared player/NPC practice. 296/296 standalone tests pass. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. Phase 3.1.1 addresses the two Steam Deck compiler diagnostics: an ambiguous FarmingActions LevelEvent import and shadowed ClientSkills workpiece tooltip variable; full build confirmation is pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -2045,10 +2045,12 @@ The former Smithing track and existing forge_item award are retained.
   bronze, iron and steel versions use the respective ingot and a
   woodworking tool haft. Higher grades improve workmanship ceilings.
 * Coke: smelt coal in a furnace for an optional higher-heat fuel.
-* Insert raw ore drops and fuel in the forge, choose Refine. Existing
-  furnace and crafting-table recipes still function but do not preserve
-  geological grade or award Smithing action XP. Netherite is obtained by
-  refining ancient debris into scrap, then alloying 4 scrap + 4 gold.
+* Insert raw ore drops or mined metal ore blocks into any of the three
+  metal slots, add fuel and choose Smelt (Phase 2.9c; formerly Refine).
+  The first raw stack is processed in batches of up to eight ingots.
+  Existing furnace and crafting-table recipes still function but do not
+  preserve geological grade or award Smithing action XP. Netherite is
+  obtained by smelting ancient debris into scrap, then alloying 4 scrap + 4 gold.
 * Alloy: place ingredients in A/B/C in any order, add sufficient fuel.
   Browse all 16 formulas with the forge Recipe buttons and hover the
   selected formula for the required ingredients and heat. Outputs reflect
@@ -2346,6 +2348,53 @@ For the next in-game acceptance test, forge or cast a steel component,
 quench and temper it, assemble a tool, compare its actual stats, construct
 and wear armor, block damage with a shield, repair both, and verify output
 and metadata after reopening the world.
+
+## Phase 2.9c — Accessible metal ore smelting
+
+Use the existing **Metalworking Forge** (eight cobblestone around a furnace
+in the crafting table; block ID `rpg_core:smithing_forge`). Place it and
+open it in Survival/Adventure. Put any of the following raw drops or ore
+blocks into Metal A, B or C and fuel in the Fuel slot; press **Smelt**.
+No hammer or minimum Smithing level is required. From left to right the forge
+selects the first raw stock, leaving the other stacks alone.
+
+* All nineteen natural metal drops: copper, iron, gold, tin, zinc, lead, nickel,
+  silver, cobalt, manganese, chromium, tungsten, platinum, titanium, bismuth,
+  veyral, hushmetal, aethral and emberite. Each raw drop produces one matching
+  ingot.
+* The 48 custom stone, deepslate and rich metal ore blocks are also supported,
+  plus vanilla copper, iron and gold ore/deepslate ore and nether gold ore.
+  Ordinary ore produces one ingot per block; a rich ore block produces two.
+  No Fortune bonus or extra grade is generated by the forge.
+* Ancient debris produces netherite scrap, not a finished netherite ingot.
+  Netherite and the other alloys still use their separate Alloy recipes.
+
+The forge spends one real fuel item per ingot/scrap and processes up to eight
+outputs per action, limited by available ore and fuel. Higher-heat metals may
+require coal, coke (smelt coal in a furnace) or blaze powder instead of charcoal.
+The forge displays the supplied and required fuel heat, and the Smelt tooltip
+shows the output and yield. A full or incompatible output slot blocks the
+operation without consuming supplies. Take the existing output first if it
+cannot fit the next batch. Grades and inherent traits are retained when known,
+subject to the existing workmanship ceiling; ungraded material stays ungraded.
+
+Each output earns the existing configured refine_metal action award (default
+6 Smithing XP), preserving the experience per ingot from individual smelting.
+The NPC explicit Smithing order `op:REFINE` uses the exact same validated plan,
+real supplies, fuel and output: load ore in any of its first three supply
+slots and fuel in the fourth. A carried hammer is not required or consumed.
+NPC standing-order quotas still count work actions/batches, not item quantities.
+The existing output-return/depot behavior is unchanged; this order still
+requires manually loaded supplies. Furnace and crafting compatibility,
+alloy recipes, block/item IDs and skill saves remain unchanged.
+
+Verification: 296/296 standalone tests, including all 19 natural raw metals,
+55 ore blocks, ancient debris, bounded batches, non-metal rejection,
+fuel and grade checks, and shared player/NPC practice. In-game UI, fuel and
+inventory behavior require a Minecraft build and smoke test. Try two raw
+copper and one raw tin, smelt them separately, then select Alloy when two
+copper ingots and one tin ingot are loaded with suitable fuel to obtain
+three bronze ingots.
 
 ## Phase 2.10 — Combat skill progression
 
@@ -3272,7 +3321,7 @@ worlds or ledgers.
 | Phase 2.10 Combat | 202/202 cumulative standalone tests; six combat disciplines, native damage and defense proficiency, confirmed shield receipts, enrolled NPC parity, combat tab and gear tooltips; Minecraft runtime pending. |
 | Phase 2.9b Advanced Metallurgy | 187/187 standalone tests; casting, heat treatment, 175 protective equipment identities, 70 armor textures, five stations and shared NPC planners; Minecraft runtime pending. |
 | Phase 2.9a Progressive Smithing | 176/176 cumulative standalone tests; 35 portable workpiece identities, geometry and defect simulation, shared player/NPC station adapter and order planner; Minecraft runtime pending. |
-| Phase 2.9 Smithing | 164/164 cumulative standalone tests; 35 metals, 16 alloys, 455 items, forge, anvil, 175 functional equipment identities; actual Minecraft validation pending. |
+| Phase 2.9 Smithing | 164/164 historical cumulative standalone tests; 35 metals, 16 alloys, 455 items, forge, anvil, 175 functional equipment identities. Phase 2.9c: 296/296 cumulative tests, 75 smeltable input identities, bounded grade-aware batches, shared NPC execution; actual Minecraft validation pending. |
 | Phase 2.8 Woodworking | 150/150 cumulative standalone tests; 16 timber families, 128 products, 4 kits, bench, 184 original textures, live workshop plan and bow durability; actual Minecraft validation pending. |
 | Phase 2.7a Magical forestry | 138/138 cumulative standalone tests, 6 magic species, 42 blocks, 6 resins, 48 original textures, natural generation and regrowth resources. Full client acceptance pending. |
 | Phase 2.7 Woodcutting and renewable forestry | 115/115 cumulative standalone tests, 10 species, 40 recognized blocks, 6 axe profiles, 2 new items/recipes, generated assets verified. Mining/catalog preceding update user-reported good; this milestone full Gradle and in-game acceptance pending. |

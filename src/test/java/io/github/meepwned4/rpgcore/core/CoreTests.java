@@ -197,6 +197,10 @@ public final class CoreTests {
         test("smithing covers 35 metals, 16 alloys, 700 products and material properties", CoreTests::smithCatalog);
         test("smithing rejects invalid balance and invalid heat", ()->smithInvalid(smithRules));
         test("all raw metals refine with matching grade; ancient debris maps to scrap", ()->smithRefine(smith));
+        test("forge smelts every catalog and vanilla metal ore block with fixed yields", ()->smithOreBlocks(smith));
+        test("smelting accepts any raw stock slot without consuming unrelated materials", ()->smithSmeltSlots(smith));
+        test("smelting batches are bounded by available metal and suitable fuel", ()->smithSmeltBatches(smith));
+        test("smelting preserves grade and awards practice for each actual ingot", ()->smithSmeltPractice(smith));
         test("all sixteen alloys consume exact configured ratios", ()->smithAlloys(smith));
         test("alloy grade and traits use consumed mass and never fabricate provenance", ()->smithBlend(smith));
         test("batch heating and cooling conserve metal and never award or raise quality", ()->smithHeat(smith));
@@ -363,7 +367,7 @@ public final class CoreTests {
         test("NPC harvesting work scales with actual tool speed, hardness and shared skill", CoreTests::npcHarvest);
         test("NPC work area and scheduler bounds remain small for large populations", CoreTests::npcBounds);
         test("NPC smithing commissions use actual existing metal and form planner", CoreTests::npcSmith);
-        System.out.println("PASS: " + passed + "/292 RPG Core tests");
+        System.out.println("PASS: " + passed + "/296 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -3390,9 +3394,82 @@ public final class CoreTests {
             String raw=m.raw()==null?"minecraft:ancient_debris":m.raw();
             var t=new MaterialTraits(6000,3);
             var out=smPlan(s,Smithing.Operation.REFINE,100,0,sm(raw,2,m.raw()==null?"rpg_core:ancient_alloy":m.material(),8000,-1,t,null,0,0),null,null,sm("rpg_core:forge_coke",4),null).orElseThrow();
-            equal(m.raw()==null?"minecraft:netherite_scrap":m.ingot(),out.item());equal(1,out.costs().first());equal(1,out.costs().fuel());
+            equal(m.raw()==null?"minecraft:netherite_scrap":m.ingot(),out.item());equal(2,out.count());equal(2,out.costs().first());equal(2,out.costs().fuel());equal(2,out.awardCount());
             equal(m.material(),out.grade().material());equal(8000,out.grade().quality());equal(t,out.traits());
         }
+    }
+    private static void smithOreBlocks(Smithing.Settings s){
+        int checked=0;
+        var fuel=sm("rpg_core:forge_coke",8);
+        for(var ore:MaterialCatalog.ORES){
+            for(String block:ore.blocks()){
+                String id="rpg_core:"+block;
+                if(!ore.metal()){
+                    equal(Optional.empty(),Smithing.refiningInput(id));
+                    equal(false,Smithing.forgeInput(id));
+                    continue;
+                }
+                var raw=Smithing.refiningInput(id).orElseThrow();
+                equal(true,Smithing.forgeInput(id));
+                var metal=Smithing.metal(ore.id()).orElseThrow();
+                int yield=block.equals(ore.rich())?2:1;
+                var p=smPlan(s,Smithing.Operation.REFINE,1,0,sm(id,1),null,null,fuel,null).orElseThrow();
+                equal(metal.ingot(),raw.output());equal(metal.ingot(),p.item());
+                equal(yield,p.count());equal(yield,p.costs().fuel());equal(1,p.costs().first());
+                equal(null,p.grade());equal(yield,p.awardCount());checked++;
+            }
+        }
+        for(String metal:List.of("copper","iron","gold"))for(String prefix:List.of("","deepslate_")){
+            var p=smPlan(s,Smithing.Operation.REFINE,1,0,sm("minecraft:"+prefix+metal+"_ore",1),null,null,fuel,null).orElseThrow();
+            equal("minecraft:"+metal+"_ingot",p.item());equal(1,p.count());checked++;
+        }
+        var nether=smPlan(s,Smithing.Operation.REFINE,1,0,sm("minecraft:nether_gold_ore",1),null,null,fuel,null).orElseThrow();
+        equal("minecraft:gold_ingot",nether.item());equal(1,nether.count());
+        equal(55,checked+1);
+    }
+    private static void smithSmeltSlots(Smithing.Settings s){
+        var fuel=sm("minecraft:coal",4);
+        var a=sm("minecraft:copper_ingot",2);
+        var b=sm("rpg_core:raw_tin",3);
+        var c=sm("minecraft:raw_iron",5);
+        var p=smPlan(s,Smithing.Operation.REFINE,1,0,a,b,c,fuel,null).orElseThrow();
+        equal("rpg_core:tin_ingot",p.item());equal(3,p.count());equal(new Smithing.Costs(0,3,0,3,0),p.costs());
+        p=smPlan(s,Smithing.Operation.REFINE,1,0,null,null,c,fuel,null).orElseThrow();
+        equal("minecraft:iron_ingot",p.item());equal(new Smithing.Costs(0,0,4,4,0),p.costs());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,a,null,null,fuel,null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,a,b,c,fuel,hammer(0)));
+    }
+    private static void smithSmeltBatches(Smithing.Settings s){
+        var raw=sm("minecraft:raw_copper",64);
+        var p=smPlan(s,Smithing.Operation.REFINE,1,0,raw,null,null,sm("minecraft:coal",64),null).orElseThrow();
+        equal(Smithing.MAX_SMELT_INGOTS,p.count());equal(p.count(),p.costs().first());equal(p.count(),p.costs().fuel());
+        p=smPlan(s,Smithing.Operation.REFINE,1,0,raw,null,null,sm("minecraft:coal",3),null).orElseThrow();
+        equal(3,p.count());equal(3,p.costs().fuel());
+        p=smPlan(s,Smithing.Operation.REFINE,1,0,sm("rpg_core:rich_tin_ore",64),null,null,sm("minecraft:coal",7),null).orElseThrow();
+        equal(6,p.count());equal(3,p.costs().first());equal(6,p.costs().fuel());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,sm("rpg_core:rich_tin_ore",1),null,null,sm("minecraft:coal",1),null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,raw,null,null,null,null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,sm("rpg_core:raw_tungsten",1),null,null,sm("minecraft:charcoal",64),null));
+        equal("rpg_core:tungsten_ingot",smPlan(s,Smithing.Operation.REFINE,1,0,sm("rpg_core:raw_tungsten",1),null,null,sm("rpg_core:forge_coke",1),null).orElseThrow().item());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.REFINE,1,0,raw,null,null,sm("minecraft:stick",64),null));
+    }
+    private static void smithSmeltPractice(Smithing.Settings s){
+        var raw=sm("rpg_core:raw_veyral",5,"rpg_core:veyral",9500,-1,new MaterialTraits(7000,3),null,0,0);
+        var fuel=sm("rpg_core:forge_coke",5);
+        var a=smPlan(s,Smithing.Operation.REFINE,1,0,raw,null,null,fuel,null).orElseThrow();
+        var b=smPlan(s,Smithing.Operation.REFINE,100,0,raw,null,null,fuel,null).orElseThrow();
+        equal(5,a.awardCount());equal("rpg_core:refine_metal",a.awardAction());
+        equal(a.work(),a.grade().quality());equal(true,a.grade().quality()<b.grade().quality());
+        equal(raw.traits(),a.traits());equal("rpg_core:veyral",a.grade().material());
+        var store=new ProgressionStore();var player=UUID.randomUUID();var npc=UUID.randomUUID();
+        for(int i=0;i<a.awardCount();i++){
+            store.award(player,rules,a.awardAction());store.award(npc,rules,a.awardAction());
+        }
+        equal(30L,store.totalXp(player,Smithing.TRACK));equal(30L,store.totalXp(npc,Smithing.TRACK));
+        var alloy=smPlan(s,Smithing.Operation.ALLOY,1,0,sm("minecraft:copper_ingot",2),sm("rpg_core:tin_ingot",1),null,sm("minecraft:coal",1),null).orElseThrow();
+        equal(1,alloy.awardCount());
+        var heat=smPlan(s,Smithing.Operation.HEAT_ONE,1,0,sm("minecraft:iron_ingot",1),null,null,sm("rpg_core:forge_coke",1),null).orElseThrow();
+        equal(0,heat.awardCount());
     }
     private static void smithAlloys(Smithing.Settings s){
         for(var recipe:SmithingCatalog.ALLOYS){

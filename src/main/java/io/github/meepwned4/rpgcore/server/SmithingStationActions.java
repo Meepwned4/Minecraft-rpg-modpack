@@ -68,7 +68,8 @@ public final class SmithingStationActions {
             if(old.isEmpty())inventory.setItem(OUTPUT,result);else old.grow(result.getCount());
         }
         inventory.setChanged();var server=level.getServer();
-        if(RpgCoreApi.smithingAwardEnabled(server,p.awardAction()))RpgCoreApi.awardCompletedAction(server,actor.getUUID(),p.awardAction());
+        if(RpgCoreApi.smithingAwardEnabled(server,p.awardAction()))
+            for(int i=0;i<p.awardCount();i++)RpgCoreApi.awardCompletedAction(server,actor.getUUID(),p.awardAction());
         if(p.costs().wear()>0){
             actor.swing(InteractionHand.MAIN_HAND);
             level.playSound(null,pos,SoundEvents.ANVIL_USE,SoundSource.BLOCKS,.35f,1.35f);

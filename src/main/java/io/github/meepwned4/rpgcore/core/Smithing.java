@@ -7,7 +7,7 @@ import java.util.*;
 public final class Smithing {
     private Smithing() {}
     public static final String TRACK="rpg_core:smithing";
-    public static final int UNIT=10000, VERSION=1;
+    public static final int UNIT=10000, VERSION=1, MAX_SMELT_INGOTS=8;
     public static final List<String> HAMMERS=List.of("rpg_core:stone_smithing_hammer","rpg_core:bronze_smithing_hammer",
             "rpg_core:iron_smithing_hammer","rpg_core:steel_smithing_hammer");
     public enum Form {
@@ -26,7 +26,7 @@ public final class Smithing {
     }
     public enum Station { FORGE, ANVIL, CASTING, TREATMENT, ARMORER }
     public enum Operation {
-        REFINE("Refine","refine_metal"), ALLOY("Alloy","alloy_metal"),
+        REFINE("Smelt","refine_metal"), ALLOY("Alloy","alloy_metal"),
         HEAT_ONE("Heat 1",null), HEAT_TWO("Heat 2",null), HEAT_THREE("Heat 3",null), COOL("Cool",null),
         BLADE("Blade","forge_item",Form.BLADE,2,1), AXE_HEAD("Axe head","forge_item",Form.AXE_HEAD,3,1),
         PICKAXE_HEAD("Pick head","forge_item",Form.PICKAXE_HEAD,3,1), SHOVEL_HEAD("Shovel","forge_item",Form.SHOVEL_HEAD,1,1),
@@ -58,21 +58,42 @@ public final class Smithing {
     public static final Set<String> ACTIONS=Set.of("rpg_core:refine_metal","rpg_core:alloy_metal","rpg_core:forge_item",
             "rpg_core:assemble_metal_tool","rpg_core:repair_metal_tool");
     public record Stock(SmithingCatalog.Metal metal,Form form){}
-    private static final Map<String,SmithingCatalog.Metal> METALS=new HashMap<>(), INGOTS=new HashMap<>(), RAW=new HashMap<>();
+    /** A raw drop or mined metal ore, with a fixed, non-Fortune smelting yield. */
+    public record RefiningInput(SmithingCatalog.Metal metal,String output,int ingotsPerItem,String gradeMaterial){}
+    private static final Map<String,SmithingCatalog.Metal> METALS=new HashMap<>(), INGOTS=new HashMap<>();
+    private static final Map<String,RefiningInput> RAW=new HashMap<>();
     private static final Map<String,Stock> PRODUCTS=new HashMap<>();
     static {
         for(var metal:SmithingCatalog.METALS){
             METALS.put(metal.id(),metal);INGOTS.put(metal.ingot(),metal);
-            if(metal.raw()!=null)RAW.put(metal.raw(),metal);
+            if(metal.raw()!=null)registerRefining(metal.raw(),metal,1);
             for(var form:Form.values())PRODUCTS.put(metal.product(form),new Stock(metal,form));
         }
-        RAW.put("minecraft:ancient_debris",METALS.get("netherite"));
-        INGOTS.put("minecraft:netherite_scrap",METALS.get("netherite"));
+        // Register all catalog ore block variants from the same source as their assets.
+        for(var ore:MaterialCatalog.ORES)if(ore.metal()){
+            var metal=Objects.requireNonNull(METALS.get(ore.id()));
+            registerRefining("rpg_core:"+ore.stone(),metal,1);
+            registerRefining("rpg_core:"+ore.deep(),metal,1);
+            registerRefining("rpg_core:"+ore.rich(),metal,2);
+        }
+        for(String id:List.of("copper","iron","gold")){
+            registerRefining("minecraft:"+id+"_ore",METALS.get(id),1);
+            registerRefining("minecraft:deepslate_"+id+"_ore",METALS.get(id),1);
+        }
+        registerRefining("minecraft:nether_gold_ore",METALS.get("gold"),1);
+        var ancient=METALS.get("netherite");
+        RAW.put("minecraft:ancient_debris",new RefiningInput(ancient,"minecraft:netherite_scrap",1,"rpg_core:ancient_alloy"));
+        INGOTS.put("minecraft:netherite_scrap",ancient);
     }
+    private static void registerRefining(String id,SmithingCatalog.Metal metal,int count){
+        if(RAW.putIfAbsent(id,new RefiningInput(metal,metal.ingot(),count,metal.material()))!=null)
+            throw new IllegalStateException("Duplicate smelting input "+id);
+    }
+    public static Optional<RefiningInput> refiningInput(String id){return Optional.ofNullable(RAW.get(id));}
     public static Optional<Stock> stock(String id){return Optional.ofNullable(PRODUCTS.get(id));}
     public static Optional<SmithingCatalog.Metal> metal(String id){return Optional.ofNullable(METALS.get(id));}
     public static Optional<SmithingCatalog.Metal> inputMetal(String id){
-        return Optional.ofNullable(INGOTS.get(id)).or(()->Optional.ofNullable(RAW.get(id))).or(()->stock(id).map(Stock::metal));
+        return Optional.ofNullable(INGOTS.get(id)).or(()->refiningInput(id).map(RefiningInput::metal)).or(()->stock(id).map(Stock::metal));
     }
     public static Optional<MaterialProperties.Properties> propertiesForItem(String id){return stock(id).map(s->s.metal().properties());}
     public static boolean forgeInput(String id){return RAW.containsKey(id)||INGOTS.containsKey(id)||id.equals("rpg_core:graphite")||stock(id).filter(s->(s.form()==Form.HOT||s.form()==Form.WORKPIECE||SmithingMetallurgy.component(s.form()))).isPresent();}
@@ -173,6 +194,8 @@ public final class Smithing {
             this(operation,item,count,costs,grade,traits,work,heat,handle,stats,repairDamage,workpiece,inPlace,SmithingMetallurgy.Finish.NONE);
         }
         public String awardAction(){return workpiece!=null||metallurgy.cast()!=null?null:operation.action();}
+        /** Batch smelting earns the same practice as refining its ingots separately. */
+        public int awardCount(){return awardAction()==null?0:operation==Operation.REFINE?count:1;}
     }
     private static int clamp(int n,int low,int high){return Math.max(low,Math.min(high,n));}
     private static int band(int n,Settings s){return clamp(n,0,UNIT)/s.band()*s.band();}
@@ -203,22 +226,32 @@ public final class Smithing {
     public static Optional<Plan> plan(Settings s,Operation op,List<Input> slots,int level,long now){
         if(slots.size()!=5||level<0||now<0)return Optional.empty();
         Input a=slots.get(0),b=slots.get(1),c=slots.get(2),fuel=slots.get(3),tool=slots.get(4);
+        int fuelHeat=fuel==null?0:s.fuels().getOrDefault(fuel.item(),0),fuelCount=fuel==null?0:fuel.count();
+        // Smelt the first raw-metal stack from left to right. Other material slots
+        // remain untouched; no need to move the next stack into Metal A.
+        if(op==Operation.REFINE){
+            if(tool!=null)return Optional.empty();
+            for(int i=0;i<3;i++){
+                Input input=slots.get(i);if(input==null)continue;
+                var raw=RAW.get(input.item());if(raw==null)continue;
+                if(fuelHeat<refineHeat(raw.metal()))return Optional.empty();
+                int per=raw.ingotsPerItem(),items=Math.min(input.count(),Math.min(MAX_SMELT_INGOTS/per,fuelCount/per));
+                if(items<=0)return Optional.empty();
+                int count=items*per,q=quality(input,raw.gradeMaterial()),w=work(s,op,level,null,input.work());
+                return Optional.of(new Plan(op,raw.output(),count,
+                        new Costs(i==0?items:0,i==1?items:0,i==2?items:0,count,0),
+                        grade(raw.metal().material(),q<0?-1:Math.min(q,w)),traits(input,raw.gradeMaterial()),
+                        w,null,null,null,-1));
+            }
+            return Optional.empty();
+        }
         if(a==null)return Optional.empty();
         if(SmithingMetallurgy.OPERATIONS.containsKey(op)||op==Operation.HEAT_ONE&&stock(a.item()).filter(st->SmithingMetallurgy.component(st.form())).isPresent())
             return SmithingMetallurgy.plan(s,op,slots,level,now);
-        int fuelHeat=fuel==null?0:s.fuels().getOrDefault(fuel.item(),0),fuelCount=fuel==null?0:fuel.count();
         if(op.station()==Station.FORGE){
             if(tool!=null)return Optional.empty();
             if(op==Operation.ALLOY)return alloy(s,slots,level,fuelHeat,fuelCount);
             if(b!=null||c!=null)return Optional.empty();
-            if(op==Operation.REFINE){
-                var metal=RAW.get(a.item());
-                if(metal==null||fuelHeat<refineHeat(metal)||fuelCount<1)return Optional.empty();
-                String source=a.item().equals("minecraft:ancient_debris")?"rpg_core:ancient_alloy":metal.material();
-                int q=quality(a,source),w=work(s,op,level,null,a.work());
-                return Optional.of(new Plan(op,metal.id().equals("netherite")?"minecraft:netherite_scrap":metal.ingot(),1,
-                        new Costs(1,0,0,1,0),grade(metal.material(),q<0?-1:Math.min(q,w)),traits(a,source),w,null,null,null,-1));
-            }
             var hot=PRODUCTS.get(a.item());
             if(hot!=null&&hot.form()==Form.WORKPIECE){
                 if(op!=Operation.HEAT_ONE||a.count()!=1||a.workpiece()==null||fuelHeat<workHeat(hot.metal())+100)return Optional.empty();
