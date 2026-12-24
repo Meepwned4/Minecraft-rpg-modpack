@@ -222,6 +222,46 @@ public final class Smithing {
         int rate=clamp((form==Form.AXE?115:form==Form.SWORD?190:form==Form.HOE?240:145)-p.density()*5-wood.density()*2,65,250);
         return new ToolStats(clamp(life,30,3000),clamp(speed,100,1600),clamp(attack,100,1800),rate);
     }
+    /** Exact consumed mass across separately graded or separately heated stacks. */
+    private record MetalBatch(int first,int second,int third,MaterialQuality.Value grade,MaterialTraits traits,
+                              int priorWork,Heat coldest,boolean allConsumed){
+        Costs costs(int fuel,int wear){return new Costs(first,second,third,fuel,wear);}
+    }
+    private static Optional<MetalBatch> metalBatch(Settings settings,List<Input> slots,SmithingCatalog.Metal metal,
+                                                   int amount,boolean requireHot,long now){
+        int left=amount,totalQuality=0,totalAffinity=0,prior=-1;
+        int[] counts=new int[3],flags=new int[6];
+        boolean known=true,hasTraits=false,allConsumed=true;
+        Heat coldest=null;
+        for(int i=0;i<3;i++){
+            var input=slots.get(i);if(input==null)continue;
+            var stock=PRODUCTS.get(input.item());
+            boolean billet=stock!=null&&stock.metal().equals(metal)&&stock.form()==Form.HOT;
+            boolean ingot=input.item().equals(metal.ingot());
+            if(!billet&&(requireHot||!ingot))return Optional.empty();
+            int take=Math.min(left,input.count());counts[i]=take;left-=take;
+            if(take!=input.count())allConsumed=false;
+            if(take==0)continue;
+            if(requireHot){
+                var h=input.heat();
+                if(h==null||h.current(now,settings)<workHeat(metal))return Optional.empty();
+                if(coldest==null||h.current(now,settings)<coldest.current(now,settings))coldest=h;
+            }
+            int q=quality(input,metal.material());
+            if(q<0)known=false;else totalQuality+=q*take;
+            var t=traits(input,metal.material());
+            if(t!=null){
+                hasTraits=true;totalAffinity+=t.affinity()*take;
+                for(int bit=0;bit<6;bit++)if((t.flags()&(1<<bit))!=0)flags[bit]+=take;
+            }
+            if(input.work()>=0)prior=prior<0?input.work():Math.min(prior,input.work());
+        }
+        if(left!=0)return Optional.empty();
+        int bits=0;
+        for(int bit=0;bit<6;bit++)if(bit==1?flags[bit]>0:flags[bit]*2>=amount)bits|=1<<bit;
+        return Optional.of(new MetalBatch(counts[0],counts[1],counts[2],grade(metal.material(),known?totalQuality/amount:-1),
+                known&&hasTraits?new MaterialTraits(totalAffinity/amount/1000*1000,bits):null,prior,coldest,allConsumed));
+    }
     /** Slots 0..2 metal/haft; slot 3 fuel; slot 4 hammer. Null represents empty. */
     public static Optional<Plan> plan(Settings s,Operation op,List<Input> slots,int level,long now){
         if(slots.size()!=5||level<0||now<0)return Optional.empty();
@@ -251,10 +291,9 @@ public final class Smithing {
         if(op.station()==Station.FORGE){
             if(tool!=null)return Optional.empty();
             if(op==Operation.ALLOY)return alloy(s,slots,level,fuelHeat,fuelCount);
-            if(b!=null||c!=null)return Optional.empty();
             var hot=PRODUCTS.get(a.item());
             if(hot!=null&&hot.form()==Form.WORKPIECE){
-                if(op!=Operation.HEAT_ONE||a.count()!=1||a.workpiece()==null||fuelHeat<workHeat(hot.metal())+100)return Optional.empty();
+                if(b!=null||c!=null||op!=Operation.HEAT_ONE||a.count()!=1||a.workpiece()==null||fuelHeat<workHeat(hot.metal())+100)return Optional.empty();
                 int cost=(a.workpiece().recipe().input()+1)/2;
                 if(fuelCount<cost)return Optional.empty();
                 var m=hot.metal();return Optional.of(new Plan(op,a.item(),1,new Costs(1,0,0,cost,0),
@@ -262,22 +301,24 @@ public final class Smithing {
                         new Heat(Math.min(fuelHeat,workHeat(m)+400),now),null,null,-1,a.workpiece(),false));
             }
             if(op==Operation.COOL){
-                if(hot==null||hot.form()!=Form.HOT||fuel!=null)return Optional.empty();
+                if(b!=null||c!=null||hot==null||hot.form()!=Form.HOT||fuel!=null)return Optional.empty();
                 int n=Math.min(3,a.count());var m=hot.metal();
                 return Optional.of(new Plan(op,m.ingot(),n,new Costs(n,0,0,0,0),grade(m.material(),quality(a,m.material())),traits(a,m.material()),a.work(),null,null,null,-1));
             }
             // Scrap is an alloy ingredient, never directly convertible to netherite billets.
             var metal=hot!=null&&hot.form()==Form.HOT?hot.metal():INGOTS.get(a.item());
             int n=op==Operation.HEAT_ONE?1:op==Operation.HEAT_TWO?2:3;
-            if(metal==null||a.item().equals("minecraft:netherite_scrap")||a.count()<n||fuelCount<n||fuelHeat<workHeat(metal)+100)
+            if(metal==null||a.item().equals("minecraft:netherite_scrap")||fuelCount<n||fuelHeat<workHeat(metal)+100)
                 return Optional.empty();
-            return Optional.of(new Plan(op,metal.product(Form.HOT),n,new Costs(n,0,0,n,0),grade(metal.material(),quality(a,metal.material())),
-                    traits(a,metal.material()),a.work(),new Heat(Math.min(fuelHeat,workHeat(metal)+400),now),null,null,-1));
+            var batch=metalBatch(s,slots,metal,n,false,now).orElse(null);
+            if(batch==null)return Optional.empty();
+            return Optional.of(new Plan(op,metal.product(Form.HOT),n,batch.costs(n,0),batch.grade(),
+                    batch.traits(),batch.priorWork(),new Heat(Math.min(fuelHeat,workHeat(metal)+400),now),null,null,-1));
         }
-        if(c!=null||fuel!=null)return Optional.empty();
+        if(fuel!=null)return Optional.empty();
         if(SmithingWork.workOperation(op)){
             Stock stock=PRODUCTS.get(a.item());
-            if(stock==null||stock.form()!=Form.WORKPIECE||a.count()!=1||a.workpiece()==null||b!=null||now<a.workpiece().readyAt())return Optional.empty();
+            if(stock==null||stock.form()!=Form.WORKPIECE||a.count()!=1||a.workpiece()==null||b!=null||c!=null||now<a.workpiece().readyAt())return Optional.empty();
             var state=a.workpiece();var metal=stock.metal();var g=grade(metal.material(),quality(a,metal.material()));var t=traits(a,metal.material());
             if(op==Operation.FINISH){
                 if(!state.complete())return Optional.empty();
@@ -295,24 +336,28 @@ public final class Smithing {
         Stock stock=PRODUCTS.get(a.item());if(stock==null)return Optional.empty();
         var metal=stock.metal();int q=quality(a,metal.material()),w=work(s,op,level,h,a.work());var t=traits(a,metal.material());
         if(op==Operation.REPAIR){
-            if(!stock.form().equipment()||a.count()!=1||a.damage()<=0||a.maxDamage()<=0||b==null||!b.item().equals(metal.ingot()))return Optional.empty();
+            if(c!=null||!stock.form().equipment()||a.count()!=1||a.damage()<=0||a.maxDamage()<=0||b==null||!b.item().equals(metal.ingot()))return Optional.empty();
             int restored=Math.max(1,(int)((long)a.maxDamage()*s.repair()*(6000+clamp(level,1,100)*40)/100_000_000L));
             // Original stack is cloned by the adapter: no material/quality/component changes.
             return Optional.of(new Plan(op,a.item(),1,new Costs(1,1,0,0,wear),a.grade(),a.traits(),a.work(),null,null,null,Math.max(0,a.damage()-restored)));
         }
         if(op==Operation.ASSEMBLE){
             Form form=stock.form().assembled();
-            if(form==null||b==null)return Optional.empty();
+            if(c!=null||form==null||b==null)return Optional.empty();
             var wood=Woodworking.stock(b.item()).orElse(null);
             if(wood==null||wood.form()!=Woodworking.Form.HAFT)return Optional.empty();
             String timber=wood.species().material();var handle=new Handle(wood.species().id(),quality(b,timber),b.work(),traits(b,timber));
             return Optional.of(new Plan(op,metal.product(form),1,new Costs(1,1,0,0,wear),grade(metal.material(),q),t,w,null,handle,SmithingMetallurgy.apply(stats(metal,form,q,w,handle),a.treatment()),-1,null,false,new SmithingMetallurgy.Finish(a.treatment(),null,null,null,0)));
         }
-        if(op.form()==null||b!=null||stock.form()!=Form.HOT||a.count()<op.input()||a.heat()==null||a.heat().current(now,s)<workHeat(metal))return Optional.empty();
-        // Starting a shape commits its complete billet mass but awards no XP.
-        var state=SmithingWork.start(op,s.workRules(),w,now);
-        return Optional.of(new Plan(op,metal.product(Form.WORKPIECE),1,new Costs(op.input(),0,0,0,wear),
-                grade(metal.material(),q),t,w,a.heat(),null,null,-1,state,a.count()==op.input()));
+        if(op.form()==null||stock.form()!=Form.HOT)return Optional.empty();
+        var batch=metalBatch(s,slots,metal,op.input(),true,now).orElse(null);
+        if(batch==null)return Optional.empty();
+        // Starting a shape commits the complete mass and awards no XP.
+        // The new piece cannot start hotter than the coldest billet consumed.
+        int finish=work(s,op,level,h,batch.priorWork());
+        var state=SmithingWork.start(op,s.workRules(),finish,now);
+        return Optional.of(new Plan(op,metal.product(Form.WORKPIECE),1,batch.costs(0,wear),
+                batch.grade(),batch.traits(),finish,batch.coldest(),null,null,-1,state,batch.allConsumed()));
     }
     private static Optional<Plan> alloy(Settings s,List<Input> slots,int level,int heat,int fuel){
         for(var recipe:SmithingCatalog.ALLOYS){

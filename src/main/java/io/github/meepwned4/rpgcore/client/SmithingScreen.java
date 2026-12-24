@@ -59,7 +59,7 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             case REFINE->"Raw metal or mined ore in A/B/C + fuel. Up to 8 ingots per batch; one fuel per ingot.";
             case ALLOY->"Required ingot/additive ratio in A/B/C + fuel.";
             case HEAT_ONE->"Heat one billet, or reheat an unfinished workpiece (1-2 fuel).";
-            case HEAT_TWO,HEAT_THREE->"Ingots or billets + one fuel per billet.";
+            case HEAT_TWO,HEAT_THREE->"Matching metal ingots or billets across A/B/C + one fuel per billet.";
             case COOL->"Up to three billets, other slots empty. No XP.";
             case WARM->"Warm one quenched component into its tempering range using one fuel.";
             case POUR->"Matching reusable mold + ingots + sufficiently hot fuel. Mold wears.";
@@ -82,7 +82,7 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
             case FORCE->"Toggle heavy blows (2-3 units) or light taps (1 unit).";
             case DRESS->"Planish surface defects with heat and hammer wear. Permanent strain remains.";
             case FINISH->"Complete the component once all geometry targets are reached. Grants XP once.";
-            default->"Start a portable workpiece using "+op.input()+" hot billets and a hammer.";
+            default->"Start a workpiece: "+op.input()+" matching hot billets across A/B/C + hammer.";
         };
     }
     private void update(){
@@ -150,7 +150,7 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
         g.drawString(font,lv,imageWidth-8-font.width(lv),7,ACCENT,false);
         String[] labels=switch(menu.station()){
             case FORGE->new String[]{"Metal A","B","C","Fuel","Output"};
-            case ANVIL->new String[]{"Stock","Haft/ingot","","Hammer","Output"};
+            case ANVIL->new String[]{"Stock A","B","C","Hammer","Output"};
             case CASTING->new String[]{"Stock","Mold/water","","Fuel","Output"};
             case TREATMENT->new String[]{"Stock","Liquid","","","Output"};
             case ARMORER->new String[]{"Plate","Fittings","Lining","Hammer","Output"};
@@ -180,7 +180,10 @@ final class SmithingScreen extends AbstractContainerScreen<SmithingMenu>{
                 status="Use Survival or Adventure to work metal.";
             int sy=menu.station()==Smithing.Station.FORGE?137:117;
             g.drawString(font,status,8,sy,TEXT,false);
-            if(menu.station()==Smithing.Station.ANVIL)g.drawString(font,"Hot billets + hammer; work in the stock slot.",8,132,MUTED,false);
+            if(menu.station()==Smithing.Station.ANVIL){
+                g.drawString(font,"Hot billets in A/B/C. Work in Stock A.",8,132,MUTED,false);
+                g.drawString(font,"Use B for haft or repair ingot.",8,145,MUTED,false);
+            }
             if(menu.hasWorkpiece())g.drawString(font,"Heat 1 preserves the unfinished shape.",8,sy+12,MUTED,false);
             if(menu.station()==Smithing.Station.CASTING)g.drawString(font,"Natural cooling or water-assisted cooling.",8,132,MUTED,false);
             if(menu.station()==Smithing.Station.TREATMENT)g.drawString(font,"Warm quenched parts for tempering.",8,132,MUTED,false);

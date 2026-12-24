@@ -206,6 +206,10 @@ public final class CoreTests {
         test("batch heating and cooling conserve metal and never award or raise quality", ()->smithHeat(smith));
         test("heat is bounded, deterministic, and expires across elapsed world ticks", ()->smithCooling(smith));
         test("every shaping operation validates mass, temperature and hammer durability", ()->smithShape(smith));
+        test("separately heated billets forge every shape across all metals", ()->smithSplitBillets(smith));
+        test("split billet validation and exact surplus costs", ()->smithSplitReject(smith));
+        test("split ingots and billets can be heated together", ()->smithSplitHeating(smith));
+        test("split stock cannot create known grade from ungraded inputs", ()->smithSplitUnknown(smith));
         test("all 175 tools assemble with material and actual haft-dependent attributes", ()->smithAssemble(smith));
         test("novice smiths can craft and mastery improves workmanship", ()->smithMastery(smith));
         test("repair consumes matching ingot and restores only actual damage", ()->smithRepair(smith));
@@ -367,7 +371,7 @@ public final class CoreTests {
         test("NPC harvesting work scales with actual tool speed, hardness and shared skill", CoreTests::npcHarvest);
         test("NPC work area and scheduler bounds remain small for large populations", CoreTests::npcBounds);
         test("NPC smithing commissions use actual existing metal and form planner", CoreTests::npcSmith);
-        System.out.println("PASS: " + passed + "/296 RPG Core tests");
+        System.out.println("PASS: " + passed + "/300 RPG Core tests");
     }
 
     private static void materialIdentity() {
@@ -3519,6 +3523,65 @@ public final class CoreTests {
             equal(Optional.empty(),smPlan(s,op,100,100,good,null,null,null,hammer(100)));
             equal(Optional.empty(),smPlan(s,op,100,100,sm(m.ingot(),3),null,null,null,hammer(0)));
         }
+    }
+    private static void smithSplitBillets(Smithing.Settings s){
+        for(var m:SmithingCatalog.METALS)for(var op:Smithing.operations(Smithing.Station.ANVIL)){
+            if(op.form()==null)continue;
+            int n=op.input(),base=Smithing.workHeat(m);
+            var a=sm(m.product(Smithing.Form.HOT),1,m.material(),8000,8000,new MaterialTraits(6000,3),new Smithing.Heat(base+180,0),0,0);
+            var b=sm(m.product(Smithing.Form.HOT),1,m.material(),7000,6500,new MaterialTraits(3000,1),new Smithing.Heat(base+120,10),0,0);
+            var c=sm(m.product(Smithing.Form.HOT),1,m.material(),6000,7000,new MaterialTraits(10000,4),new Smithing.Heat(base+60,20),0,0);
+            var p=smPlan(s,op,100,20,a,n>=2?b:null,n==3?c:null,null,hammer(0)).orElseThrow();
+            equal(m.product(Smithing.Form.WORKPIECE),p.item());equal(1,p.count());equal(1,p.costs().first());
+            equal(n>=2?1:0,p.costs().second());equal(n==3?1:0,p.costs().third());equal(0,p.awardCount());
+            equal(true,p.inPlace());equal(n==3?c.heat():n==2?b.heat():a.heat(),p.heat());
+            equal(n==3?7000:n==2?7500:8000,p.grade().quality());
+            equal(new MaterialTraits(n==3?6000:n==2?4000:6000,3),p.traits());
+            equal(true,p.work()<=(n>=2?6500:8000));
+            equal(op,p.workpiece().recipe());
+        }
+    }
+    private static void smithSplitReject(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var op=Smithing.Operation.PICKAXE_HEAD;
+        var heat=new Smithing.Heat(Smithing.workHeat(m)+200,0);
+        var a=sm(m.product(Smithing.Form.HOT),1,m.material(),8000,7500,null,heat,0,0);
+        var b=sm(m.product(Smithing.Form.HOT),1,m.material(),6500,6500,null,heat,0,0);
+        var cold=sm(m.product(Smithing.Form.HOT),1,m.material(),5000,5000,null,new Smithing.Heat(Smithing.workHeat(m)-1,0),0,0);
+        var missing=sm(m.product(Smithing.Form.HOT),1);
+        var copper=Smithing.metal("copper").orElseThrow();
+        var other=sm(copper.product(Smithing.Form.HOT),1,copper.material(),8000,8000,null,heat,0,0);
+        equal(Optional.empty(),smPlan(s,op,100,0,a,b,null,null,hammer(0)));
+        for(var bad:List.of(cold,missing,other,sm(m.ingot(),1)))
+            equal(Optional.empty(),smPlan(s,op,100,0,a,b,bad,null,hammer(0)));
+        equal(Optional.empty(),smPlan(s,op,100,0,a,b,b,null,hammer(100)));
+        var a2=sm(a.item(),2,m.material(),8000,7500,null,heat,0,0);
+        var b2=sm(b.item(),2,m.material(),6500,6500,null,heat,0,0);
+        var p=smPlan(s,op,100,0,a2,b2,null,null,hammer(0)).orElseThrow();
+        equal(2,p.costs().first());equal(1,p.costs().second());equal(0,p.costs().third());
+        equal(false,p.inPlace());equal(7500,p.grade().quality());
+        // Existing workpiece cannot accidentally consume or ignore another slot.
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.DRAW,100,100,workInput(p),null,b,null,hammer(0)));
+    }
+    private static void smithSplitHeating(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();
+        var a=sm(m.ingot(),1,m.material(),8000,8000,new MaterialTraits(6000,3),null,0,0);
+        var b=sm(m.ingot(),1,m.material(),7000,6500,new MaterialTraits(3000,1),null,0,0);
+        var c=sm(m.product(Smithing.Form.HOT),1,m.material(),6000,7000,new MaterialTraits(10000,4),new Smithing.Heat(600,0),0,0);
+        var fuel=sm("rpg_core:forge_coke",3);
+        var p=smPlan(s,Smithing.Operation.HEAT_THREE,1,100,a,b,c,fuel,null).orElseThrow();
+        equal(3,p.count());equal(m.product(Smithing.Form.HOT),p.item());equal(new Smithing.Costs(1,1,1,3,0),p.costs());
+        equal(7000,p.grade().quality());equal(new MaterialTraits(6000,3),p.traits());equal(6500,p.work());
+        equal(true,p.heat().current(100,s)>=Smithing.workHeat(m));equal(0,p.awardCount());
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_THREE,1,100,a,b,c,sm("rpg_core:forge_coke",2),null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_THREE,1,100,a,b,sm("minecraft:copper_ingot",1),fuel,null));
+        equal(Optional.empty(),smPlan(s,Smithing.Operation.HEAT_THREE,1,100,a,b,sm("minecraft:netherite_scrap",1),fuel,null));
+    }
+    private static void smithSplitUnknown(Smithing.Settings s){
+        var m=Smithing.metal("iron").orElseThrow();var heat=new Smithing.Heat(Smithing.workHeat(m)+100,0);
+        var a=sm(m.product(Smithing.Form.HOT),2,m.material(),8000,7500,new MaterialTraits(9000,2),heat,0,0);
+        var b=sm(a.item(),1,"rpg_core:none",-1,-1,null,heat,0,0);
+        var p=smPlan(s,Smithing.Operation.PICKAXE_HEAD,100,0,a,null,b,null,hammer(0)).orElseThrow();
+        equal(null,p.grade());equal(null,p.traits());equal(1,p.costs().third());equal(true,p.inPlace());
     }
     private static void smithAssemble(Smithing.Settings s){
         var oak=Woodworking.SPECIES.getFirst();var handle=sm(oak.product(Woodworking.Form.HAFT),1,oak.material(),9000,9000,new MaterialTraits(5000,16),null,0,0);

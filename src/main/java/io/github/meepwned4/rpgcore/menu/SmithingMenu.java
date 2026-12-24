@@ -82,7 +82,7 @@ public final class SmithingMenu extends AbstractContainerMenu {
     }
     private boolean visible(int i){
         if(i==0||i==5)return true;
-        return switch(station){case FORGE->i==1||i==2||i==3;case ANVIL->i==1||i==4;case CASTING->i==1||i==3;case TREATMENT->i==1;case ARMORER->i==1||i==2||i==4;};
+        return switch(station){case FORGE->i==1||i==2||i==3;case ANVIL->i==1||i==2||i==4;case CASTING->i==1||i==3;case TREATMENT->i==1;case ARMORER->i==1||i==2||i==4;};
     }
     private static String id(ItemStack item){return BuiltInRegistries.ITEM.getKey(item.getItem()).toString();}
     private boolean accepts(int i,ItemStack stack){
@@ -93,7 +93,8 @@ public final class SmithingMenu extends AbstractContainerMenu {
         return switch(station){
             case FORGE->Smithing.forgeInput(id);
             case ANVIL->i==0?st!=null&&(st.form()==Smithing.Form.HOT||st.form()==Smithing.Form.WORKPIECE||st.form().assembled()!=null||st.form().equipment()):
-                    Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()||Smithing.inputMetal(id).isPresent();
+                    (st!=null&&st.form()==Smithing.Form.HOT)||i==1&&(Woodworking.stock(id).filter(s->s.form()==Woodworking.Form.HAFT).isPresent()
+                            ||Smithing.inputMetal(id).filter(m->m.ingot().equals(id)).isPresent());
             case CASTING->i==0?st!=null&&st.form()==Smithing.Form.CAST_BLANK||Smithing.inputMetal(id).filter(m->m.ingot().equals(id)).isPresent():
                     SmithingMetallurgy.MOLDS.containsKey(id)||id.equals("minecraft:water_bucket");
             case TREATMENT->i==0?st!=null&&SmithingMetallurgy.component(st.form()):id.equals("minecraft:water_bucket")||id.equals(SmithingMetallurgy.OIL);
@@ -128,6 +129,14 @@ public final class SmithingMenu extends AbstractContainerMenu {
                 required.set(s.form()==Smithing.Form.CAST_BLANK?RpgCoreApi.smithing(server).metallurgy().castRelease():
                         SmithingMetallurgy.component(s.form())?(advanced!=null&&advanced.quenched()?SmithingMetallurgy.temperHeat(s.metal()):SmithingMetallurgy.quenchHeat(s.metal())):Smithing.workHeat(s.metal()));
                 if(h!=null)heat.set(h.current(server.overworld().getGameTime(),RpgCoreApi.smithing(server)));
+                if(station==Smithing.Station.ANVIL&&s.form()==Smithing.Form.HOT){
+                    for(int i=1;i<3;i++){
+                        var extra=work.getItem(i);
+                        if(extra.isEmpty()||Smithing.stock(id(extra)).filter(st->st.metal().equals(s.metal())&&st.form()==Smithing.Form.HOT).isEmpty())continue;
+                        var extraHeat=SmithingItems.heat(extra);
+                        heat.set(Math.min(heat.get(),extraHeat==null?0:extraHeat.current(server.overworld().getGameTime(),RpgCoreApi.smithing(server))));
+                    }
+                }
                 SmithingItems.workpiece(stack).ifPresent(w->{
                     int[] fields={w.recipe().ordinal(),w.length(),w.width(),w.socket(),w.target().length(),w.target().width(),w.target().socket(),
                             w.face(),w.heavy()?1:0,w.lastFace(),w.defects(),w.strain(),(int)Math.min(100,Math.max(0,w.readyAt()-server.overworld().getGameTime())),

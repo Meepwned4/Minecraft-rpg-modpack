@@ -32,7 +32,7 @@ Phase 2.5c simplifies all player and NPC survey readouts to estimated trace perc
 Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art. Phase 2.7b improves their growth with 18 irregular, species-specific crown forms chosen at random.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
-Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.9c expands forge smelting to all 19 raw metals, 55 metal ore block variants and ancient debris, with bounded batches and shared player/NPC practice. 296/296 standalone tests pass. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. Phase 3.1.1 addresses the two Steam Deck compiler diagnostics: an ambiguous FarmingActions LevelEvent import and shadowed ClientSkills workpiece tooltip variable; full build confirmation is pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
+Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.9c expands forge smelting to all 19 raw metals, 55 metal ore block variants and ancient debris, with bounded batches and shared player/NPC practice. Phase 2.9d supports separately graded and heated metal in three anvil slots and split-stock forge heating. 300/300 standalone tests pass. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. Phase 3.1.1 addresses the two Steam Deck compiler diagnostics: an ambiguous FarmingActions LevelEvent import and shadowed ClientSkills workpiece tooltip variable; full build confirmation is pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
 a rendering-order hotfix disables vanilla blur over the custom sheet. Retest the
 hotfix and remaining mining cases in-game. The user reported that stable HUD ordering passed; the user reported that proficiency tooltips did not visibly change. The user subsequently confirmed the proficiency readout update in-game. The user confirmed the extra-wear milestone in-game. The user confirmed the extraction styles in-game. The preceding geothermal/material update was reported good by the user; the user later identified that exposed-only Prospecting did not meet their intent. Phase 2.5a corrects that behavior; its in-game acceptance and Phase 2.7 runtime acceptance remain pending.
 
@@ -2395,6 +2395,39 @@ inventory behavior require a Minecraft build and smoke test. Try two raw
 copper and one raw tin, smelt them separately, then select Alloy when two
 copper ingots and one tin ingot are loaded with suitable fuel to obtain
 three bronze ingots.
+
+## Phase 2.9d — Separate billets and batch heating
+
+Hot billets need not stack: differing material grade, traits, workmanship and
+heat timestamps can make otherwise identical metals separate inventory stacks.
+
+- The anvil now exposes three stock slots (A, B, C), plus the hammer and
+  output. For a pick or axe head, place three hot billets of the same metal
+  in A/B/C (or use a stack plus separate billets), then select the shape.
+  Two-billet and one-billet shapes use their usual mass.
+- The forge's Heat 1/2/3 accepts ingots or billets of one metal across A/B/C,
+  with one suitable fuel per billet. Use Heat 3 to prepare all three together.
+- Every consumed billet must meet the metal's working temperature. The
+  workpiece begins at the coldest consumed billet's heat. The anvil heat
+  indicator displays the coldest loaded matching billet.
+- Consume exactly the required mass from left to right. Keep any surplus
+  stock untouched; the workpiece goes to Output if surplus is present,
+  otherwise it appears in Stock A as usual.
+- Consolidated grade is the mass-weighted average of known grades; unknown
+  input grade yields unknown output grade. Affinity is mass-weighted and
+  rounded down to its existing band, traits use the existing alloy aggregation
+  rules, and prior workmanship limits the result as before. Heating and
+  starting the shape do not award practice; finishing does.
+- Use slot B for a haft or repair ingot as before, with C empty.
+  Explicit NPC smithing orders share the same validated planner. Existing
+  single-stack NPC commissions and save/item/network identities are unchanged.
+
+Verification: 300/300 standalone core tests and all smithing content checks
+pass, including all 35 metals and shaping operations with independently
+graded and heated billets, exact consumption, cold/mixed-metal rejection,
+batch heating, unknown grade, and existing commissions. Full Gradle build
+could not download its distribution (network unavailable); Minecraft GUI and
+runtime acceptance remain pending.
 
 ## Phase 2.10 — Combat skill progression
 
