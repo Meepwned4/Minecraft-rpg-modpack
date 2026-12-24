@@ -28,7 +28,7 @@ The user reported the preceding combined Mining/catalog update was good (individ
 Phase 2.5a (after 2.7) revises Prospecting following user feedback: sample natural rock
 for live nearby trace, distance and directional clues rather than requiring exposed ore.
 Phase 2.5b removes directional clues from novice field surveys so beginners must compare samples.
-Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art.
+Phase 2.7a adds six naturally generating magical tree species, renewable saplings, distinct resin yields, and original pixel art. Phase 2.7b improves their growth with 18 irregular, species-specific crown forms chosen at random.
 Phase 2.8 adds a dedicated Woodworking Bench with eight operations, four tools,
 16 species-specific component families and functional bows with crafted durability.
 Phase 2.9 adds Smithing. Phase 2.9a adds progressive, portable workpieces and shared player/NPC order planning. Phase 2.9b adds casting, heat treatment, armor, and shields. Phase 2.10 activates all six combat skills, linked practice awards, bounded damage/defense proficiency, and shared NPC combat participation. Phase 2.11 activates Farming with cultivation, persistent soil and seed inheritance. Phase 2.12 adds Cooking, a kitchen station, 60 actual recipe actions, graded meal properties and shared NPC preparation. Phase 2.12a expands Cooking with twelve enchanted meals using all six arcane crops, including actual quality-scaled status effects and two new defensive wards. Phase 2.13 adds Herbalism, wild herb gathering and identification, a grade-aware herbalist table, 49 preparations, and usable field remedies. Phase 2.14 adds Alchemy: an actual brewing table, 28 distinct drinkable potions and elixirs, 11 splash conversions, and grade-scaled native effects. Phase 3.1 begins actual persistent NPC workers and autonomous standing-order execution using existing skill adapters; 289/289 standalone engine tests pass. Full Minecraft compilation and runtime verification remain pending. Phase 3.1.1 addresses the two Steam Deck compiler diagnostics: an ambiguous FarmingActions LevelEvent import and shadowed ClientSkills workpiece tooltip variable; full build confirmation is pending. The character sheet opened and displayed skill data on Steam Deck (user screenshot);
@@ -1768,12 +1768,12 @@ timber forms craft into species-specific planks; four logs craft three wood bloc
 
 | Species | Habitat | Primary intended crafting niche | Crown |
 | --- | --- | --- | --- |
-| Leywood | Forest, flower forest, birch forests | Maximum arcane conduction; ley-charged and resonant | Rounded |
-| Aetherbloom | Flower forest, cherry grove, meadow | Maximum mana capacity; mana-saturated | Large branched |
-| Hushwood | Dark forest, old-growth taiga | Maximum suppression; negligible affinity | Conifer |
-| Emberbark | Savanna, wooded badlands | Maximum heat resistance; heat-enriched | Flat branching |
-| Moonwillow | Swamp, river, grove, snowy taiga | Flexible resonance stock | Broad, deep canopy |
-| Blightwood | Dark forest, swamp, mangrove swamp | Corrupted high-affinity stock | Forked |
+| Leywood | Forest, flower forest, birch forests | Maximum arcane conduction; ley-charged and resonant | Rounded, uneven, branch-supported |
+| Aetherbloom | Flower forest, cherry grove, meadow | Maximum mana capacity; mana-saturated | Airy, flowering lobes |
+| Hushwood | Dark forest, old-growth taiga | Maximum suppression; negligible affinity | Slender pine or layered conifer |
+| Emberbark | Savanna, wooded badlands | Maximum heat resistance; heat-enriched | Uneven, fan-like or split crown |
+| Moonwillow | Swamp, river, grove, snowy taiga | Flexible resonance stock | Low spreading or weeping canopy |
+| Blightwood | Dark forest, swamp, mangrove swamp | Corrupted high-affinity stock | Tall, crooked and sparse |
 
 Each species uses distinct physical and arcane material ratings shared with the
 existing material property query. Those values are exposed in tooltips now;
@@ -1830,6 +1830,49 @@ horizontal log, craft planks and all-bark wood, and check species-specific resin
 drops and the Forestry skill panel. Verify player-placed log recycling does not
 train or produce magical resin. Explore fresh chunks of each habitat and confirm
 generation. Test an existing backed-up world for migration and XP retention.
+
+### Phase 2.7b — Natural variation in magical tree growth
+
+Each magical species now selects one of three native tree configurations with
+equal probability at growth time. The six original configured-feature IDs remain
+stable, so both bonemeal/natural sapling growth and terrain generation use the
+improved shapes without registry or save migrations. Random trunk heights,
+branch directions, crown sizes and foliage holes make repeats of the same form
+vary as well. Native tree placement retains normal leaf-distance updates,
+decay, and obstruction checks.
+
+| Species | Three growth forms |
+| --- | --- |
+| Leywood | Compact, branched, mature |
+| Aetherbloom | Spreading, flowered, tall |
+| Hushwood | Spindled, layered, ancient |
+| Emberbark | Fan, twin, broken |
+| Moonwillow | Low, wide, weeping |
+| Blightwood | Crooked, split, gnarled |
+
+Moonwillow uses hanging foliage with a higher chance of extended skirts;
+Blightwood has sparse, broken foliage; Emberbark retains its dry, spreading
+silhouette. Existing trees are unchanged; grow new saplings or explore new
+chunks to see these forms. Existing block and item IDs, artwork, forestry
+rules, loot and world-generation rarity are unchanged. Log and leaf quantities
+per tree can vary with its growth form.
+
+Verify the growth graph, native feature data and existing resource linkage:
+
+```bash
+python3 scripts/generate-magic-tree-content.py --growth-only --check
+python3 scripts/validate-magic-tree-content.py
+bash scripts/test-core.sh
+./gradlew --console=plain build
+```
+
+In a disposable Creative world, grow at least six saplings of each species
+with bonemeal on open dirt, leaving 16 blocks between them. Compare crowns
+within a species and across species, check leaves remain attached after random
+ticks, and check normal harvest and decay after removing supporting logs.
+To examine an individual form, use e.g.
+`/place feature rpg_core:moonwillow_tree_weeping` on an open dirt surface.
+Full in-game growth and registry decoding remain pending runtime validation.
 
 ## Phase 2.8 — Woodworking and modular timber components
 

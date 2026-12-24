@@ -29,9 +29,6 @@
       "old_growth_birch_forest"
     ],
     "chance": 13,
-    "height": 6,
-    "radius": 2,
-    "crown": 4,
     "light": 4,
     "colors": [
       "#253c38",
@@ -44,7 +41,107 @@
       "#3c8170",
       "#75bd92"
     ],
-    "shape": "round"
+    "growth_forms": [
+      {
+        "id": "compact",
+        "trunk": {
+          "type": "minecraft:straight_trunk_placer",
+          "base_height": 5,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 2,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.35,
+          "wide_bottom_layer_hole_chance": 0.3,
+          "hanging_leaves_chance": 0.08,
+          "hanging_leaves_extension_chance": 0.15
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "branched",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 6,
+          "height_rand_a": 2,
+          "height_rand_b": 1,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 2
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.4,
+          "wide_bottom_layer_hole_chance": 0.32,
+          "hanging_leaves_chance": 0.1,
+          "hanging_leaves_extension_chance": 0.2
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "mature",
+        "trunk": {
+          "type": "minecraft:fancy_trunk_placer",
+          "base_height": 7,
+          "height_rand_a": 3,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:fancy_foliage_placer",
+          "radius": 2,
+          "offset": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 3,
+            "max_inclusive": 4
+          },
+          "height": 4
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 0,
+          "lower_size": 0,
+          "upper_size": 1,
+          "min_clipped_height": 5
+        }
+      }
+    ]
   },
   {
     "id": "aetherbloom",
@@ -75,9 +172,6 @@
       "meadow"
     ],
     "chance": 18,
-    "height": 5,
-    "radius": 3,
-    "crown": 3,
     "light": 5,
     "colors": [
       "#433557",
@@ -90,7 +184,134 @@
       "#956db9",
       "#dcb3e6"
     ],
-    "shape": "fancy"
+    "growth_forms": [
+      {
+        "id": "spreading",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 6,
+          "height_rand_a": 1,
+          "height_rand_b": 1,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.38,
+          "wide_bottom_layer_hole_chance": 0.3,
+          "hanging_leaves_chance": 0.12,
+          "hanging_leaves_extension_chance": 0.25
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "flowered",
+        "trunk": {
+          "type": "minecraft:fancy_trunk_placer",
+          "base_height": 7,
+          "height_rand_a": 3,
+          "height_rand_b": 0
+        },
+        "foliage": {
+          "type": "minecraft:fancy_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 3,
+            "max_inclusive": 4
+          },
+          "height": 4
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 0,
+          "lower_size": 0,
+          "upper_size": 1,
+          "min_clipped_height": 5
+        }
+      },
+      {
+        "id": "tall",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 8,
+          "height_rand_a": 2,
+          "height_rand_b": 0,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 2
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 2,
+          "offset": 0,
+          "height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 4,
+            "max_inclusive": 5
+          },
+          "corner_hole_chance": 0.48,
+          "wide_bottom_layer_hole_chance": 0.35,
+          "hanging_leaves_chance": 0.18,
+          "hanging_leaves_extension_chance": 0.25
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      }
+    ]
   },
   {
     "id": "hushwood",
@@ -121,9 +342,6 @@
       "old_growth_spruce_taiga"
     ],
     "chance": 18,
-    "height": 7,
-    "radius": 2,
-    "crown": 4,
     "light": 0,
     "colors": [
       "#23262e",
@@ -136,7 +354,103 @@
       "#3c464e",
       "#78828a"
     ],
-    "shape": "conifer"
+    "growth_forms": [
+      {
+        "id": "spindled",
+        "trunk": {
+          "type": "minecraft:straight_trunk_placer",
+          "base_height": 9,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:pine_foliage_placer",
+          "radius": 1,
+          "offset": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 0,
+            "max_inclusive": 1
+          },
+          "height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 3,
+            "max_inclusive": 5
+          }
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 2
+        }
+      },
+      {
+        "id": "layered",
+        "trunk": {
+          "type": "minecraft:straight_trunk_placer",
+          "base_height": 7,
+          "height_rand_a": 3,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:spruce_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 0,
+            "max_inclusive": 1
+          },
+          "trunk_height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 3
+          }
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "ancient",
+        "trunk": {
+          "type": "minecraft:straight_trunk_placer",
+          "base_height": 9,
+          "height_rand_a": 3,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:spruce_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 2
+          },
+          "trunk_height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 3,
+            "max_inclusive": 4
+          }
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      }
+    ]
   },
   {
     "id": "emberbark",
@@ -168,9 +482,6 @@
       "wooded_badlands"
     ],
     "chance": 12,
-    "height": 5,
-    "radius": 2,
-    "crown": 3,
     "light": 4,
     "colors": [
       "#412b2c",
@@ -183,7 +494,100 @@
       "#b7502b",
       "#e6a040"
     ],
-    "shape": "flat"
+    "growth_forms": [
+      {
+        "id": "fan",
+        "trunk": {
+          "type": "minecraft:forking_trunk_placer",
+          "base_height": 5,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:acacia_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "twin",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 6,
+          "height_rand_a": 2,
+          "height_rand_b": 0,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:acacia_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "broken",
+        "trunk": {
+          "type": "minecraft:forking_trunk_placer",
+          "base_height": 7,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 2,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.6,
+          "wide_bottom_layer_hole_chance": 0.55,
+          "hanging_leaves_chance": 0.03,
+          "hanging_leaves_extension_chance": 0.08
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      }
+    ]
   },
   {
     "id": "moonwillow",
@@ -215,9 +619,6 @@
       "snowy_taiga"
     ],
     "chance": 13,
-    "height": 6,
-    "radius": 3,
-    "crown": 4,
     "light": 3,
     "colors": [
       "#344555",
@@ -230,7 +631,129 @@
       "#507c9e",
       "#9ec7d6"
     ],
-    "shape": "willow"
+    "growth_forms": [
+      {
+        "id": "low",
+        "trunk": {
+          "type": "minecraft:forking_trunk_placer",
+          "base_height": 5,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 3,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.22,
+          "wide_bottom_layer_hole_chance": 0.3,
+          "hanging_leaves_chance": 0.55,
+          "hanging_leaves_extension_chance": 0.65
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "wide",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 6,
+          "height_rand_a": 2,
+          "height_rand_b": 1,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 3,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.3,
+          "wide_bottom_layer_hole_chance": 0.3,
+          "hanging_leaves_chance": 0.45,
+          "hanging_leaves_extension_chance": 0.55
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "weeping",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 8,
+          "height_rand_a": 2,
+          "height_rand_b": 0,
+          "branch_count": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 1,
+            "max_inclusive": 2
+          },
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0,
+          "height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 4,
+            "max_inclusive": 5
+          },
+          "corner_hole_chance": 0.28,
+          "wide_bottom_layer_hole_chance": 0.35,
+          "hanging_leaves_chance": 0.65,
+          "hanging_leaves_extension_chance": 0.7
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      }
+    ]
   },
   {
     "id": "blightwood",
@@ -261,9 +784,6 @@
       "mangrove_swamp"
     ],
     "chance": 26,
-    "height": 8,
-    "radius": 2,
-    "crown": 3,
     "light": 2,
     "colors": [
       "#33283b",
@@ -276,6 +796,105 @@
       "#743b70",
       "#b76c91"
     ],
-    "shape": "forked"
+    "growth_forms": [
+      {
+        "id": "crooked",
+        "trunk": {
+          "type": "minecraft:forking_trunk_placer",
+          "base_height": 7,
+          "height_rand_a": 2,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 2,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.65,
+          "wide_bottom_layer_hole_chance": 0.55,
+          "hanging_leaves_chance": 0.12,
+          "hanging_leaves_extension_chance": 0.25
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "split",
+        "trunk": {
+          "type": "minecraft:cherry_trunk_placer",
+          "base_height": 8,
+          "height_rand_a": 2,
+          "height_rand_b": 1,
+          "branch_count": 2,
+          "branch_horizontal_length": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "branch_start_offset_from_top": {
+            "min_inclusive": -4,
+            "max_inclusive": -3
+          },
+          "branch_end_offset_from_top": {
+            "type": "minecraft:uniform",
+            "min_inclusive": -1,
+            "max_inclusive": 0
+          }
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": 2,
+          "offset": 0,
+          "height": 4,
+          "corner_hole_chance": 0.55,
+          "wide_bottom_layer_hole_chance": 0.6,
+          "hanging_leaves_chance": 0.15,
+          "hanging_leaves_extension_chance": 0.3
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      },
+      {
+        "id": "gnarled",
+        "trunk": {
+          "type": "minecraft:forking_trunk_placer",
+          "base_height": 9,
+          "height_rand_a": 3,
+          "height_rand_b": 1
+        },
+        "foliage": {
+          "type": "minecraft:cherry_foliage_placer",
+          "radius": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 2,
+            "max_inclusive": 3
+          },
+          "offset": 0,
+          "height": {
+            "type": "minecraft:uniform",
+            "min_inclusive": 4,
+            "max_inclusive": 5
+          },
+          "corner_hole_chance": 0.72,
+          "wide_bottom_layer_hole_chance": 0.65,
+          "hanging_leaves_chance": 0.08,
+          "hanging_leaves_extension_chance": 0.15
+        },
+        "clearance": {
+          "type": "minecraft:two_layers_feature_size",
+          "limit": 2,
+          "lower_size": 0,
+          "upper_size": 3
+        }
+      }
+    ]
   }
 ]

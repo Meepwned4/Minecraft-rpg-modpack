@@ -1,52 +1,19 @@
 {
-  "type": "minecraft:tree",
+  "type": "minecraft:simple_random_selector",
   "config": {
-    "decorators": [],
-    "dirt_provider": {
-      "type": "minecraft:simple_state_provider",
-      "state": {
-        "Name": "minecraft:dirt"
+    "features": [
+      {
+        "feature": "rpg_core:moonwillow_tree_low",
+        "placement": []
+      },
+      {
+        "feature": "rpg_core:moonwillow_tree_wide",
+        "placement": []
+      },
+      {
+        "feature": "rpg_core:moonwillow_tree_weeping",
+        "placement": []
       }
-    },
-    "foliage_placer": {
-      "type": "minecraft:blob_foliage_placer",
-      "height": 5,
-      "offset": 0,
-      "radius": 3
-    },
-    "foliage_provider": {
-      "type": "minecraft:simple_state_provider",
-      "state": {
-        "Name": "rpg_core:moonwillow_leaves",
-        "Properties": {
-          "distance": "7",
-          "persistent": "false",
-          "waterlogged": "false"
-        }
-      }
-    },
-    "force_dirt": false,
-    "ignore_vines": true,
-    "minimum_size": {
-      "type": "minecraft:two_layers_feature_size",
-      "limit": 1,
-      "lower_size": 0,
-      "upper_size": 3
-    },
-    "trunk_placer": {
-      "type": "minecraft:straight_trunk_placer",
-      "base_height": 6,
-      "height_rand_a": 2,
-      "height_rand_b": 1
-    },
-    "trunk_provider": {
-      "type": "minecraft:simple_state_provider",
-      "state": {
-        "Name": "rpg_core:moonwillow_log",
-        "Properties": {
-          "axis": "y"
-        }
-      }
-    }
+    ]
   }
 }

@@ -10,7 +10,9 @@ data = res / 'data/rpg_core'
 catalog = json.loads((root/'scripts/magic_tree_catalog.json').read_text())
 parser = argparse.ArgumentParser()
 parser.add_argument('--check', action='store_true')
-check = parser.parse_args().check
+parser.add_argument('--growth-only', action='store_true', help='Only write or verify configured tree features')
+args = parser.parse_args()
+check = args.check
 count = 0
 def write(path, content):
     global count
@@ -29,6 +31,25 @@ def provider(name,props=None):
     state={'Name':name}
     if props: state['Properties']=props
     return {'type':'minecraft:simple_state_provider','state':state}
+def growth_features(t):
+    n=t['id']; q='rpg_core:'+n
+    folder=data/'worldgen/configured_feature'
+    # Both the sapling TreeGrower and biome placement keep their stable root feature.
+    # The selected native tree owns the entire placement and leaf-distance update.
+    choices=[]
+    for form in t['growth_forms']:
+        id=n+'_tree_'+form['id']
+        choices.append({'feature':'rpg_core:'+id,'placement':[]})
+        js(folder/(id+'.json'),{'type':'minecraft:tree','config':{
+            'decorators':[],'dirt_provider':provider('minecraft:dirt'),'foliage_placer':form['foliage'],
+            'foliage_provider':provider(q+'_leaves',{'distance':'7','persistent':'false','waterlogged':'false'}),
+            'force_dirt':False,'ignore_vines':True,'minimum_size':form['clearance'],
+            'trunk_placer':form['trunk'],'trunk_provider':provider(q+'_log',{'axis':'y'})}})
+    js(folder/(n+'_tree.json'),{'type':'minecraft:simple_random_selector','config':{'features':choices}})
+if args.growth_only:
+    for t in catalog: growth_features(t)
+    print(f'Magic tree growth: {count} files '+('verified' if check else 'written'))
+    raise SystemExit(0)
 def item(name): return {'type':'minecraft:item','name':name}
 def self_loot(name):
     return {'type':'minecraft:block','pools':[{'rolls':1,'entries':[item(name)],'conditions':[{'condition':'minecraft:survives_explosion'}]}]}
@@ -172,32 +193,7 @@ for idx,t in enumerate(catalog):
     js(data/'tags/item'/f'{n}_logs.json',{'replace':False,'values':['rpg_core:'+s for s in forms]})
     js(data/'recipe'/f'{n}_planks.json',{'type':'minecraft:crafting_shapeless','category':'building','ingredients':[{'tag':'rpg_core:'+n+'_logs'}],'result':{'id':q+'_planks','count':4}})
     shaped(n+'_wood',q+'_log',q+'_wood'); shaped('stripped_'+n+'_wood','rpg_core:stripped_'+n+'_log','rpg_core:stripped_'+n+'_wood')
-    foliage={'type':'minecraft:blob_foliage_placer','height':t['crown'],'offset':0,'radius':t['radius']}
-    trunk={'type':'minecraft:straight_trunk_placer','base_height':t['height'],'height_rand_a':2,'height_rand_b':1}
-    minimum={'type':'minecraft:two_layers_feature_size','limit':1,'lower_size':0,'upper_size':t['radius']}
-    if t['shape']=='conifer':
-        foliage={'type':'minecraft:spruce_foliage_placer','radius':2,'offset':1,'trunk_height':2}
-        minimum['limit']=2
-    elif t['shape']=='flat':
-        foliage={'type':'minecraft:acacia_foliage_placer','offset':0,'radius':3}
-        trunk['type']='minecraft:forking_trunk_placer'
-        minimum['upper_size']=3
-    elif t['shape']=='fancy':
-        foliage={'type':'minecraft:fancy_foliage_placer','height':4,'offset':3,'radius':2}
-        trunk.update(type='minecraft:fancy_trunk_placer',base_height=7,height_rand_a=4,height_rand_b=0)
-        minimum={'type':'minecraft:two_layers_feature_size','limit':0,'lower_size':0,'upper_size':1,'min_clipped_height':5}
-    elif t['shape']=='forked':
-        trunk['type']='minecraft:forking_trunk_placer'
-        foliage['height']=4
-    elif t['shape']=='willow':
-        # Low broad canopy with a longer skirt than the round forms.
-        foliage.update(height=5,offset=0,radius=3)
-    js(data/'worldgen/configured_feature'/f'{n}_tree.json',{'type':'minecraft:tree','config':{
-        'decorators':[],'dirt_provider':provider('minecraft:dirt'),'foliage_placer':foliage,
-        'foliage_provider':provider(q+'_leaves',{'distance':'7','persistent':'false','waterlogged':'false'}),
-        'force_dirt':False,'ignore_vines':True,'minimum_size':minimum,
-        'trunk_placer':trunk,
-        'trunk_provider':provider(q+'_log',{'axis':'y'})}})
+    growth_features(t)
     js(data/'worldgen/placed_feature'/f'{n}_tree.json',{'feature':q+'_tree','placement':[
         {'type':'minecraft:rarity_filter','chance':t['chance']},{'type':'minecraft:in_square'},
         {'type':'minecraft:heightmap','heightmap':'MOTION_BLOCKING_NO_LEAVES'},

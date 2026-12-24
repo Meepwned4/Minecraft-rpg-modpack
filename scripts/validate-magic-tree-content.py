@@ -13,6 +13,7 @@ trees = json.loads((root / 'scripts/magic_tree_catalog.json').read_text())
 lang = json.loads((asset / 'lang/en_us.json').read_text())
 hashes = set()
 blocks_seen = set()
+growth_seen = set()
 
 def read(path):
     return json.loads(path.read_text())
@@ -72,10 +73,42 @@ for tree in trees:
     assert read(data/'recipe'/(n+'_planks.json'))['result'] == {'id':q+'_planks','count':4}
     for b in (n+'_wood','stripped_'+n+'_wood'):
         assert read(data/'recipe'/(b+'.json'))['result'] == {'id':'rpg_core:'+b,'count':3}
-    configured = read(data/'worldgen/configured_feature'/(n+'_tree.json'))
-    assert configured['type'] == 'minecraft:tree'
-    assert configured['config']['trunk_provider']['state']['Name'] == q+'_log'
-    assert configured['config']['foliage_provider']['state']['Name'] == q+'_leaves'
+    feature_dir = data/'worldgen/configured_feature'
+    configured = read(feature_dir/(n+'_tree.json'))
+    assert configured['type'] == 'minecraft:simple_random_selector', n
+    choices = configured['config']['features']
+    forms = tree['growth_forms']
+    assert len(choices) == len(forms) == 3, n
+    expected = [{'feature': q+'_tree_'+f['id'], 'placement': []} for f in forms]
+    assert choices == expected, n
+    assert len({json.dumps((f['trunk'], f['foliage']), sort_keys=True) for f in forms}) == 3, n
+    for form in forms:
+        variant_id = n+'_tree_'+form['id']
+        assert variant_id not in growth_seen, variant_id
+        growth_seen.add(variant_id)
+        variant = read(feature_dir/(variant_id+'.json'))
+        assert variant['type'] == 'minecraft:tree', variant_id
+        config = variant['config']
+        assert config['trunk_provider']['state'] == {'Name': q+'_log', 'Properties': {'axis': 'y'}}
+        assert config['foliage_provider']['state'] == {'Name': q+'_leaves', 'Properties': {
+            'distance': '7', 'persistent': 'false', 'waterlogged': 'false'}}
+        assert config['trunk_placer'] == form['trunk']
+        assert config['foliage_placer'] == form['foliage']
+        assert config['minimum_size'] == form['clearance']
+        assert config['decorators'] == [] and config['force_dirt'] is False
+        foliage = config['foliage_placer']
+        assert foliage['type'] in {'minecraft:cherry_foliage_placer', 'minecraft:spruce_foliage_placer',
+                                  'minecraft:acacia_foliage_placer', 'minecraft:fancy_foliage_placer', 'minecraft:pine_foliage_placer'}
+        if foliage['type'] == 'minecraft:cherry_foliage_placer':
+            for key in ('corner_hole_chance', 'wide_bottom_layer_hole_chance',
+                        'hanging_leaves_chance', 'hanging_leaves_extension_chance'):
+                assert 0 < foliage[key] < 1, (variant_id, key)
+        trunk = config['trunk_placer']
+        if trunk['type'] == 'minecraft:cherry_trunk_placer':
+            start = trunk['branch_start_offset_from_top']
+            assert start['min_inclusive'] < start['max_inclusive'] < 0
+    assert {p.stem for p in feature_dir.glob(n+'_tree_*.json')} == {
+        n+'_tree_'+f['id'] for f in forms}, n
     placed = read(data/'worldgen/placed_feature'/(n+'_tree.json'))
     assert placed['feature'] == q+'_tree'
     assert placed['placement'][0]['chance'] == tree['chance']
@@ -84,5 +117,5 @@ for tree in trees:
     assert modifier['type']=='neoforge:add_features' and modifier['step']=='vegetal_decoration'
     assert modifier['features']==q+'_tree' and modifier['biomes']=='#rpg_core:has_'+n
     assert set(read(data/'tags/worldgen/biome'/('has_'+n+'.json'))['values']) == {'minecraft:'+b for b in tree['biomes']}
-assert len(blocks_seen)==42 and len(hashes)==48
-print(f'PASS: {len(trees)} renewable tree species, {len(blocks_seen)} blocks, 6 resin items, {len(hashes)} distinct textures, 18 recipes and 6 complete worldgen chains.')
+assert len(blocks_seen)==42 and len(hashes)==48 and len(growth_seen)==18
+print(f'PASS: {len(trees)} renewable tree species, {len(blocks_seen)} blocks, 6 resin items, {len(hashes)} distinct textures, 18 recipes and 6 complete worldgen chains, {len(growth_seen)} distinct native growth forms.')
