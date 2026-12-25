@@ -3086,6 +3086,29 @@ acceptance should cover table placement and each operation, actual timed
 and instant effects, splash targets, container returns, saved potion
 contents, grade preview and NPC item use.
 
+## Phase 2.15 — Magic composition core
+
+Magic begins as a deterministic composition discipline rather than a tiered spell
+list. The pure Java `Magic` model composes a spell from four independent axes:
+
+- **Principle:** Force, Life, Matter, Ward, Perception, or Transit.
+- **Expression:** Bolt, Touch, Field, Veil, or Channel.
+- **Form:** Single, Cone, Burst, Line, or Self.
+- **Medium:** Aether, Flame, Water, Stone, Wind, Blood, or Ley.
+
+Range, duration, and intensity are bounded fixed-point parameters. A casting
+assessment checks the relevant Spellcrafting or Ritualism level and calculates
+mana cost, potency, and stability from caster skills and reagent potency,
+stability, resonance, and purity. The assessment is deterministic and has no
+random roll. Arcane Research and Enchanting are registered as progression tracks
+for discovery and item work.
+
+This phase currently provides the pure composition/assessment model, progression
+track/action definitions, and regression tests. Native Minecraft spell effects,
+mana storage, casting items/UI, research discovery persistence, and NPC cast
+behavior still require the server/client integration phase; the registered XP
+actions do not grant XP until a trusted completed-action adapter invokes them.
+
 ## Phase 3.1 — Autonomous NPC workers
 
 First playable NPC AI milestone, on top of the existing skill engine. Workers are
