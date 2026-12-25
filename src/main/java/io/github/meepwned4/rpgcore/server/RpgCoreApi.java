@@ -474,7 +474,8 @@ public final class RpgCoreApi {
         if (SESSIONS.containsKey(server)) throw new IllegalStateException("RPG session already started");
         Path directory = server.getWorldPath(LevelResource.ROOT).resolve("rpg_core");
         Path config = directory.resolve("progression.rules");
-        Path data = directory.resolve("progression.dat");\n        Path arcaneJournalData = directory.resolve("arcane-journal.dat");
+        Path data = directory.resolve("progression.dat");
+        Path arcaneJournalData = directory.resolve("arcane-journal.dat");
         Path miningConfig = directory.resolve("mining-proficiency.rules");
         Path techniqueConfig = directory.resolve("mining-techniques.rules");
         Path geologyConfig = directory.resolve("geology.rules");
@@ -677,7 +678,8 @@ public final class RpgCoreApi {
             installDefault(alchemyConfig,"/rpg_alchemy.rules");
             Alchemy.Settings alchemy;
             try(Reader reader=Files.newBufferedReader(alchemyConfig,StandardCharsets.UTF_8)){alchemy=Alchemy.Settings.parse(reader);}
-            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data,\n                    ArcaneKnowledgeFile.load(arcaneJournalData), arcaneJournalData, miningProficiency,
+            SESSIONS.put(server, new Session(rules, ProgressionFile.load(data), data,
+                    ArcaneKnowledgeFile.load(arcaneJournalData), arcaneJournalData, miningProficiency,
                     techniques, TechniqueSelections.load(techniqueData), techniqueData, geology, environment, quality, new GeologySampleCache(2048), recovery, MiningFieldRecords.load(fieldData), fieldData, hazards, forestry, axeProficiency, ForestryRecords.load(forestryData), forestryData, prospectingSearch, new ProspectingSearch.ScanGate(), woodworking, smithing,combat,farming,FarmRecords.load(farmData),farmData,cooking,herbalism,alchemy));
             System.out.println("RPG_CORE_ALCHEMY enabled="+alchemy.enabled()+" recipes="+AlchemyCatalog.RECIPES.size());
             System.out.println("RPG_CORE_HERBALISM enabled="+herbalism.enabled()+" recipes="+HerbalCatalog.RECIPES.size());
@@ -737,7 +739,8 @@ public final class RpgCoreApi {
         if (session == null) return;
         requireThread(server);
         try {
-            ProgressionFile.save(session.path(), session.store());\n            ArcaneKnowledgeFile.save(session.arcaneJournalPath(), session.arcaneJournal());
+            ProgressionFile.save(session.path(), session.store());
+            ArcaneKnowledgeFile.save(session.arcaneJournalPath(), session.arcaneJournal());
             session.selections().save(session.selectionFile());
             session.fieldRecords().save(session.fieldData());
             session.forestryRecords().save(session.forestryData());
@@ -760,7 +763,8 @@ public final class RpgCoreApi {
         if (!Objects.requireNonNull(server).isSameThread()) throw new IllegalStateException("RPG Core requires the server thread");
     }
 
-    private record Session(Rules rules, ProgressionStore store, Path path, ArcaneKnowledgeStore arcaneJournal,\n                           Path arcaneJournalPath, MiningProficiency miningProficiency,
+    private record Session(Rules rules, ProgressionStore store, Path path, ArcaneKnowledgeStore arcaneJournal,
+                           Path arcaneJournalPath, MiningProficiency miningProficiency,
                            MiningTechniques techniques, TechniqueSelections selections, Path selectionFile, Geology geology, GeologicalEnvironment environment,
                            MaterialQuality quality, GeologySampleCache samples, SecondaryRecovery recovery,
                            MiningFieldRecords fieldRecords, Path fieldData, MiningHazards hazards, Forestry forestry,
