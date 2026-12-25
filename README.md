@@ -3104,8 +3104,13 @@ the material burden for propagated forms (Cone, Line, Burst); volatility directl
 reduces assessed stability. The assessment is deterministic and has no random
 roll. The pure `MagicKnowledge` model provides actor-scoped, monotonic
 Observation → Investigation → Experimentation → Understanding stages, accumulates
-discovery notes, and rejects skipped stages. These models are foundations for the
-journal and research adapters; they are not yet persisted to world/player data.
+discovery notes, and rejects skipped stages. `ArcaneKnowledgeStore` keeps
+those discoveries separately per player/NPC UUID, and `ArcaneKnowledgeFile`
+loads/saves them as crash-resistant world-local `rpg_core/arcane-journal.dat`.
+`RpgCoreApi` exposes server-thread read, observation, and stage-advance entry
+points. This is persistence and adapter groundwork: automatic discovery
+triggers, a visible journal book/screen, and actual research workflow are not
+connected yet.
 Arcane Research and Enchanting are registered as progression tracks for discovery
 and item work.
 
