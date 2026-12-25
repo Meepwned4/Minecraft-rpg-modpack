@@ -771,7 +771,12 @@ public final class CoreTests {
         equal(false, novice.eligible());
         equal("INSUFFICIENT_SKILL", novice.reason());
         expect(IllegalArgumentException.class, () -> new Magic.Parameters(5_001, 1_000, 1_000));
+        expect(IllegalArgumentException.class, () -> new Magic.Parameters(1_000, 1_000, 1_000,
+                1_000, 1_000, 1_000, 0));
         expect(IllegalArgumentException.class, () -> new Magic.ReagentProfile(-1, 5_000, 5_000, 5_000));
+        equal(true, java.util.Arrays.asList(Magic.Principle.values()).contains(Magic.Principle.HEAT));
+        equal(true, java.util.Arrays.asList(Magic.Expression.values()).contains(Magic.Expression.RESTORE));
+        equal(true, java.util.Arrays.asList(Magic.Form.values()).contains(Magic.Form.CONSTRUCT));
         expect(IllegalArgumentException.class, () -> new Magic.ReagentProfile(5_000, 5_000, 5_000, 5_000, 5_000, 10_001));
 
         var cone = new Magic.Spell("rpg_core:practice_cone", "Practice Cone",
