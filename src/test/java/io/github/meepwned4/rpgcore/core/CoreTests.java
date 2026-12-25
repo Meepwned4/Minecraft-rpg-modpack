@@ -48,6 +48,7 @@ public final class CoreTests {
         hazardDefaults = Files.readString(defaultRules.resolveSibling("rpg_mining_hazards.rules"));
         hazards = MiningHazards.parse(new StringReader(hazardDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
+        test("magic composition is deterministic, bounded and skill-gated", CoreTests::magicComposition);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
         test("read-only queries do not create data", CoreTests::readOnly);
@@ -720,9 +721,29 @@ public final class CoreTests {
             equal(level, track.level(track.xpForLevel(level)));
             equal(level - 1, track.level(track.xpForLevel(level) - 1));
         }
-        equal(24, rules.tracks().size());
+        equal(28, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
+    }
+
+    private static void magicComposition() {
+        var spell = new Magic.Spell("rpg_core:practice_bolt", "Practice Bolt",
+                Magic.Principle.FORCE, Magic.Expression.BOLT, Magic.Form.SINGLE,
+                Magic.Medium.AETHER, Magic.Parameters.baseline(), 1);
+        var caster = new Magic.CastingProfile(5, 5, 5, 5);
+        var reagent = Magic.ReagentProfile.neutral();
+        var assessment = Magic.assess(spell, caster, reagent);
+        equal(true, assessment.eligible());
+        equal("READY", assessment.reason());
+        equal(50, assessment.manaCost());
+        equal(5_000, assessment.potency());
+        equal(5_000, assessment.stability());
+        equal(assessment, Magic.assess(spell, caster, reagent));
+        var novice = Magic.assess(spell, new Magic.CastingProfile(1, 1, 1, 1), reagent);
+        equal(false, novice.eligible());
+        equal("INSUFFICIENT_SKILL", novice.reason());
+        expect(IllegalArgumentException.class, () -> new Magic.Parameters(5_001, 1_000, 1_000));
+        expect(IllegalArgumentException.class, () -> new Magic.ReagentProfile(-1, 5_000, 5_000, 5_000));
     }
 
     private static void parity() {
