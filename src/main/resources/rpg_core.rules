@@ -95,3 +95,13 @@ track skill rpg_core:alchemy 100 4000 600 28
 action rpg_core:brew_potion rpg_core:alchemy=10 rpg_core:intellect=2
 action rpg_core:infuse_elixir rpg_core:alchemy=16 rpg_core:intellect=2 rpg_core:willpower=1
 action rpg_core:make_splash_potion rpg_core:alchemy=6 rpg_core:dexterity=1
+
+# Phase 2.15 magic foundations: composition-based spellcraft, ritual practice and discovery.
+track skill rpg_core:spellcrafting 100 4000 600 28
+track skill rpg_core:ritualism 100 4000 600 28
+track skill rpg_core:arcane_research 100 4000 600 28
+track skill rpg_core:enchanting 100 4000 600 28
+action rpg_core:cast_spell rpg_core:spellcrafting=8 rpg_core:willpower=2
+action rpg_core:cast_ritual rpg_core:ritualism=14 rpg_core:willpower=3 rpg_core:intellect=2
+action rpg_core:research_arcana rpg_core:arcane_research=12 rpg_core:intellect=3
+action rpg_core:enchant_item rpg_core:enchanting=10 rpg_core:arcane_research=2 rpg_core:intellect=2
