@@ -532,6 +532,9 @@ public final class RpgCoreApi {
                     if (RulesFileUpgrade.enableMiningTechniques(config, template)) {
                         System.out.println("RPG_CORE_RULES enabled mining techniques; original rules backed up; existing XP retained");
                     }
+                    if (RulesFileUpgrade.enableMagic(config, template)) {
+                        System.out.println("RPG_CORE_RULES enabled magic progression; original rules backed up; existing XP retained");
+                    }
                 }
             }
             Rules rules;
