@@ -3098,10 +3098,16 @@ list. The pure Java `Magic` model composes a spell from four independent axes:
 
 Range, duration, and intensity are bounded fixed-point parameters. A casting
 assessment checks the relevant Spellcrafting or Ritualism level and calculates
-mana cost, potency, and stability from caster skills and reagent potency,
-stability, resonance, and purity. The assessment is deterministic and has no
-random roll. Arcane Research and Enchanting are registered as progression tracks
-for discovery and item work.
+resource cost, potency, and stability from caster skills and reagent potency,
+stability, conductivity, resonance, purity, and volatility. Conductivity modifies
+the material burden for propagated forms (Cone, Line, Burst); volatility directly
+reduces assessed stability. The assessment is deterministic and has no random
+roll. The pure `MagicKnowledge` model provides actor-scoped, monotonic
+Observation → Investigation → Experimentation → Understanding stages, accumulates
+discovery notes, and rejects skipped stages. These models are foundations for the
+journal and research adapters; they are not yet persisted to world/player data.
+Arcane Research and Enchanting are registered as progression tracks for discovery
+and item work.
 
 The first native casting integration adds the **Aether Focus** to the Tools
 and Utilities creative tab. Right-click self casts Aether Ward (native Resistance
