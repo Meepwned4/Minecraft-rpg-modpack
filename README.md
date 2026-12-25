@@ -3094,7 +3094,7 @@ list. The pure Java `Magic` model composes a spell from four independent axes:
 - **Principle:** Force, Life, Matter, Ward, Perception, Transit, Heat, Motion, Space, Gravity, or Decay.
 - **Expression:** Bolt, Touch, Field, Veil, Channel, Accelerate, Condense, Destroy, Restore, Bind, or Transform.
 - **Form:** Single, Cone, Burst, Line, Self, Projectile, Beam, Aura, Touch, Field, or Construct.
-- **Medium:** Aether, Flame, Water, Stone, Wind, Blood, or Ley.
+- **Medium:** Aether, Flame, Water, Stone, Wind, Blood, Ley, Iron, Copper, Amethyst, Moonleaf, Emberstone, or Purified Essence.
 
 Range, duration, and intensity are bounded fixed-point parameters. A casting
 assessment checks the relevant Spellcrafting or Ritualism level and calculates
