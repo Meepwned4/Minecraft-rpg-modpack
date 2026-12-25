@@ -42,7 +42,7 @@ public final class MagicContent {
 
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
-            if (!(level instanceof ServerLevel server) || player.isCreative() || player.isSpectator())
+            if (!(level instanceof ServerLevel server) || player.isSpectator())
                 return InteractionResultHolder.pass(stack);
             if (!RpgCoreApi.isReady(server.getServer()) || player.getCooldowns().isOnCooldown(this))
                 return InteractionResultHolder.fail(stack);
@@ -52,14 +52,14 @@ public final class MagicContent {
             boolean applied = player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 80, 0, false, true));
             if (!applied) return InteractionResultHolder.fail(stack);
             player.getCooldowns().addCooldown(this, 80);
-            RpgCoreApi.awardCompletedAction(server.getServer(), player.getUUID(), Magic.CAST_ACTION);
+            if (!player.isCreative()) RpgCoreApi.awardCompletedAction(server.getServer(), player.getUUID(), Magic.CAST_ACTION);
             player.swing(hand, true);
             return InteractionResultHolder.sidedSuccess(stack, false);
         }
 
         @Override public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target,
                                                                 InteractionHand hand) {
-            if (!(player.level() instanceof ServerLevel server) || player.isCreative() || player.isSpectator()
+            if (!(player.level() instanceof ServerLevel server) || player.isSpectator()
                     || target == player || !target.isAlive() || target.isRemoved()
                     || !RpgCoreApi.isReady(server.getServer()) || player.getCooldowns().isOnCooldown(this))
                 return InteractionResult.PASS;
@@ -69,7 +69,7 @@ public final class MagicContent {
             if (!target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 0, false, true)))
                 return InteractionResult.PASS;
             player.getCooldowns().addCooldown(this, 80);
-            RpgCoreApi.awardCompletedAction(server.getServer(), player.getUUID(), Magic.CAST_ACTION);
+            if (!player.isCreative()) RpgCoreApi.awardCompletedAction(server.getServer(), player.getUUID(), Magic.CAST_ACTION);
             player.swing(hand, true);
             return InteractionResult.sidedSuccess(server.isClientSide());
         }
