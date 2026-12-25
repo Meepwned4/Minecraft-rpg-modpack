@@ -63,6 +63,13 @@ public final class MagicKnowledge {
         return true;
     }
 
+    /** Restores validated persisted state; duplicate IDs are rejected. */
+    public void restore(Discovery discovery) {
+        Objects.requireNonNull(discovery);
+        if (entries.putIfAbsent(discovery.id(), discovery) != null)
+            throw new IllegalArgumentException("Duplicate discovery: " + discovery.id());
+    }
+
     public Discovery get(String id) { return entries.get(id); }
 
     public Map<String, Discovery> snapshot() {
