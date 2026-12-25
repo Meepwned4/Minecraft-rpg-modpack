@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * Pure, deterministic spell-composition rules shared by player and NPC casters.
- * A spell is assembled from a principle, expression, form and medium rather than
+ * A spell is assembled from conceptual layers and material properties rather than
  * selected from a fixed spell tier. Minecraft effect execution belongs to the server adapter.
  */
 public final class Magic {
@@ -69,13 +69,18 @@ public final class Magic {
         }
     }
 
-    public record ReagentProfile(int potency, int stability, int resonance, int purity) {
+    public record ReagentProfile(int potency, int stability, int conductivity, int resonance, int purity, int volatility) {
+        /** Compatibility constructor for early Phase 2.15 reagent profiles. */
+        public ReagentProfile(int potency, int stability, int resonance, int purity) {
+            this(potency, stability, UNIT / 2, resonance, purity, 0);
+        }
         public ReagentProfile {
             if (potency < 0 || potency > UNIT || stability < 0 || stability > UNIT
-                    || resonance < 0 || resonance > UNIT || purity < 0 || purity > UNIT)
+                    || conductivity < 0 || conductivity > UNIT || resonance < 0 || resonance > UNIT
+                    || purity < 0 || purity > UNIT || volatility < 0 || volatility > UNIT)
                 throw new IllegalArgumentException("Reagent values must be basis points");
         }
-        public static ReagentProfile neutral() { return new ReagentProfile(5_000, 5_000, 5_000, 5_000); }
+        public static ReagentProfile neutral() { return new ReagentProfile(5_000, 5_000, 5_000, 5_000, 5_000, 0); }
     }
 
     public record CastingProfile(int spellcraftingLevel, int willpowerLevel, int arcaneResearchLevel,
@@ -102,12 +107,18 @@ public final class Magic {
         long base = (long) (spell.principle().cost() + spell.expression().cost() + spell.form().cost() + spell.medium().cost()) * 100;
         long mana = base * parameterScale / UNIT;
         mana = mana * (15_000L - reagent.purity()) / 10_000L;
+        // Conductive media carry projected/propagated effects efficiently; low
+        // conductivity increases the material burden without changing base skill gates.
+        if (spell.form() == Form.CONE || spell.form() == Form.LINE || spell.form() == Form.BURST) {
+            mana = mana * (15_000L - reagent.conductivity()) / 10_000L;
+        }
         mana = Math.max(1, Math.min(1_000_000, mana));
         int skillBonus = Math.min(3_000, Math.max(0, caster.spellcraftingLevel() - required) * 30
                 + Math.max(0, caster.willpowerLevel() - 1) * 10);
         int potency = clamp(reagent.potency() + skillBonus, 0, UNIT);
         int stability = clamp((reagent.stability() + reagent.resonance()) / 2
-                + Math.max(0, caster.arcaneResearchLevel() - 1) * 25, 0, UNIT);
+                + Math.max(0, caster.arcaneResearchLevel() - 1) * 25
+                - reagent.volatility(), 0, UNIT);
         return new Assessment(true, (int) mana, potency, stability, required, complexity, "READY");
     }
 
