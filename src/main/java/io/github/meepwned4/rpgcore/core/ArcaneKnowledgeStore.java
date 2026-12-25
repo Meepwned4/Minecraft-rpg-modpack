@@ -21,7 +21,8 @@ public final class ArcaneKnowledgeStore {
     public void markSaved() { dirty = false; }
 
     public MagicKnowledge knowledge(UUID actor) {
-        MagicKnowledge state = actors.get(Objects.requireNonNull(actor));\n        return state == null ? new MagicKnowledge() : state;
+        MagicKnowledge state = actors.get(Objects.requireNonNull(actor));
+        return state == null ? new MagicKnowledge() : state;
     }
 
     /** Observe only after an adapter validates a successful gameplay discovery. */
