@@ -41,7 +41,8 @@ public final class Magic {
         public int difficulty() { return difficulty; }
     }
     public enum Medium {
-        AETHER(1, 0), FLAME(2, 1), WATER(2, 1), STONE(2, 1), WIND(2, 1), BLOOD(3, 3), LEY(3, 2);
+        AETHER(1, 0), FLAME(2, 1), WATER(2, 1), STONE(2, 1), WIND(2, 1), BLOOD(3, 3), LEY(3, 2),
+        IRON(2, 1), COPPER(2, 1), AMETHYST(3, 2), MOONLEAF(2, 2), EMBERSTONE(3, 2), PURIFIED_ESSENCE(3, 2);
         private final int cost, difficulty;
         Medium(int cost, int difficulty) { this.cost = cost; this.difficulty = difficulty; }
         public int cost() { return cost; }
