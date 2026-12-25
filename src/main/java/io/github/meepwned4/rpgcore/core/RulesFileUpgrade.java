@@ -21,6 +21,45 @@ public final class RulesFileUpgrade {
     private static final String SALVAGING_ID = "rpg_core:salvaging";
     private RulesFileUpgrade() {}
 
+    /** Install the first magic progression set into existing world configs once, without replacing custom entries. */
+    public static boolean enableMagic(Path config, String defaults) throws IOException {
+        final String marker = "# Phase 2.15 magic progression; remove this marker to re-evaluate installation.";
+        String existing = Files.readString(config, StandardCharsets.UTF_8);
+        if (existing.lines().anyMatch(line -> line.strip().equals(marker))) return false;
+        Rules old = Rules.parse(new StringReader(existing));
+        Rules stock = Rules.parse(new StringReader(defaults));
+        var next = new StringBuilder(existing.stripTrailing()).append("\n\n").append(marker).append("\n");
+        for (String id : new String[]{"rpg_core:spellcrafting", "rpg_core:ritualism",
+                "rpg_core:arcane_research", "rpg_core:enchanting"}) {
+            if (old.tracks().containsKey(id)) continue;
+            String line = defaults.lines().map(RulesFileUpgrade::directive)
+                    .filter(raw -> raw.startsWith("track skill " + id + " ")).findFirst().orElse(null);
+            if (line != null && old.tracks().size() < SkillSnapshot.MAX_ENTRIES) next.append(line).append("\n");
+        }
+        for (String id : new String[]{"rpg_core:cast_spell", "rpg_core:cast_ritual",
+                "rpg_core:research_arcana", "rpg_core:enchant_item"}) {
+            if (old.hasAction(id)) continue;
+            var awards = stock.awardsFor(id);
+            if (awards.isEmpty()) continue;
+            next.append("action ").append(id);
+            for (var entry : new TreeMap<>(awards).entrySet()) {
+                if (old.tracks().containsKey(entry.getKey()) || entry.getKey().startsWith("rpg_core:spellcrafting")
+                        || entry.getKey().startsWith("rpg_core:ritualism") || entry.getKey().startsWith("rpg_core:arcane_research")
+                        || entry.getKey().startsWith("rpg_core:enchanting")) {
+                    // Include newly-added magic tracks only if their definition was included above.
+                    boolean trackPresent = old.tracks().containsKey(entry.getKey())
+                            || next.toString().lines().anyMatch(line -> directive(line).startsWith("track skill " + entry.getKey() + " "));
+                    if (trackPresent) next.append(" ").append(entry.getKey()).append("=").append(entry.getValue());
+                }
+            }
+            next.append("\n");
+        }
+        try { Rules.parse(new StringReader(next.toString())); }
+        catch (IOException invalid) { return false; }
+        replaceWithBackup(config, next.toString(), ".pre-magic.bak");
+        return true;
+    }
+
     public static boolean enableStoneOnLegacyDefaults(Path config, String legacyDefaults) throws IOException {
         String existing = Files.readString(config, StandardCharsets.UTF_8);
         // Do not rewrite custom rules or re-enable an intentionally disabled
