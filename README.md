@@ -3091,9 +3091,9 @@ contents, grade preview and NPC item use.
 Magic begins as a deterministic composition discipline rather than a tiered spell
 list. The pure Java `Magic` model composes a spell from four independent axes:
 
-- **Principle:** Force, Life, Matter, Ward, Perception, or Transit.
-- **Expression:** Bolt, Touch, Field, Veil, or Channel.
-- **Form:** Single, Cone, Burst, Line, or Self.
+- **Principle:** Force, Life, Matter, Ward, Perception, Transit, Heat, Motion, Space, Gravity, or Decay.
+- **Expression:** Bolt, Touch, Field, Veil, Channel, Accelerate, Condense, Destroy, Restore, Bind, or Transform.
+- **Form:** Single, Cone, Burst, Line, Self, Projectile, Beam, Aura, Touch, Field, or Construct.
 - **Medium:** Aether, Flame, Water, Stone, Wind, Blood, or Ley.
 
 Range, duration, and intensity are bounded fixed-point parameters. A casting
