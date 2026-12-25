@@ -745,6 +745,17 @@ public final class CoreTests {
         equal("INSUFFICIENT_SKILL", novice.reason());
         expect(IllegalArgumentException.class, () -> new Magic.Parameters(5_001, 1_000, 1_000));
         expect(IllegalArgumentException.class, () -> new Magic.ReagentProfile(-1, 5_000, 5_000, 5_000));
+        expect(IllegalArgumentException.class, () -> new Magic.ReagentProfile(5_000, 5_000, 5_000, 5_000, 5_000, 10_001));
+
+        var cone = new Magic.Spell("rpg_core:practice_cone", "Practice Cone",
+                Magic.Principle.FORCE, Magic.Expression.BOLT, Magic.Form.CONE,
+                Magic.Medium.AETHER, Magic.Parameters.baseline(), 1);
+        var conductive = new Magic.ReagentProfile(5_000, 5_000, 10_000, 5_000, 5_000, 0);
+        var poorConductivity = new Magic.ReagentProfile(5_000, 5_000, 0, 5_000, 5_000, 0);
+        var volatileReagent = new Magic.ReagentProfile(5_000, 5_000, 5_000, 5_000, 5_000, 3_000);
+        equal(true, Magic.assess(cone, caster, conductive).manaCost()
+                < Magic.assess(cone, caster, poorConductivity).manaCost());
+        equal(2_100, Magic.assess(spell, caster, volatileReagent).stability());
     }
 
     private static void parity() {
