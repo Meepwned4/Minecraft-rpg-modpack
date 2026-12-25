@@ -27,6 +27,8 @@ public final class ArcaneKnowledgeStore {
     /** Observe only after an adapter validates a successful gameplay discovery. */
     public boolean observe(UUID actor, String id, String category, String title, String detail) {
         Objects.requireNonNull(actor);
+        // Validate before allocating actor state so rejected input is atomic.
+        new MagicKnowledge.Discovery(id, category, title, detail, MagicKnowledge.Stage.OBSERVED);
         MagicKnowledge existing = actors.get(actor);
         if (existing != null && existing.get(id) != null) return false;
         if (existing == null && actors.size() >= MAX_ACTORS)
