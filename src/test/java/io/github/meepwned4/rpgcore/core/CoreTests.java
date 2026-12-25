@@ -49,6 +49,7 @@ public final class CoreTests {
         hazards = MiningHazards.parse(new StringReader(hazardDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("magic composition is deterministic, bounded and skill-gated", CoreTests::magicComposition);
+        test("arcane knowledge advances staged discoveries monotonically", CoreTests::magicKnowledge);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
         test("read-only queries do not create data", CoreTests::readOnly);
@@ -725,6 +726,32 @@ public final class CoreTests {
         equal(28, rules.tracks().size());
         equal(false, rules.tracks().containsKey("rpg_core:construction"));
         equal(false, rules.hasAction("rpg_core:build_component"));
+    }
+
+    private static void magicKnowledge() {
+        var knowledge = new MagicKnowledge();
+        equal(true, knowledge.observe("rpg_core:moonleaf", "botanical", "Moonleaf",
+                "Observed in temperate forest."));
+        equal(false, knowledge.observe("rpg_core:moonleaf", "botanical", "Moonleaf",
+                "Duplicate observation."));
+        equal(MagicKnowledge.Stage.OBSERVED, knowledge.get("rpg_core:moonleaf").stage());
+        expect(IllegalArgumentException.class, () -> knowledge.advance("rpg_core:moonleaf",
+                MagicKnowledge.Stage.EXPERIMENTED, "Attempt to skip investigation."));
+        equal(true, knowledge.advance("rpg_core:moonleaf", MagicKnowledge.Stage.INVESTIGATED,
+                "Harvested and extracted."));
+        equal(true, knowledge.advance("rpg_core:moonleaf", MagicKnowledge.Stage.EXPERIMENTED,
+                "Tested with Life principle."));
+        equal(true, knowledge.advance("rpg_core:moonleaf", MagicKnowledge.Stage.UNDERSTOOD,
+                "Restorative composition confirmed."));
+        equal(false, knowledge.advance("rpg_core:moonleaf", MagicKnowledge.Stage.EXPERIMENTED,
+                "No regression allowed."));
+        equal(MagicKnowledge.Stage.UNDERSTOOD, knowledge.get("rpg_core:moonleaf").stage());
+        equal(true, knowledge.get("rpg_core:moonleaf").detail().contains("Restorative composition confirmed."));
+        equal(1, knowledge.size());
+        expect(UnsupportedOperationException.class, () -> knowledge.snapshot().clear());
+        equal(null, new MagicKnowledge().get("rpg_core:moonleaf"));
+        expect(IllegalArgumentException.class, () -> knowledge.observe("test:outside", "botanical",
+                "Not a core entry", ""));
     }
 
     private static void magicComposition() {
