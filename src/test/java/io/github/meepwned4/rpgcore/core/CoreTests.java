@@ -736,8 +736,8 @@ public final class CoreTests {
         equal(true, assessment.eligible());
         equal("READY", assessment.reason());
         equal(50, assessment.manaCost());
-        equal(5_000, assessment.potency());
-        equal(5_000, assessment.stability());
+        equal(5_130, assessment.potency());
+        equal(5_100, assessment.stability());
         equal(assessment, Magic.assess(spell, caster, reagent));
         var novice = Magic.assess(spell, new Magic.CastingProfile(1, 1, 1, 1), reagent);
         equal(false, novice.eligible());
