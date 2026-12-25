@@ -3123,10 +3123,11 @@ Creative users may test the effects but do not receive progression XP.
 
 Existing world progression rules receive a one-time, backup-preserving magic
 track/action migration. This is an early playable prototype, not the completed
-magic feature: mana resource storage/regeneration and UI, actual composition
-choices from the focus, research/discovery persistence, reagents consumed in
-casting, ritual station workflows, enchanting item effects, and NPC casting
-still need implementation. The pure composition assessment is not yet wired to
+magic feature: an in-game composition/casting interface, actual composition
+choices from the focus, automatic discovery triggers and a visible journal
+book/screen, reagents consumed in casting, ritual station workflows, enchanting
+item effects, and NPC casting still need implementation. No conventional mana
+bar is part of this design. The pure composition assessment is not yet wired to
 the focus's two fixed prototype casts.
 
 ## Phase 3.1 — Autonomous NPC workers
