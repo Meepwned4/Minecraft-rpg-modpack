@@ -3103,11 +3103,20 @@ stability, resonance, and purity. The assessment is deterministic and has no
 random roll. Arcane Research and Enchanting are registered as progression tracks
 for discovery and item work.
 
-This phase currently provides the pure composition/assessment model, progression
-track/action definitions, and regression tests. Native Minecraft spell effects,
-mana storage, casting items/UI, research discovery persistence, and NPC cast
-behavior still require the server/client integration phase; the registered XP
-actions do not grant XP until a trusted completed-action adapter invokes them.
+The first native casting integration adds the **Aether Focus** to the Tools
+and Utilities creative tab. Right-click self casts Aether Ward (native Resistance
+for 4 seconds); right-click a living target casts Force Bind (native Slowness
+for 3 seconds). Both run server-side, use an 80-tick item cooldown, and award
+Spellcrafting/Willpower XP only after the effect is successfully applied.
+Creative users may test the effects but do not receive progression XP.
+
+Existing world progression rules receive a one-time, backup-preserving magic
+track/action migration. This is an early playable prototype, not the completed
+magic feature: mana resource storage/regeneration and UI, actual composition
+choices from the focus, research/discovery persistence, reagents consumed in
+casting, ritual station workflows, enchanting item effects, and NPC casting
+still need implementation. The pure composition assessment is not yet wired to
+the focus's two fixed prototype casts.
 
 ## Phase 3.1 — Autonomous NPC workers
 
