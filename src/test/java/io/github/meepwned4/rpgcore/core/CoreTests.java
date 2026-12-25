@@ -49,7 +49,7 @@ public final class CoreTests {
         hazards = MiningHazards.parse(new StringReader(hazardDefaults));
         test("default rules + curve boundaries", CoreTests::curve);
         test("magic composition is deterministic, bounded and skill-gated", CoreTests::magicComposition);
-        test("arcane knowledge advances staged discoveries monotonically", CoreTests::magicKnowledge);
+        test("arcane knowledge advances staged discoveries monotonically", CoreTests::magicKnowledge);\n        test("arcane journal persists actor-scoped staged discoveries", CoreTests::arcaneJournalPersistence);
         test("player/NPC parity and linked awards", CoreTests::parity);
         test("unknown action is atomic", CoreTests::invalidAction);
         test("read-only queries do not create data", CoreTests::readOnly);
@@ -752,6 +752,41 @@ public final class CoreTests {
         equal(null, new MagicKnowledge().get("rpg_core:moonleaf"));
         expect(IllegalArgumentException.class, () -> knowledge.observe("test:outside", "botanical",
                 "Not a core entry", ""));
+    }
+
+    private static void arcaneJournalPersistence() throws Exception {
+        UUID player = UUID.randomUUID(), worker = UUID.randomUUID();
+        var journal = new ArcaneKnowledgeStore();
+        equal(false, journal.isDirty());
+        equal(true, journal.observe(player, "rpg_core:moonleaf", "botanical", "Moonleaf",
+                "Found in temperate forest."));
+        equal(false, journal.observe(player, "rpg_core:moonleaf", "botanical", "Moonleaf", "Duplicate."));
+        equal(true, journal.observe(worker, "rpg_core:moonleaf", "botanical", "Moonleaf",
+                "Worker observed a specimen."));
+        equal(true, journal.advance(player, "rpg_core:moonleaf", MagicKnowledge.Stage.INVESTIGATED,
+                "Harvested successfully."));
+        equal(MagicKnowledge.Stage.OBSERVED, journal.knowledge(worker).get("rpg_core:moonleaf").stage());
+        equal(true, journal.isDirty());
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        journal.write(output);
+        var loaded = ArcaneKnowledgeStore.read(new ByteArrayInputStream(output.toByteArray()));
+        equal(false, loaded.isDirty());
+        equal(2, loaded.snapshot().size());
+        equal(MagicKnowledge.Stage.INVESTIGATED,
+                loaded.knowledge(player).get("rpg_core:moonleaf").stage());
+        equal("Found in temperate forest.\\nHarvested successfully.",
+                loaded.knowledge(player).get("rpg_core:moonleaf").detail());
+        equal(MagicKnowledge.Stage.OBSERVED, loaded.knowledge(worker).get("rpg_core:moonleaf").stage());
+        equal(false, loaded.observe(player, "rpg_core:moonleaf", "botanical", "Moonleaf", "Repeated"));
+        equal(false, loaded.isDirty());
+        expect(IllegalArgumentException.class, () -> loaded.advance(UUID.randomUUID(),
+                "rpg_core:moonleaf", MagicKnowledge.Stage.INVESTIGATED, "Unknown actor"));
+        expect(UnsupportedOperationException.class, () -> loaded.snapshot().clear());
+
+        byte[] malformed = output.toByteArray();
+        malformed[7] = 2; // unsupported format version
+        expect(IOException.class, () -> ArcaneKnowledgeStore.read(new ByteArrayInputStream(malformed)));
     }
 
     private static void magicComposition() {
