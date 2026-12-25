@@ -775,7 +775,7 @@ public final class CoreTests {
         equal(2, loaded.snapshot().size());
         equal(MagicKnowledge.Stage.INVESTIGATED,
                 loaded.knowledge(player).get("rpg_core:moonleaf").stage());
-        equal("Found in temperate forest.\\nHarvested successfully.",
+        equal("Found in temperate forest.\nHarvested successfully.",
                 loaded.knowledge(player).get("rpg_core:moonleaf").detail());
         equal(MagicKnowledge.Stage.OBSERVED, loaded.knowledge(worker).get("rpg_core:moonleaf").stage());
         equal(false, loaded.observe(player, "rpg_core:moonleaf", "botanical", "Moonleaf", "Repeated"));
