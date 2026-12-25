@@ -17,21 +17,24 @@ public final class Magic {
     private Magic() {}
 
     public enum Principle {
-        FORCE(1, 1), LIFE(2, 2), MATTER(3, 2), WARD(2, 1), PERCEPTION(1, 1), TRANSIT(4, 3);
+        FORCE(1, 1), LIFE(2, 2), MATTER(3, 2), WARD(2, 1), PERCEPTION(1, 1), TRANSIT(4, 3),
+        HEAT(2, 1), MOTION(2, 1), SPACE(4, 3), GRAVITY(4, 3), DECAY(3, 2);
         private final int cost, difficulty;
         Principle(int cost, int difficulty) { this.cost = cost; this.difficulty = difficulty; }
         public int cost() { return cost; }
         public int difficulty() { return difficulty; }
     }
     public enum Expression {
-        BOLT(2, 1), TOUCH(1, 0), FIELD(4, 3), VEIL(2, 2), CHANNEL(3, 2);
+        BOLT(2, 1), TOUCH(1, 0), FIELD(4, 3), VEIL(2, 2), CHANNEL(3, 2),
+        ACCELERATE(2, 1), CONDENSE(2, 2), DESTROY(4, 3), RESTORE(3, 2), BIND(3, 2), TRANSFORM(4, 3);
         private final int cost, difficulty;
         Expression(int cost, int difficulty) { this.cost = cost; this.difficulty = difficulty; }
         public int cost() { return cost; }
         public int difficulty() { return difficulty; }
     }
     public enum Form {
-        SINGLE(1, 0), CONE(2, 2), BURST(3, 3), LINE(2, 2), SELF(1, 0);
+        SINGLE(1, 0), CONE(2, 2), BURST(3, 3), LINE(2, 2), SELF(1, 0),
+        PROJECTILE(2, 1), BEAM(3, 2), AURA(3, 2), TOUCH(1, 0), FIELD(4, 3), CONSTRUCT(4, 3);
         private final int cost, difficulty;
         Form(int cost, int difficulty) { this.cost = cost; this.difficulty = difficulty; }
         public int cost() { return cost; }
@@ -45,11 +48,18 @@ public final class Magic {
         public int difficulty() { return difficulty; }
     }
 
-    /** Parameters are basis-point multipliers. Range, duration and intensity are bounded. */
-    public record Parameters(int range, int duration, int intensity) {
+    /** Parameters are bounded basis-point multipliers for spell behavior. */
+    public record Parameters(int range, int duration, int intensity, int radius,
+                             int precision, int propagation, int targetCount) {
+        /** Compatibility constructor for the original three parameter dimensions. */
+        public Parameters(int range, int duration, int intensity) {
+            this(range, duration, intensity, 1_000, 1_000, 1_000, 1_000);
+        }
         public Parameters {
             if (range < 1 || range > 5_000 || duration < 1 || duration > 5_000
-                    || intensity < 1 || intensity > 5_000) throw new IllegalArgumentException("Spell parameters out of bounds");
+                    || intensity < 1 || intensity > 5_000 || radius < 1 || radius > 5_000
+                    || precision < 1 || precision > 5_000 || propagation < 1 || propagation > 5_000
+                    || targetCount < 1 || targetCount > 5_000) throw new IllegalArgumentException("Spell parameters out of bounds");
         }
         public static Parameters baseline() { return new Parameters(1_000, 1_000, 1_000); }
     }
@@ -103,7 +113,9 @@ public final class Magic {
         int level = spell.expression() == Expression.CHANNEL || spell.form() == Form.BURST
                 ? caster.ritualismLevel() : caster.spellcraftingLevel();
         if (level < required) return new Assessment(false, 0, 0, reagent.stability(), required, complexity, "INSUFFICIENT_SKILL");
-        int parameterScale = (spell.parameters().range() + spell.parameters().duration() + spell.parameters().intensity()) / 3;
+        int parameterScale = (spell.parameters().range() + spell.parameters().duration() + spell.parameters().intensity()
+                + spell.parameters().radius() + spell.parameters().precision() + spell.parameters().propagation()
+                + spell.parameters().targetCount()) / 7;
         long base = (long) (spell.principle().cost() + spell.expression().cost() + spell.form().cost() + spell.medium().cost()) * 100;
         long mana = base * parameterScale / UNIT;
         mana = mana * (15_000L - reagent.purity()) / 10_000L;
@@ -124,7 +136,9 @@ public final class Magic {
 
     private static int parameterComplexity(Parameters p) {
         return (Math.max(0, p.range() - UNIT) + Math.max(0, p.duration() - UNIT)
-                + Math.max(0, p.intensity() - UNIT)) / 1_000;
+                + Math.max(0, p.intensity() - UNIT) + Math.max(0, p.radius() - UNIT)
+                + Math.max(0, p.precision() - UNIT) + Math.max(0, p.propagation() - UNIT)
+                + Math.max(0, p.targetCount() - UNIT)) / 1_000;
     }
     private static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }
 }
