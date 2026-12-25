@@ -66,6 +66,7 @@ public final class CoreTests {
         test("skill snapshot boundaries, mastery and rebalanced XP", CoreTests::snapshotBoundaries);
         test("skill snapshot rejects invalid data", CoreTests::invalidSnapshot);
         test("legacy default rules upgrade preserves XP and backup", CoreTests::legacyUpgrade);
+        test("magic rules migration adds missing tracks once and backs up", CoreTests::magicUpgrade);
         test("rules upgrade respects custom and disabled stone actions", CoreTests::customUpgrade);
         test("retired construction remains in ledger but not skill menu", CoreTests::retireConstruction);
         test("construction retirement respects custom dependent rules", CoreTests::customConstruction);
@@ -1016,6 +1017,33 @@ public final class CoreTests {
             equal(4L, loaded.totalXp(actor, ENDURANCE));
         } finally {
             Files.deleteIfExists(ledger);
+            Files.deleteIfExists(backup);
+            Files.deleteIfExists(config);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    private static void magicUpgrade() throws Exception {
+        Path directory = Files.createTempDirectory("rpg-magic-upgrade");
+        Path config = directory.resolve("progression.rules");
+        Path backup = directory.resolve("progression.rules.pre-magic.bak");
+        try {
+            Files.writeString(config, legacyDefaults);
+            equal(true, RulesFileUpgrade.enableMagic(config, currentDefaults));
+            String updated = Files.readString(config);
+            equal(legacyDefaults, Files.readString(backup));
+            var migrated = Rules.parse(new StringReader(updated));
+            for (String track : List.of("rpg_core:spellcrafting", "rpg_core:ritualism",
+                    "rpg_core:arcane_research", "rpg_core:enchanting")) {
+                equal(true, migrated.tracks().containsKey(track));
+            }
+            for (String action : List.of("rpg_core:cast_spell", "rpg_core:cast_ritual",
+                    "rpg_core:research_arcana", "rpg_core:enchant_item")) {
+                equal(true, migrated.hasAction(action));
+            }
+            equal(false, RulesFileUpgrade.enableMagic(config, currentDefaults));
+            equal(updated, Files.readString(config));
+        } finally {
             Files.deleteIfExists(backup);
             Files.deleteIfExists(config);
             Files.deleteIfExists(directory);
