@@ -67,7 +67,7 @@ public final class HerbalismActions {
         var receipts=pending.computeIfAbsent(level,l->new CompletedBlockActions());
         if(!receipts.offer(new CompletedBlockActions.Receipt(pos.asLong(),actor.getUUID(),Herbalism.GATHER),true,true,true,false))return;
         String sourcePath=source.raw().replace(':','_').replace('/','_');
-        String journalId=\"rpg_core:herb_discovery_\"+sourcePath;
+        String journalId="rpg_core:herb_discovery_"+sourcePath;
         String biome=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
                 .getKey(level.getBiome(pos).value()).toString();
         discoveries.computeIfAbsent(level,l->new HashMap<>()).putIfAbsent(pos.asLong(),
