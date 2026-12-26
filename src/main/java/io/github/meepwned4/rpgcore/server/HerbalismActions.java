@@ -31,7 +31,9 @@ import java.util.*;
 public final class HerbalismActions {
     public static final String NPC_MARKER="rpg_core_herbalism_actor";
     private static final TagKey<EntityType<?>> ACTORS=TagKey.create(Registries.ENTITY_TYPE,ResourceLocation.fromNamespaceAndPath("rpg_core","herbalism_actors"));
-    private final Map<ServerLevel,CompletedBlockActions> pending=new IdentityHashMap<>();\n    private record HerbDiscovery(String id, String title, String biome) {}\n    private final Map<ServerLevel,Map<Long,HerbDiscovery>> discoveries=new IdentityHashMap<>();
+    private final Map<ServerLevel,CompletedBlockActions> pending=new IdentityHashMap<>();
+    private record HerbDiscovery(String id, String title, String biome) {}
+    private final Map<ServerLevel,Map<Long,HerbDiscovery>> discoveries=new IdentityHashMap<>();
     void register(){
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,this::drops);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST,this::inspect);
@@ -64,7 +66,13 @@ public final class HerbalismActions {
         if(!Herbalism.harvestEligible(RpgCoreApi.herbalEnabled(level.getServer(),Herbalism.GATHER),true,removed,produced))return;
         var receipts=pending.computeIfAbsent(level,l->new CompletedBlockActions());
         if(!receipts.offer(new CompletedBlockActions.Receipt(pos.asLong(),actor.getUUID(),Herbalism.GATHER),true,true,true,false))return;
-        String sourcePath=source.raw().replace(':','_').replace('/','_');\n        String journalId=\"rpg_core:herb_discovery_\"+sourcePath;\n        String biome=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)\n                .getKey(level.getBiome(pos).value()).toString();\n        discoveries.computeIfAbsent(level,l->new HashMap<>()).putIfAbsent(pos.asLong(),\n                new HerbDiscovery(journalId,source.name(),biome));\n        var c=FarmCatalog.ingredient(source.raw()).orElseThrow();
+        String sourcePath=source.raw().replace(':','_').replace('/','_');
+        String journalId=\"rpg_core:herb_discovery_\"+sourcePath;
+        String biome=level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME)
+                .getKey(level.getBiome(pos).value()).toString();
+        discoveries.computeIfAbsent(level,l->new HashMap<>()).putIfAbsent(pos.asLong(),
+                new HerbDiscovery(journalId,source.name(),biome));
+        var c=FarmCatalog.ingredient(source.raw()).orElseThrow();
         var batch=new Farming.Batch(c.id(),quality(level,pos,actor,source),Farming.INITIAL_VIGOR,0);
         for(var drop:event.getDrops())if(HerbalItems.id(drop.getItem()).equals(source.raw())){
             var stack=drop.getItem().copy();if(FarmItems.writeIfAbsent(stack,batch))drop.setItem(stack);
@@ -72,9 +80,15 @@ public final class HerbalismActions {
     }
     private void tick(LevelTickEvent.Post event){
         if(!(event.getLevel() instanceof ServerLevel level))return;var receipts=pending.remove(level);
-        if(receipts!=null&&ready(level)&&RpgCoreApi.herbalEnabled(level.getServer(),Herbalism.GATHER))
-            for(var r:receipts.finish(p->level.hasChunkAt(BlockPos.of(p))&&HerbalCatalog.wild(id(level.getBlockState(BlockPos.of(p)))).isEmpty()))
+        if(receipts!=null&&ready(level)&&RpgCoreApi.herbalEnabled(level.getServer(),Herbalism.GATHER)) {
+            for(var r:receipts.finish(p->level.hasChunkAt(BlockPos.of(p))&&HerbalCatalog.wild(id(level.getBlockState(BlockPos.of(p)))).isEmpty())) {
                 RpgCoreApi.awardCompletedAction(level.getServer(),r.actor(),r.action());
+                var discovered=discoveries.getOrDefault(level,Map.of()).remove(r.position());
+                if(discovered!=null)RpgCoreApi.recordArcaneObservation(level.getServer(),r.actor(),discovered.id(),
+                        "herbalism",discovered.title(),"First successfully harvested in biome: "+discovered.biome()+".");
+            }
+        }
+        if(receipts!=null)discoveries.getOrDefault(level,Map.of()).keySet().removeIf(pos->!level.hasChunkAt(BlockPos.of(pos)));
     }
     private void unload(LevelEvent.Unload event){if(event.getLevel() instanceof ServerLevel level){pending.remove(level);discoveries.remove(level);}}
     private void inspect(PlayerInteractEvent.RightClickBlock event){
