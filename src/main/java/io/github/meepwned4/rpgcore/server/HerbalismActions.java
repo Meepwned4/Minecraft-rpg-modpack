@@ -83,7 +83,8 @@ public final class HerbalismActions {
         if(receipts!=null&&ready(level)&&RpgCoreApi.herbalEnabled(level.getServer(),Herbalism.GATHER)) {
             for(var r:receipts.finish(p->level.hasChunkAt(BlockPos.of(p))&&HerbalCatalog.wild(id(level.getBlockState(BlockPos.of(p)))).isEmpty())) {
                 RpgCoreApi.awardCompletedAction(level.getServer(),r.actor(),r.action());
-                var discovered=discoveries.getOrDefault(level,Map.of()).remove(r.position());
+                var journalByPosition=discoveries.get(level);
+                var discovered=journalByPosition==null?null:journalByPosition.remove(r.position());
                 if(discovered!=null)RpgCoreApi.recordArcaneObservation(level.getServer(),r.actor(),discovered.id(),
                         "herbalism",discovered.title(),"First successfully harvested in biome: "+discovered.biome()+".");
             }
