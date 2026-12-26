@@ -45,11 +45,11 @@ public final class HerbalStationActions {
         merge(inventory,Herbalism.OUTPUT,product);if(!returned.isEmpty())merge(inventory,Herbalism.RETURN,returned);
         inventory.setChanged();RpgCoreApi.awardCompletedAction(level.getServer(),actor.getUUID(),plan.recipe().method().action());
         String recipePath=plan.recipe().id().substring(plan.recipe().id().indexOf(':')+1);
-        String discoveryId=\"rpg_core:recipe_\"+recipePath;
+        String discoveryId="rpg_core:recipe_"+recipePath;
         String ingredients=plan.recipe().ingredients().stream()
-                .map(input->input.count()+\"x \"+input.item()).collect(java.util.stream.Collectors.joining(\", \"));
-        RpgCoreApi.recordArcaneObservation(level.getServer(),actor.getUUID(),discoveryId,\"herbalism_recipe\",
-                plan.recipe().label(),\"Successfully prepared using: \"+ingredients+\". Output: \"+plan.recipe().output()+\".\");
+                .map(input->input.count()+"x "+input.item()).collect(java.util.stream.Collectors.joining(", "));
+        RpgCoreApi.recordArcaneObservation(level.getServer(),actor.getUUID(),discoveryId,"herbalism_recipe",
+                plan.recipe().label(),"Successfully prepared using: "+ingredients+". Output: "+plan.recipe().output()+".");
         actor.swing(InteractionHand.MAIN_HAND);return Optional.of(plan);
     }
     private static void merge(Container inventory,int slot,ItemStack output){
