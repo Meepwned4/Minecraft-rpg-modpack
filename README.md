@@ -3108,9 +3108,11 @@ discovery notes, and rejects skipped stages. `ArcaneKnowledgeStore` keeps
 those discoveries separately per player/NPC UUID, and `ArcaneKnowledgeFile`
 loads/saves them as crash-resistant world-local `rpg_core/arcane-journal.dat`.
 `RpgCoreApi` exposes server-thread read, observation, and stage-advance entry
-points. This is persistence and adapter groundwork: automatic discovery
-triggers, a visible journal book/screen, and actual research workflow are not
-connected yet.
+points. Successful wild-herb harvests now add a journal entry with the herb name
+and biome key; successful Herbalist Table preparation adds an entry containing
+the recipe label, ingredient list, and output. These triggers run only after the
+server confirms the action completed. A visible journal book/screen and broader
+discovery coverage across other skills are still not connected.
 Arcane Research and Enchanting are registered as progression tracks for discovery
 and item work.
 
